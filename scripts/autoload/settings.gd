@@ -16,7 +16,7 @@ const QUALITY_NAMES: Array[String] = ["Low", "Medium", "High", "Ultra"]
 ## Auto instead runs a dynamic resolution (auto_scale, 0.60..1.00)
 ## governed by PerfManager; the tier then only drives lights,
 ## culling, MSAA and shadows.
-const QUALITY_SCALE: Array[float] = [0.65, 0.80, 0.95, 1.0]
+const QUALITY_SCALE: Array[float] = [0.5, 0.65, 0.85, 1.0]
 const SHADOW_MODES: Array[String] = ["off", "blob", "dynamic"]
 ## MSAA per tier: off / off / 2x / 4x (4x is a manual-Ultra choice).
 const QUALITY_MSAA: Array = [Viewport.MSAA_DISABLED,
@@ -37,7 +37,7 @@ var auto_tier: int = 0
 var emergency_scale: float = 1.0 # governor rescue, <1 when FPS collapses
 ## Auto dynamic resolution, 0.60..1.00 (PerfManager governor owns
 ## it; starts at the Low tier scale so weak phones start smooth).
-var auto_scale: float = 0.65
+var auto_scale: float = 0.5
 ## User render-scale CAP, 0.60..1.00 (Settings slider 60-100%).
 ## It caps, never multiplies: final scale is
 ## min(tier-or-auto scale, render_scale), so 80% on Low (0.65)
@@ -283,7 +283,7 @@ func blob_shadows_enabled() -> bool:
 ## dynamic scale, capped by the user render_scale slider, times
 ## the emergency rescue factor when FPS has collapsed.
 func effective_render_scale() -> float:
-	var base := clampf(auto_scale, 0.6, 1.0) if quality < 0 \
+	var base := clampf(auto_scale, 0.5, 1.0) if quality < 0 \
 		else QUALITY_SCALE[effective_tier()]
 	return clampf(minf(base, render_scale) * emergency_scale, 0.35, 1.0)
 

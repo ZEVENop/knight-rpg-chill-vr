@@ -27,17 +27,17 @@ extends Node
 ## actor sleep 28/42/56/80 (resolution scale/MSAA/shadows in
 ## Settings: 0.65/0.80/0.95/1.0, MSAA off/off/2x/4x, dynamic
 ## sun shadow High 45 m / Ultra 90 m, blob discs all tiers).
-const LIGHT_CAP: Array[int] = [2, 3, 5, 8]
+const LIGHT_CAP: Array[int] = [1, 2, 4, 6]
 const LIGHT_RANGE: Array[float] = [16.0, 24.0, 38.0, 55.0]
-const ACTOR_SLEEP_RANGE: Array[float] = [24.0, 38.0, 52.0, 75.0]
-const BIG_MESH_RANGE: Array[float] = [28.0, 42.0, 64.0, 100.0]
+const ACTOR_SLEEP_RANGE: Array[float] = [20.0, 32.0, 48.0, 70.0]
+const BIG_MESH_RANGE: Array[float] = [22.0, 36.0, 58.0, 95.0]
 const LABEL_RANGE: Array[float] = [18.0, 24.0, 32.0, 45.0]
 ## Smallest mesh (max dimension, metres) that still casts a shadow.
 ## 5.5k casters were submitting to the shadow pass every frame;
 ## High keeps only >=1.6 m casters inside its tight cascade,
 ## Ultra >=1.0 m. Low/Medium/blob/off: no casters at all.
 const SHADOW_MIN_SIZE: Array[float] = [999.0, 999.0, 1.6, 1.0]
-const SWEEP_SECONDS: float = 0.25
+const SWEEP_SECONDS: float = 0.4
 ## Registry is spawn-driven (SceneTree.node_added + tree_exiting,
 ## one initial registration at setup). The old periodic full
 ## 13k-node registry walk is gone for good.
@@ -496,7 +496,7 @@ func _apply_big_mesh_ranges() -> void:
 		var entry: Array = stack.pop_back()
 		var current: Node = entry[0]
 		var state: int = entry[1]
-		if current.name == "DayNightCycle":
+		if current.name == "DayNightCycle" or current.name.begins_with("Hero_"):
 			state = 2
 		elif current is CharacterBody3D and state == 0:
 			state = 1
@@ -518,14 +518,19 @@ func _apply_big_mesh_ranges() -> void:
 			if not mmi.has_meta("perf_range_original"):
 				mmi.set_meta("perf_range_original",
 					mmi.visibility_range_end)
-			mmi.visibility_range_end = [24.0, 36.0, 52.0, 70.0][tier]
+			mmi.visibility_range_end = [18.0, 30.0, 48.0, 70.0][tier]
 			mmi.visibility_range_end_margin = 8.0
 		for child in current.get_children():
 			stack.append([child, state])
 
 
 func _apply_mesh_range(mi: MeshInstance3D, tier: int) -> void:
-	if mi.name in ["WorldBoundary", "WorldGround1800",
+	if mi.name.begins_with("Hero_") or mi.name in [
+			"KeepBody", "KeepTower", "KeepSpire", "CentralSpire",
+			"CentralSpireRoof", "GateTower", "GateSpire",
+			"CitadelWall", "GateArchTop", "CitadelCliff",
+			"CitadelPlateauTop", "CliffSlabPath", "SheerCliffFace",
+			"WorldBoundary", "WorldGround1800",
 			"EclipseDisc", "EclipseCorona", "EyeMountainPeak",
 			"GiantEye", "GiantIris", "GiantPupil", "GiantEyelid",
 			"MoonHead", "MoonEyeL", "MoonEyeR", "MoonGrin",
@@ -551,11 +556,11 @@ func _apply_mesh_range(mi: MeshInstance3D, tier: int) -> void:
 		return # ground/road slab: always drawn
 	var cap: float
 	if max_dim < 0.6:
-		cap = [12.0, 20.0, 32.0, 45.0][tier]
+		cap = [8.0, 14.0, 26.0, 45.0][tier]
 	elif max_dim < 1.4:
-		cap = [18.0, 30.0, 48.0, 65.0][tier]
+		cap = [12.0, 22.0, 40.0, 65.0][tier]
 	elif max_dim < 4.0:
-		cap = [32.0, 50.0, 70.0, 90.0][tier]
+		cap = [20.0, 36.0, 60.0, 90.0][tier]
 	else:
 		cap = BIG_MESH_RANGE[tier] * (1.8 if max_dim > 14.0 else 1.0)
 	if original > 0.0:
@@ -643,7 +648,7 @@ func _update_auto_governor(delta: float) -> void:
 		# ~8 s of 0.05 steps to recover (playtest bug).
 		if fps < 15.0:
 			Settings.auto_tier = 0
-			Settings.auto_scale = 0.6
+			Settings.auto_scale = 0.5
 			Settings.emergency_scale = 0.55 if fps >= 10.0 else 0.48
 			_auto_cooldown = 2.0
 			Settings.apply_quality()
@@ -653,16 +658,16 @@ func _update_auto_governor(delta: float) -> void:
 		elif fps < 22.0 and Settings.auto_tier > 0:
 			Settings.auto_tier -= 1
 			Settings.auto_scale = clampf(
-				Settings.auto_scale - 0.15, 0.6, 1.0)
+				Settings.auto_scale - 0.15, 0.5, 1.0)
 			_auto_cooldown = AUTO_COOLDOWN
 			Settings.apply_quality()
 			_apply_big_mesh_ranges()
 			_apply_particle_tier()
 			_culling_sweep()
-		elif Settings.auto_scale > 0.605:
+		elif Settings.auto_scale > 0.505:
 			var step := 0.1 if fps < 22.0 else 0.05
 			Settings.auto_scale = clampf(
-				Settings.auto_scale - step, 0.6, 1.0)
+				Settings.auto_scale - step, 0.5, 1.0)
 			_auto_cooldown = 0.5
 			Settings.apply_quality()
 		elif fps < 25.0 and Settings.auto_tier > 0:
@@ -689,7 +694,7 @@ func _update_auto_governor(delta: float) -> void:
 		var scale_cap := 0.8 if OS.has_feature("mobile") else 1.0
 		if Settings.auto_scale < scale_cap - 0.005:
 			Settings.auto_scale = clampf(
-				Settings.auto_scale + 0.05, 0.6, scale_cap)
+				Settings.auto_scale + 0.05, 0.5, scale_cap)
 			_auto_cooldown = 2.5
 			Settings.apply_quality()
 		elif Settings.auto_tier < auto_max:

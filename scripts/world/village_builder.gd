@@ -110,7 +110,7 @@ func _build_town(town_name: String, centre: Vector3, count: int,
 		var yaw := -angle + PI * 0.5 + rng.randf_range(-0.15, 0.15)
 		var xf := Transform3D(
 			Basis(Vector3.UP, yaw).scaled(Vector3.ONE * k),
-			pos + Vector3(0, target_h * 0.5, 0))
+			pos - centre + Vector3(0, target_h * 0.5, 0))
 		if not by_type.has(file):
 			by_type[file] = []
 		by_type[file].append(xf)
@@ -131,8 +131,11 @@ func _build_town(town_name: String, centre: Vector3, count: int,
 		mmi.name = "Buildings_" + file.get_basename()
 		mmi.multimesh = mm
 		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		mmi.visibility_range_end = 170.0
-		mmi.visibility_range_end_margin = 40.0
+		mmi.position = centre
+		mmi.custom_aabb = AABB(Vector3(-radius - 15, -2, -radius - 15),
+			Vector3((radius + 15) * 2, 30, (radius + 15) * 2))
+		mmi.visibility_range_end = 115.0
+		mmi.visibility_range_end_margin = 25.0
 		holder.add_child(mmi)
 	# Market square + farm fields + perimeter wall segments.
 	for i in 8:
@@ -147,7 +150,7 @@ func _build_town(town_name: String, centre: Vector3, count: int,
 			mmi.scale = Vector3.ONE * (4.2 / 1.9)
 			mmi.position = stall_pos + Vector3(0, 2.1, 0)
 			mmi.rotation.y = -a
-			mmi.visibility_range_end = 140.0
+			mmi.visibility_range_end = 75.0
 			holder.add_child(mmi)
 			placed += 1
 	for i in 6:
@@ -198,18 +201,18 @@ func _process(delta: float) -> void:
 	_timer -= delta
 	if _timer > 0.0:
 		return
-	_timer = 0.6
+	_timer = 0.8
 	var player := get_tree().get_first_node_in_group("player") as Node3D
 	if player == null:
 		return
 	var p := player.global_position
 	for entry in _holders:
-		var near: bool = p.distance_to(entry["centre"]) < 460.0
+		var near: bool = p.distance_to(entry["centre"]) < 190.0
 		(entry["root"] as Node3D).visible = near
 	for entry in _colliders:
 		var shape := entry["shape"] as CollisionShape3D
 		if shape == null or not is_instance_valid(shape):
 			continue
-		var should_enable: bool = p.distance_to(entry["pos"]) < 75.0
+		var should_enable: bool = p.distance_to(entry["pos"]) < 45.0
 		if shape.disabled == should_enable:
 			shape.disabled = not should_enable

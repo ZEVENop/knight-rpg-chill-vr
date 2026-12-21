@@ -1816,11 +1816,11 @@ func _initialize() -> void:
 				chains_ok = false
 	_check("landmark hops 1000-1800m", chains_ok)
 	_check("ravine citadel parts",
-		root.find_child("WetCobbleCauseway", true, false) != null
+		root.find_child("CliffSlabPath", true, false) != null
 		and root.find_child("BlueWaterfall", true, false) != null
 		and root.find_child("HellfireFissure", true, false) != null
-		and root.find_child("EclipseOmen", true, false) != null
-		and root.find_child("CausewayParapet", true, false) != null)
+		and root.find_child("SheerCliffFace", true, false) != null
+		and root.find_child("BrokenParapet", true, false) != null)
 	_check("cursed graveyard built",
 		root.find_child("CursedGraveyard", true, false) != null
 		and root.find_child("Tombstone", true, false) != null
