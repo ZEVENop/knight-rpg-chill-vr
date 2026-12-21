@@ -1,0 +1,172 @@
+[gd_scene load_steps=26 format=3]
+
+[ext_resource type="Script" path="res://scripts/world/main.gd" id="1_3bh07"]
+[ext_resource type="PackedScene" path="res://scenes/world/kingdom_hub.tscn" id="2_3cnij"]
+[ext_resource type="PackedScene" path="res://scenes/world/forest_meadow.tscn" id="3_prllv"]
+[ext_resource type="PackedScene" path="res://scenes/world/dark_fortress.tscn" id="4_0ri0n"]
+[ext_resource type="Script" path="res://scripts/world/day_night_cycle.gd" id="5_7q7qj"]
+[ext_resource type="PackedScene" path="res://scenes/characters/npc.tscn" id="6_mi6io"]
+[ext_resource type="Script" path="res://scripts/characters/npc.gd" id="7_an6ot"]
+[ext_resource type="PackedScene" path="res://scenes/world/campfire.tscn" id="8_vp2bd"]
+[ext_resource type="Script" path="res://scripts/world/campfire.gd" id="9_kuxmh"]
+[ext_resource type="PackedScene" path="res://scenes/characters/horse.tscn" id="10_5gudh"]
+[ext_resource type="Script" path="res://scripts/characters/horse.gd" id="11_o14rl"]
+[ext_resource type="PackedScene" path="res://scenes/characters/enemy.tscn" id="12_ub5b8"]
+[ext_resource type="Script" path="res://scripts/characters/enemy_ai.gd" id="13_oe86d"]
+[ext_resource type="PackedScene" path="res://scenes/player/player.tscn" id="14_n0w8q"]
+[ext_resource type="Script" path="res://scripts/player/player.gd" id="15_0c5tl"]
+[ext_resource type="PackedScene" path="res://scenes/ui/hud.tscn" id="16_jig8a"]
+[ext_resource type="Script" path="res://scripts/ui/hud.gd" id="17_sp24b"]
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_bfynd"]
+albedo_color = Color(0.36, 0.62, 0.32, 1)
+roughness = 0.95
+
+[sub_resource type="BoxMesh" id="BoxMesh_ssbvm"]
+material = SubResource("StandardMaterial3D_bfynd")
+size = Vector3(150, 1, 190)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_3w722"]
+size = Vector3(150, 1, 190)
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_mrnv1"]
+albedo_color = Color(0.72, 0.6, 0.44, 1)
+roughness = 0.95
+
+[sub_resource type="BoxMesh" id="BoxMesh_035o0"]
+material = SubResource("StandardMaterial3D_mrnv1")
+size = Vector3(6, 0.08, 150)
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_ua227"]
+albedo_color = Color(0.68, 0.64, 0.58, 1)
+roughness = 0.95
+
+[sub_resource type="BoxMesh" id="BoxMesh_kava3"]
+material = SubResource("StandardMaterial3D_ua227")
+size = Vector3(34, 0.08, 34)
+
+[sub_resource type="Environment" id="Environment_yox8l"]
+background_mode = 1
+background_color = Color(0.45, 0.68, 0.88, 1)
+ambient_light_source = 2
+ambient_light_color = Color(0.7, 0.78, 0.9, 1)
+ambient_light_energy = 0.7
+fog_enabled = true
+fog_light_color = Color(0.45, 0.68, 0.88, 1)
+fog_density = 0.004
+
+[node name="Main" type="Node3D"]
+script = ExtResource("1_3bh07")
+
+[node name="Ground" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.5, -45)
+mesh = SubResource("BoxMesh_ssbvm")
+metadata/pixel_base = Color(0.36, 0.62, 0.32, 1)
+metadata/pixel_accent = Color(0.2592, 0.4464, 0.2304, 1)
+metadata/pixel_pattern = "noise"
+
+[node name="GroundBody" type="StaticBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.5, -45)
+
+[node name="@CollisionShape3D@198" type="CollisionShape3D" parent="GroundBody"]
+shape = SubResource("BoxShape3D_3w722")
+
+[node name="Road" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.03, -42)
+mesh = SubResource("BoxMesh_035o0")
+metadata/pixel_base = Color(0.72, 0.6, 0.44, 1)
+metadata/pixel_accent = Color(0.5184, 0.432, 0.3168, 1)
+metadata/pixel_pattern = "noise"
+
+[node name="HubPlaza" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.04, 6)
+mesh = SubResource("BoxMesh_kava3")
+metadata/pixel_base = Color(0.68, 0.64, 0.58, 1)
+metadata/pixel_accent = Color(0.4896, 0.4608, 0.4176, 1)
+metadata/pixel_pattern = "checker"
+
+[node name="KingdomHub" type="Node3D" parent="." instance=ExtResource("2_3cnij")]
+
+[node name="ForestMeadow" type="Node3D" parent="." instance=ExtResource("3_prllv")]
+
+[node name="DarkFortress" type="Node3D" parent="." instance=ExtResource("4_0ri0n")]
+
+[node name="DayNightCycle" type="Node3D" parent="."]
+script = ExtResource("5_7q7qj")
+day_length_seconds = 600.0
+start_hour = 9.0
+sun_path = NodePath("Sun")
+environment_path = NodePath("WorldEnvironment")
+
+[node name="Sun" type="DirectionalLight3D" parent="DayNightCycle"]
+shadow_enabled = true
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="DayNightCycle"]
+environment = SubResource("Environment_yox8l")
+
+[node name="ElderRowan" type="CharacterBody3D" parent="." instance=ExtResource("6_mi6io")]
+transform = Transform3D(-0.939693, 0, 0.34202, 0, 1, 0, -0.34202, 0, -0.939693, 6, 0.2, -8)
+script = ExtResource("7_an6ot")
+npc_name = "Elder Rowan"
+lines = Array[String](["A fine day in the kingdom, knight."])
+quest_to_start = ""
+quest_to_complete = "talk_to_elder"
+face_player = true
+
+[node name="VillagerMira" type="CharacterBody3D" parent="." instance=ExtResource("6_mi6io")]
+transform = Transform3D(0.34202, 0, -0.939693, 0, 1, 0, 0.939693, 0, 0.34202, -7, 0.2, 2)
+script = ExtResource("7_an6ot")
+npc_name = "Mira the Baker"
+lines = Array[String](["A fine day in the kingdom, knight."])
+quest_to_start = ""
+quest_to_complete = ""
+face_player = true
+
+[node name="Campfire" type="StaticBody3D" parent="." instance=ExtResource("8_vp2bd")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 4, 0.05, 8)
+script = ExtResource("9_kuxmh")
+
+[node name="Horse" type="CharacterBody3D" parent="." instance=ExtResource("10_5gudh")]
+transform = Transform3D(0.866025, 0, -0.5, 0, 1, 0, 0.5, 0, 0.866025, 10, 0.2, 12)
+script = ExtResource("11_o14rl")
+walk_speed = 2.2
+trot_speed = 5.5
+gallop_speed = 10.0
+turn_speed = 1.6
+recall_stop_distance = 2.6
+
+[node name="GoblinA" type="CharacterBody3D" parent="." instance=ExtResource("12_ub5b8")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -12, 0.2, -45)
+script = ExtResource("13_oe86d")
+max_hp = 60.0
+move_speed = 3.4
+aggro_range = 13.0
+attack_range = 2.1
+attack_damage = 12.0
+attack_cooldown = 1.3
+
+[node name="GoblinB" type="CharacterBody3D" parent="." instance=ExtResource("12_ub5b8")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 14, 0.2, -58)
+script = ExtResource("13_oe86d")
+max_hp = 60.0
+move_speed = 3.4
+aggro_range = 13.0
+attack_range = 2.1
+attack_damage = 12.0
+attack_cooldown = 1.3
+
+[node name="Player" type="CharacterBody3D" parent="." instance=ExtResource("14_n0w8q")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.2, 18)
+script = ExtResource("15_0c5tl")
+walk_speed = 4.2
+sprint_speed = 7.0
+jump_velocity = 6.5
+mouse_sensitivity = 0.0022
+snap_turn_degrees = 30.0
+use_snap_turn = true
+smooth_turn_speed = 1.8
+respawn_point = Vector3(0, 1.2, 14)
+
+[node name="HUD" type="CanvasLayer" parent="." instance=ExtResource("16_jig8a")]
+process_mode = 3
+script = ExtResource("17_sp24b")

@@ -1,0 +1,158 @@
+# Knight RPG — Chill Mode (Godot 4 MVP)
+
+Open-world medieval knight RPG scaffold: a peaceful kingdom hub, a
+meadow and forest to roam, a dark fortress, a princess to rescue and
+a Demon King to defeat — with a seamless **Chill Mode** for relaxed
+free-roam, and one shared player rig for **FPP and OpenXR VR**.
+
+Retro low-poly 3D with pixel-art textures (PS1 / pixel-3D look),
+Compatibility renderer, no paid or external assets. Placeholder
+geometry and runtime-generated pixel textures throughout.
+
+## Open the project
+
+1. Install **Godot 4.3 or newer** (standard build, not .NET).
+2. Open Godot, choose **Import**, select this folder's `project.godot`.
+3. Press **F5** (Run Project). The main scene is `scenes/main.tscn`.
+
+No manual setup is needed: input actions, autoloads, renderer and XR
+settings are already in `project.godot`, and
+`openxr_action_map.tres` (Godot's default action map) is included.
+
+## Controls
+
+| Action | Keyboard / mouse | Gamepad | VR |
+|---|---|---|---|
+| Move | W A S D | Left stick | Left thumbstick |
+| Look | Mouse | — | Head tracking |
+| Turn | Mouse | — | Right thumbstick (snap turn) |
+| Sprint | Shift | LT | — |
+| Jump | Space | A / Cross | — |
+| Interact / talk | E | X / Square | — |
+| Attack (sword) | Left mouse | RB | — |
+| Block (shield) | Right mouse (hold) | LB (hold) | Left trigger (hold) |
+| **Mission / Chill Mode** | **C** | Back / Select | — |
+| Whistle (call horse) | H | Y / Triangle | — |
+| Mount / dismount | F (near horse) | B / Circle | — |
+| Rest | E at a campfire | X at a campfire | — |
+| Save / Load | F5 / F9 | — | — |
+| Pause | Esc | Start | — |
+| **FPP / VR toggle** | **V** | — | — |
+
+All bindings live in `project.godot` under `[input]`; change them in
+Project Settings → Input Map.
+
+## Mission Mode and Chill Mode
+
+Press **C** anywhere in free roam. One world, one player, two policies:
+
+- **Mission Mode** — quest tracker and objective visible, goblins
+  aggro on sight, adventure music hook active.
+- **Chill Mode** — quest UI hidden (progress kept), enemies stay
+  passive unless you damage them, ambient music hook active, no
+  timers anywhere. Ride the horse, sit by the campfire, watch the
+  day/night cycle.
+
+Toggling is blocked during dialogue and the boss fight. Toggling to
+Chill mid-fight makes calm enemies de-aggro and walk home.
+
+## FPP and VR
+
+The player is one `CharacterBody3D` with an `XROrigin3D` inside it;
+the `XRCamera3D` is both the FPP camera and the VR head.
+
+- With an OpenXR headset connected, VR starts automatically:
+  head tracking, left-thumbstick locomotion, right-thumbstick snap
+  turn (30°, comfort vignette hook), horizon locking while riding.
+- Without a headset the game falls back to mouse-look FPP silently.
+- **V** toggles at runtime. Turning VR on requires a real headset
+  runtime; otherwise you stay in FPP with a console warning.
+
+VR comfort options live on the player (`use_snap_turn`,
+`snap_turn_degrees`, `smooth_turn_speed` in
+`scripts/player/player.gd`).
+
+## The world
+
+- **Kingdom hub** (spawn): houses, well, market stall, torches,
+  Elder Rowan (first quest), Mira the Baker, campfire, your horse.
+- **Whispering Meadow** (north): trees, rocks, flowers, two goblins.
+- **Dark Fortress** (far north): walls, towers, gate, Princess Elia,
+  and the Demon King arena. Entering the arena forces Mission Mode
+  and starts the boss fight.
+
+Quest chain: talk to Elder Rowan → rescue Princess Elia → defeat the
+Demon King. Every step is optional and untimed; Chill Mode never
+loses progress.
+
+## Test each milestone
+
+1. **Player rig** — F5, walk the hub with WASD + mouse, sprint,
+   jump. With a headset: confirm VR starts, thumbstick moves you,
+   snap turn works. Press V to switch back to FPP.
+2. **World** — walk the road north through the meadow to the
+   fortress gate. Watch the sun move; the cycle is 10 minutes a day.
+3. **Chill Mode** — walk near a goblin in Mission Mode (it aggros),
+   press C (it de-aggros, quest UI hides), press C again (UI back).
+4. **Horse** — E/F near the horse to mount, WASD to steer and set
+   gait, Shift at full forward for gallop, F to dismount, walk away
+   and press H to whistle it back.
+5. **Combat** — left mouse swings (stamina cost), hold right mouse
+   to block. Let a goblin hit you blocked and unblocked; HP and
+   stamina bars respond. Death respawns you at the hub.
+6. **Quests** — talk to Elder Rowan (E, then E/Space through lines),
+   follow the tracker north, talk to Princess Elia in the fortress.
+7. **Boss** — step into the arena: boss bar appears, mode locks to
+   Mission. Below half HP he enrages. Defeat sets the ending flag.
+8. **Save/load** — F5 anywhere, move somewhere else, F9: position,
+   HP, mode, quest state and time of day restore.
+9. **Campfire** — E at the campfire at night: time jumps to 07:00
+   and HP refills.
+
+Automated logic tests (mode toggle, quest chain, save round-trip,
+combat math, de-aggro, mount/dismount, rest, boss defeat):
+
+```bash
+godot --headless --path . --script res://tests/run_tests.gd
+```
+
+## Project structure
+
+```text
+scenes/     main, player rig, characters, world blockouts, UI
+scripts/    autoload (GameState, SaveSystem, AudioManager),
+            player, characters, systems (quests, dialogue),
+            world (day/night, campfire, pixel materials), ui
+assets/     textures, models, audio, fonts (empty; placeholders
+            are generated in code so the repo stays text-only)
+data/       quest and dialogue data mirrors for designers
+tests/      headless logic tests
+tools/      build_scenes.gd — regenerates every .tscn
+```
+
+Scenes were generated by `tools/build_scenes.gd` and are ordinary
+Godot scenes: edit them in the editor freely. Re-running the builder
+overwrites scene files, so only re-run it if you want the original
+blockout back. Dialogue and pause UI are built in code by
+`scripts/ui/hud.gd`; `scenes/ui/dialogue_box.tscn` and
+`pause_menu.tscn` are placeholders pointing there.
+
+Music/ambience: drop `.ogg` files at the paths in
+`scripts/autoload/audio_manager.gd`
+(`assets/audio/music/adventure.ogg`, `chill_acoustic.ogg`,
+`assets/audio/ambience/nature.ogg`) and mode crossfades start
+working. Without files the game is silent by design.
+
+## Roadmap
+
+- Real low-poly models and pixel textures replacing placeholders
+- Sword/shield VR controller tracking and swing physics
+- NavMesh pathfinding for enemies and horse recall
+- More quests, NPC schedules, shops, inventory
+- Boss arena doors, phases with adds, ending cutscene
+- Export presets: desktop FPP, OpenXR (Quest/PCVR)
+
+## GitHub
+
+This folder is the repository root. It is text-only (no binary
+assets), so it can be pushed as a single snapshot commit.

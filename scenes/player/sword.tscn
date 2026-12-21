@@ -1,0 +1,42 @@
+[gd_scene load_steps=7 format=3]
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_xlepa"]
+albedo_color = Color(0.82, 0.86, 0.9, 1)
+roughness = 0.95
+
+[sub_resource type="BoxMesh" id="BoxMesh_6l7r8"]
+material = SubResource("StandardMaterial3D_xlepa")
+size = Vector3(0.035, 0.78, 0.09)
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_k2xq6"]
+albedo_color = Color(0.85, 0.65, 0.25, 1)
+roughness = 0.95
+
+[sub_resource type="BoxMesh" id="BoxMesh_4ibvt"]
+material = SubResource("StandardMaterial3D_k2xq6")
+size = Vector3(0.2, 0.04, 0.06)
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_sb6w3"]
+albedo_color = Color(0.35, 0.2, 0.12, 1)
+roughness = 0.95
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_fheno"]
+material = SubResource("StandardMaterial3D_sb6w3")
+top_radius = 0.028
+bottom_radius = 0.028
+height = 0.2
+radial_segments = 10
+
+[node name="Sword" type="Node3D"]
+
+[node name="Blade" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.42, 0)
+mesh = SubResource("BoxMesh_6l7r8")
+
+[node name="Guard" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.02, 0)
+mesh = SubResource("BoxMesh_4ibvt")
+
+[node name="Grip" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.11, 0)
+mesh = SubResource("CylinderMesh_fheno")

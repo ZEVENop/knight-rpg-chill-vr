@@ -1,0 +1,101 @@
+[gd_scene load_steps=13 format=3]
+
+[ext_resource type="Script" path="res://scripts/characters/npc.gd" id="1_jjcw0"]
+
+[sub_resource type="CapsuleShape3D" id="CapsuleShape3D_mqmfe"]
+radius = 0.38
+height = 1.8
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_8x60f"]
+albedo_color = Color(0.92, 0.55, 0.72, 1)
+roughness = 0.95
+
+[sub_resource type="CapsuleMesh" id="CapsuleMesh_hswjh"]
+material = SubResource("StandardMaterial3D_8x60f")
+radius = 0.34
+height = 1.25
+radial_segments = 10
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_mc1rp"]
+albedo_color = Color(0.96, 0.8, 0.64, 1)
+roughness = 0.95
+
+[sub_resource type="SphereMesh" id="SphereMesh_occ6r"]
+material = SubResource("StandardMaterial3D_mc1rp")
+radius = 0.27
+height = 0.54
+radial_segments = 12
+rings = 8
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_2w36c"]
+albedo_color = Color(0.05, 0.05, 0.08, 1)
+roughness = 0.95
+
+[sub_resource type="SphereMesh" id="SphereMesh_cp25m"]
+material = SubResource("StandardMaterial3D_2w36c")
+radius = 0.035
+height = 0.07
+radial_segments = 12
+rings = 8
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_alhcd"]
+albedo_color = Color(0.05, 0.05, 0.08, 1)
+roughness = 0.95
+
+[sub_resource type="SphereMesh" id="SphereMesh_f6nfu"]
+material = SubResource("StandardMaterial3D_alhcd")
+radius = 0.035
+height = 0.07
+radial_segments = 12
+rings = 8
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_ohfx0"]
+albedo_color = Color(0.95, 0.8, 0.25, 1)
+roughness = 0.95
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_s1jdw"]
+material = SubResource("StandardMaterial3D_ohfx0")
+top_radius = 0.2
+bottom_radius = 0.2
+height = 0.16
+radial_segments = 10
+
+[node name="Princess" type="CharacterBody3D"]
+script = ExtResource("1_jjcw0")
+npc_name = "Princess Elia"
+lines = Array[String](["A fine day in the kingdom, knight."])
+quest_to_start = ""
+quest_to_complete = "rescue_princess"
+face_player = true
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.95, 0)
+shape = SubResource("CapsuleShape3D_mqmfe")
+
+[node name="Body" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.85, 0)
+mesh = SubResource("CapsuleMesh_hswjh")
+
+[node name="Head" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.72, 0)
+mesh = SubResource("SphereMesh_occ6r")
+
+[node name="EyeL" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.1, 1.78, -0.24)
+mesh = SubResource("SphereMesh_cp25m")
+
+[node name="EyeR" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.1, 1.78, -0.24)
+mesh = SubResource("SphereMesh_f6nfu")
+
+[node name="Crown" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.02, 0)
+mesh = SubResource("CylinderMesh_s1jdw")
+
+[node name="NameLabel" type="Label3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.45, 0)
+pixel_size = 0.006
+billboard = 1
+modulate = Color(1, 0.85, 0.9, 1)
+text = "Princess Elia"
+font_size = 64

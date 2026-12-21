@@ -1,0 +1,331 @@
+[gd_scene load_steps=43 format=3]
+
+[ext_resource type="PackedScene" path="res://scenes/characters/princess.tscn" id="1_fo8xp"]
+[ext_resource type="Script" path="res://scripts/characters/npc.gd" id="2_uuybn"]
+[ext_resource type="PackedScene" path="res://scenes/characters/demon_king.tscn" id="3_dj62o"]
+[ext_resource type="Script" path="res://scripts/characters/boss_demon_king.gd" id="4_dbm5f"]
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_rcwg7"]
+albedo_color = Color(0.3, 0.3, 0.36, 1)
+roughness = 0.95
+
+[sub_resource type="BoxMesh" id="BoxMesh_rixi3"]
+material = SubResource("StandardMaterial3D_rcwg7")
+size = Vector3(18, 8, 2)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_5bfw3"]
+size = Vector3(18, 8, 2)
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_2oj68"]
+albedo_color = Color(0.3, 0.3, 0.36, 1)
+roughness = 0.95
+
+[sub_resource type="BoxMesh" id="BoxMesh_ooxlr"]
+material = SubResource("StandardMaterial3D_2oj68")
+size = Vector3(18, 8, 2)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_fmlqk"]
+size = Vector3(18, 8, 2)
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_4jwpd"]
+albedo_color = Color(0.3, 0.3, 0.36, 1)
+roughness = 0.95
+
+[sub_resource type="BoxMesh" id="BoxMesh_ypc7o"]
+material = SubResource("StandardMaterial3D_4jwpd")
+size = Vector3(8.4, 1.8, 2)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_bhyja"]
+size = Vector3(8.4, 1.8, 2)
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_ehbr3"]
+albedo_color = Color(0.3, 0.3, 0.36, 1)
+roughness = 0.95
+
+[sub_resource type="BoxMesh" id="BoxMesh_yjhjc"]
+material = SubResource("StandardMaterial3D_ehbr3")
+size = Vector3(44, 8, 2)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_kjhky"]
+size = Vector3(44, 8, 2)
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_lnkqp"]
+albedo_color = Color(0.3, 0.3, 0.36, 1)
+roughness = 0.95
+
+[sub_resource type="BoxMesh" id="BoxMesh_02blr"]
+material = SubResource("StandardMaterial3D_lnkqp")
+size = Vector3(2, 8, 30)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_8o17p"]
+size = Vector3(2, 8, 30)
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_xteqc"]
+albedo_color = Color(0.3, 0.3, 0.36, 1)
+roughness = 0.95
+
+[sub_resource type="BoxMesh" id="BoxMesh_adkkd"]
+material = SubResource("StandardMaterial3D_xteqc")
+size = Vector3(2, 8, 30)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_5hxs1"]
+size = Vector3(2, 8, 30)
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_ei4o7"]
+albedo_color = Color(0.3, 0.3, 0.36, 1)
+roughness = 0.95
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_vk145"]
+material = SubResource("StandardMaterial3D_ei4o7")
+top_radius = 3.2
+bottom_radius = 3.2
+height = 12.0
+radial_segments = 10
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_y2eal"]
+albedo_color = Color(0.22, 0.16, 0.3, 1)
+roughness = 0.95
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_5dae2"]
+material = SubResource("StandardMaterial3D_y2eal")
+top_radius = 0.05
+bottom_radius = 3.9
+height = 3.4
+radial_segments = 10
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_lmyrb"]
+albedo_color = Color(0.3, 0.3, 0.36, 1)
+roughness = 0.95
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_x78u5"]
+material = SubResource("StandardMaterial3D_lmyrb")
+top_radius = 3.2
+bottom_radius = 3.2
+height = 12.0
+radial_segments = 10
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_qerd5"]
+albedo_color = Color(0.22, 0.16, 0.3, 1)
+roughness = 0.95
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_xhoed"]
+material = SubResource("StandardMaterial3D_qerd5")
+top_radius = 0.05
+bottom_radius = 3.9
+height = 3.4
+radial_segments = 10
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_fx7a1"]
+albedo_color = Color(0.3, 0.3, 0.36, 1)
+roughness = 0.95
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_xh8c8"]
+material = SubResource("StandardMaterial3D_fx7a1")
+top_radius = 3.2
+bottom_radius = 3.2
+height = 12.0
+radial_segments = 10
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_kkdoh"]
+albedo_color = Color(0.22, 0.16, 0.3, 1)
+roughness = 0.95
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_45mjh"]
+material = SubResource("StandardMaterial3D_kkdoh")
+top_radius = 0.05
+bottom_radius = 3.9
+height = 3.4
+radial_segments = 10
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_q2bku"]
+albedo_color = Color(0.3, 0.3, 0.36, 1)
+roughness = 0.95
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_mwdyy"]
+material = SubResource("StandardMaterial3D_q2bku")
+top_radius = 3.2
+bottom_radius = 3.2
+height = 12.0
+radial_segments = 10
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_c8ghr"]
+albedo_color = Color(0.22, 0.16, 0.3, 1)
+roughness = 0.95
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_2egpk"]
+material = SubResource("StandardMaterial3D_c8ghr")
+top_radius = 0.05
+bottom_radius = 3.9
+height = 3.4
+radial_segments = 10
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_nb3ci"]
+albedo_color = Color(0.26, 0.26, 0.32, 1)
+roughness = 0.95
+
+[sub_resource type="BoxMesh" id="BoxMesh_co38i"]
+material = SubResource("StandardMaterial3D_nb3ci")
+size = Vector3(16, 10, 7)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_1ogp8"]
+size = Vector3(16, 10, 7)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_ks2ds"]
+size = Vector3(30, 6, 22)
+
+[node name="DarkFortress" type="Node3D"]
+
+[node name="WallFrontL" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -13, 4, -88)
+mesh = SubResource("BoxMesh_rixi3")
+metadata/pixel_base = Color(0.3, 0.3, 0.36, 1)
+metadata/pixel_accent = Color(0.216, 0.216, 0.2592, 1)
+metadata/pixel_pattern = "brick"
+
+[node name="WallFrontLBody" type="StaticBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -13, 4, -88)
+
+[node name="@CollisionShape3D@184" type="CollisionShape3D" parent="WallFrontLBody"]
+shape = SubResource("BoxShape3D_5bfw3")
+
+[node name="WallFrontR" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 13, 4, -88)
+mesh = SubResource("BoxMesh_ooxlr")
+metadata/pixel_base = Color(0.3, 0.3, 0.36, 1)
+metadata/pixel_accent = Color(0.216, 0.216, 0.2592, 1)
+metadata/pixel_pattern = "brick"
+
+[node name="WallFrontRBody" type="StaticBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 13, 4, -88)
+
+[node name="@CollisionShape3D@185" type="CollisionShape3D" parent="WallFrontRBody"]
+shape = SubResource("BoxShape3D_fmlqk")
+
+[node name="GateTop" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 7.2, -88)
+mesh = SubResource("BoxMesh_ypc7o")
+metadata/pixel_base = Color(0.3, 0.3, 0.36, 1)
+metadata/pixel_accent = Color(0.216, 0.216, 0.2592, 1)
+metadata/pixel_pattern = "brick"
+
+[node name="GateTopBody" type="StaticBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 7.2, -88)
+
+[node name="@CollisionShape3D@186" type="CollisionShape3D" parent="GateTopBody"]
+shape = SubResource("BoxShape3D_bhyja")
+
+[node name="WallBack" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 4, -116)
+mesh = SubResource("BoxMesh_yjhjc")
+metadata/pixel_base = Color(0.3, 0.3, 0.36, 1)
+metadata/pixel_accent = Color(0.216, 0.216, 0.2592, 1)
+metadata/pixel_pattern = "brick"
+
+[node name="WallBackBody" type="StaticBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 4, -116)
+
+[node name="@CollisionShape3D@187" type="CollisionShape3D" parent="WallBackBody"]
+shape = SubResource("BoxShape3D_kjhky")
+
+[node name="WallLeft" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -22, 4, -102)
+mesh = SubResource("BoxMesh_02blr")
+metadata/pixel_base = Color(0.3, 0.3, 0.36, 1)
+metadata/pixel_accent = Color(0.216, 0.216, 0.2592, 1)
+metadata/pixel_pattern = "brick"
+
+[node name="WallLeftBody" type="StaticBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -22, 4, -102)
+
+[node name="@CollisionShape3D@188" type="CollisionShape3D" parent="WallLeftBody"]
+shape = SubResource("BoxShape3D_8o17p")
+
+[node name="WallRight" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 22, 4, -102)
+mesh = SubResource("BoxMesh_adkkd")
+metadata/pixel_base = Color(0.3, 0.3, 0.36, 1)
+metadata/pixel_accent = Color(0.216, 0.216, 0.2592, 1)
+metadata/pixel_pattern = "brick"
+
+[node name="WallRightBody" type="StaticBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 22, 4, -102)
+
+[node name="@CollisionShape3D@189" type="CollisionShape3D" parent="WallRightBody"]
+shape = SubResource("BoxShape3D_5hxs1")
+
+[node name="Tower" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -22, 6, -88)
+mesh = SubResource("CylinderMesh_vk145")
+
+[node name="TowerRoof" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -22, 13.6, -88)
+mesh = SubResource("CylinderMesh_5dae2")
+
+[node name="@MeshInstance3D@190" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 22, 6, -88)
+mesh = SubResource("CylinderMesh_x78u5")
+
+[node name="@MeshInstance3D@191" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 22, 13.6, -88)
+mesh = SubResource("CylinderMesh_xhoed")
+
+[node name="@MeshInstance3D@192" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -22, 6, -116)
+mesh = SubResource("CylinderMesh_xh8c8")
+
+[node name="@MeshInstance3D@193" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -22, 13.6, -116)
+mesh = SubResource("CylinderMesh_45mjh")
+
+[node name="@MeshInstance3D@194" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 22, 6, -116)
+mesh = SubResource("CylinderMesh_mwdyy")
+
+[node name="@MeshInstance3D@195" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 22, 13.6, -116)
+mesh = SubResource("CylinderMesh_2egpk")
+
+[node name="Keep" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 5, -112)
+mesh = SubResource("BoxMesh_co38i")
+metadata/pixel_base = Color(0.26, 0.26, 0.32, 1)
+metadata/pixel_accent = Color(0.1872, 0.1872, 0.2304, 1)
+metadata/pixel_pattern = "brick"
+
+[node name="KeepBody" type="StaticBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 5, -112)
+
+[node name="@CollisionShape3D@196" type="CollisionShape3D" parent="KeepBody"]
+shape = SubResource("BoxShape3D_1ogp8")
+
+[node name="NameLabel" type="Label3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 11, -88)
+pixel_size = 0.006
+billboard = 1
+modulate = Color(1, 0.6, 0.6, 1)
+text = "Dark Fortress"
+font_size = 64
+
+[node name="Princess" type="CharacterBody3D" parent="." instance=ExtResource("1_fo8xp")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -6, 0.2, -98)
+script = ExtResource("2_uuybn")
+npc_name = "Princess Elia"
+lines = Array[String](["A fine day in the kingdom, knight."])
+quest_to_start = ""
+quest_to_complete = "rescue_princess"
+face_player = true
+
+[node name="DemonKing" type="CharacterBody3D" parent="." instance=ExtResource("3_dj62o")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 8, 0.2, -104)
+script = ExtResource("4_dbm5f")
+max_hp = 320.0
+move_speed = 3.0
+attack_damage = 22.0
+attack_range = 3.0
+attack_cooldown = 1.8
+
+[node name="BossArenaTrigger" type="Area3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 4, 2, -100)
+
+[node name="@CollisionShape3D@197" type="CollisionShape3D" parent="BossArenaTrigger"]
+shape = SubResource("BoxShape3D_ks2ds")

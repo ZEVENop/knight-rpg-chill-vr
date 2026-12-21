@@ -1,0 +1,181 @@
+[gd_scene load_steps=23 format=3]
+
+[ext_resource type="Script" path="res://scripts/world/campfire.gd" id="1_qpysx"]
+
+[sub_resource type="CylinderShape3D" id="CylinderShape3D_bwpb4"]
+height = 0.8
+radius = 0.85
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_5rh8j"]
+albedo_color = Color(0.5, 0.5, 0.54, 1)
+roughness = 0.95
+
+[sub_resource type="SphereMesh" id="SphereMesh_4bawe"]
+material = SubResource("StandardMaterial3D_5rh8j")
+radius = 0.2
+height = 0.4
+radial_segments = 12
+rings = 8
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_bc4uw"]
+albedo_color = Color(0.5, 0.5, 0.54, 1)
+roughness = 0.95
+
+[sub_resource type="SphereMesh" id="SphereMesh_43m4q"]
+material = SubResource("StandardMaterial3D_bc4uw")
+radius = 0.2
+height = 0.4
+radial_segments = 12
+rings = 8
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_30hdt"]
+albedo_color = Color(0.5, 0.5, 0.54, 1)
+roughness = 0.95
+
+[sub_resource type="SphereMesh" id="SphereMesh_02t46"]
+material = SubResource("StandardMaterial3D_30hdt")
+radius = 0.2
+height = 0.4
+radial_segments = 12
+rings = 8
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_14ith"]
+albedo_color = Color(0.5, 0.5, 0.54, 1)
+roughness = 0.95
+
+[sub_resource type="SphereMesh" id="SphereMesh_iixfs"]
+material = SubResource("StandardMaterial3D_14ith")
+radius = 0.2
+height = 0.4
+radial_segments = 12
+rings = 8
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_r0uwt"]
+albedo_color = Color(0.5, 0.5, 0.54, 1)
+roughness = 0.95
+
+[sub_resource type="SphereMesh" id="SphereMesh_ysxrg"]
+material = SubResource("StandardMaterial3D_r0uwt")
+radius = 0.2
+height = 0.4
+radial_segments = 12
+rings = 8
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_m3ukc"]
+albedo_color = Color(0.5, 0.5, 0.54, 1)
+roughness = 0.95
+
+[sub_resource type="SphereMesh" id="SphereMesh_mg563"]
+material = SubResource("StandardMaterial3D_m3ukc")
+radius = 0.2
+height = 0.4
+radial_segments = 12
+rings = 8
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_01cng"]
+albedo_color = Color(0.36, 0.22, 0.12, 1)
+roughness = 0.95
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_sty5a"]
+material = SubResource("StandardMaterial3D_01cng")
+top_radius = 0.09
+bottom_radius = 0.09
+height = 1.0
+radial_segments = 10
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_abx0c"]
+albedo_color = Color(0.36, 0.22, 0.12, 1)
+roughness = 0.95
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_2w8p0"]
+material = SubResource("StandardMaterial3D_abx0c")
+top_radius = 0.09
+bottom_radius = 0.09
+height = 1.0
+radial_segments = 10
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_8r1lf"]
+albedo_color = Color(0.36, 0.22, 0.12, 1)
+roughness = 0.95
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_ir8fm"]
+material = SubResource("StandardMaterial3D_8r1lf")
+top_radius = 0.09
+bottom_radius = 0.09
+height = 1.0
+radial_segments = 10
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_rtcs6"]
+albedo_color = Color(1, 0.55, 0.15, 1)
+roughness = 0.95
+emission_enabled = true
+emission = Color(1, 0.45, 0.1, 1)
+emission_energy_multiplier = 2.2
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_g6n3m"]
+material = SubResource("StandardMaterial3D_rtcs6")
+top_radius = 0.02
+bottom_radius = 0.34
+height = 0.95
+radial_segments = 10
+
+[node name="Campfire" type="StaticBody3D"]
+script = ExtResource("1_qpysx")
+
+[node name="@CollisionShape3D@7" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.4, 0)
+shape = SubResource("CylinderShape3D_bwpb4")
+
+[node name="Stone" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.72, 0.14, 0)
+mesh = SubResource("SphereMesh_4bawe")
+
+[node name="@MeshInstance3D@8" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.36, 0.14, 0.623538)
+mesh = SubResource("SphereMesh_43m4q")
+
+[node name="@MeshInstance3D@9" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.36, 0.14, 0.623538)
+mesh = SubResource("SphereMesh_02t46")
+
+[node name="@MeshInstance3D@10" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.72, 0.14, 8.81746e-17)
+mesh = SubResource("SphereMesh_iixfs")
+
+[node name="@MeshInstance3D@11" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.36, 0.14, -0.623538)
+mesh = SubResource("SphereMesh_ysxrg")
+
+[node name="@MeshInstance3D@12" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.36, 0.14, -0.623538)
+mesh = SubResource("SphereMesh_mg563")
+
+[node name="Log" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, -4.37114e-08, -1, 0, 1, -4.37114e-08, 0, 0.18, 0)
+mesh = SubResource("CylinderMesh_sty5a")
+
+[node name="@MeshInstance3D@13" type="MeshInstance3D" parent="."]
+transform = Transform3D(-0.5, -0.866025, 0, -3.78552e-08, 2.18557e-08, -1, 0.866025, -0.5, -4.37114e-08, 0, 0.18, 0)
+mesh = SubResource("CylinderMesh_2w8p0")
+
+[node name="@MeshInstance3D@14" type="MeshInstance3D" parent="."]
+transform = Transform3D(-0.5, 0.866025, 0, 3.78552e-08, 2.18557e-08, -1, -0.866025, -0.5, -4.37114e-08, 0, 0.18, 0)
+mesh = SubResource("CylinderMesh_ir8fm")
+
+[node name="Flame" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.62, 0)
+mesh = SubResource("CylinderMesh_g6n3m")
+
+[node name="FireLight" type="OmniLight3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 0)
+light_color = Color(1, 0.62, 0.3, 1)
+light_energy = 1.6
+omni_range = 9.0
+
+[node name="NameLabel" type="Label3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.7, 0)
+pixel_size = 0.006
+billboard = 1
+modulate = Color(1, 0.9, 0.75, 1)
+text = "Campfire"
+font_size = 64

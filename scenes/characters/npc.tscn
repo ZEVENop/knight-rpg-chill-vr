@@ -1,0 +1,85 @@
+[gd_scene load_steps=11 format=3]
+
+[ext_resource type="Script" path="res://scripts/characters/npc.gd" id="1_xcn3y"]
+
+[sub_resource type="CapsuleShape3D" id="CapsuleShape3D_b5h4m"]
+radius = 0.38
+height = 1.8
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_jf56a"]
+albedo_color = Color(0.55, 0.42, 0.7, 1)
+roughness = 0.95
+
+[sub_resource type="CapsuleMesh" id="CapsuleMesh_ldaqe"]
+material = SubResource("StandardMaterial3D_jf56a")
+radius = 0.34
+height = 1.25
+radial_segments = 10
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_tn6d8"]
+albedo_color = Color(0.96, 0.8, 0.64, 1)
+roughness = 0.95
+
+[sub_resource type="SphereMesh" id="SphereMesh_1wnbx"]
+material = SubResource("StandardMaterial3D_tn6d8")
+radius = 0.27
+height = 0.54
+radial_segments = 12
+rings = 8
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_11qbq"]
+albedo_color = Color(0.05, 0.05, 0.08, 1)
+roughness = 0.95
+
+[sub_resource type="SphereMesh" id="SphereMesh_lnpaw"]
+material = SubResource("StandardMaterial3D_11qbq")
+radius = 0.035
+height = 0.07
+radial_segments = 12
+rings = 8
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_qnsx5"]
+albedo_color = Color(0.05, 0.05, 0.08, 1)
+roughness = 0.95
+
+[sub_resource type="SphereMesh" id="SphereMesh_mg0fq"]
+material = SubResource("StandardMaterial3D_qnsx5")
+radius = 0.035
+height = 0.07
+radial_segments = 12
+rings = 8
+
+[node name="NPC" type="CharacterBody3D"]
+script = ExtResource("1_xcn3y")
+npc_name = "Villager"
+lines = Array[String](["A fine day in the kingdom, knight."])
+quest_to_start = ""
+quest_to_complete = ""
+face_player = true
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.95, 0)
+shape = SubResource("CapsuleShape3D_b5h4m")
+
+[node name="Body" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.85, 0)
+mesh = SubResource("CapsuleMesh_ldaqe")
+
+[node name="Head" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.72, 0)
+mesh = SubResource("SphereMesh_1wnbx")
+
+[node name="EyeL" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.1, 1.78, -0.24)
+mesh = SubResource("SphereMesh_lnpaw")
+
+[node name="EyeR" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.1, 1.78, -0.24)
+mesh = SubResource("SphereMesh_mg0fq")
+
+[node name="NameLabel" type="Label3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.3, 0)
+pixel_size = 0.006
+billboard = 1
+text = "Villager"
+font_size = 64

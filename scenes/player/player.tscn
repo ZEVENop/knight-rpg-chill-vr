@@ -1,0 +1,77 @@
+[gd_scene load_steps=9 format=3]
+
+[ext_resource type="Script" path="res://scripts/player/player.gd" id="1_l3fxo"]
+[ext_resource type="Script" path="res://scripts/player/input_provider.gd" id="2_e1nr5"]
+[ext_resource type="Script" path="res://scripts/player/combat.gd" id="3_ikw2a"]
+[ext_resource type="PackedScene" path="res://scenes/player/sword.tscn" id="4_6jrtj"]
+[ext_resource type="PackedScene" path="res://scenes/player/shield.tscn" id="5_05bep"]
+[ext_resource type="Script" path="res://scripts/player/interactor.gd" id="6_uj1gh"]
+
+[sub_resource type="CapsuleShape3D" id="CapsuleShape3D_amfm4"]
+radius = 0.38
+height = 1.8
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_edhpr"]
+size = Vector3(1.7, 1.4, 1.9)
+
+[node name="Player" type="CharacterBody3D"]
+script = ExtResource("1_l3fxo")
+walk_speed = 4.2
+sprint_speed = 7.0
+jump_velocity = 6.5
+mouse_sensitivity = 0.0022
+snap_turn_degrees = 30.0
+use_snap_turn = true
+smooth_turn_speed = 1.8
+respawn_point = Vector3(0, 1.2, 14)
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.95, 0)
+shape = SubResource("CapsuleShape3D_amfm4")
+
+[node name="InputProvider" type="Node" parent="."]
+script = ExtResource("2_e1nr5")
+
+[node name="XROrigin3D" type="XROrigin3D" parent="."]
+
+[node name="XRCamera3D" type="XRCamera3D" parent="XROrigin3D"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.62, 0)
+
+[node name="Combat" type="Node3D" parent="XROrigin3D/XRCamera3D"]
+script = ExtResource("3_ikw2a")
+max_hp = 100.0
+max_stamina = 100.0
+sword_damage = 25.0
+attack_stamina_cost = 18.0
+block_stamina_cost = 12.0
+sprint_stamina_per_second = 14.0
+stamina_regen_per_second = 22.0
+swing_duration = 0.38
+block_damage_multiplier = 0.15
+
+[node name="SwordPivot" type="Node3D" parent="XROrigin3D/XRCamera3D/Combat"]
+transform = Transform3D(0.978148, 0.207912, 0, -0.197736, 0.930274, 0.309017, 0.0642482, -0.302264, 0.951057, 0.42, -0.38, -0.65)
+
+[node name="Sword" type="Node3D" parent="XROrigin3D/XRCamera3D/Combat/SwordPivot" instance=ExtResource("4_6jrtj")]
+
+[node name="ShieldPivot" type="Node3D" parent="XROrigin3D/XRCamera3D/Combat"]
+transform = Transform3D(0.877583, 0, 0.479426, 0, 1, 0, -0.479426, 0, 0.877583, -0.45, -0.32, -0.35)
+
+[node name="Shield" type="Node3D" parent="XROrigin3D/XRCamera3D/Combat/ShieldPivot" instance=ExtResource("5_05bep")]
+
+[node name="SwordHitArea" type="Area3D" parent="XROrigin3D/XRCamera3D/Combat"]
+collision_layer = 0
+
+[node name="@CollisionShape3D@2" type="CollisionShape3D" parent="XROrigin3D/XRCamera3D/Combat/SwordHitArea"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.2, -1.15)
+shape = SubResource("BoxShape3D_edhpr")
+
+[node name="Interactor" type="RayCast3D" parent="XROrigin3D/XRCamera3D"]
+target_position = Vector3(0, 0, -3.2)
+script = ExtResource("6_uj1gh")
+
+[node name="LeftController" type="XRController3D" parent="XROrigin3D"]
+tracker = &"left_hand"
+
+[node name="RightController" type="XRController3D" parent="XROrigin3D"]
+tracker = &"right_hand"
