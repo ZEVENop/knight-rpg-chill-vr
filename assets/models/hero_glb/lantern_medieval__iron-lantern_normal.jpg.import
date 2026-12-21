@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://cfttlwbked5fa"
-path="res://.godot/imported/lantern_medieval__iron-lantern_normal.jpg-ffe866cd4553cacf42d1a4d9ad333175.ctex"
+path.s3tc="res://.godot/imported/lantern_medieval__iron-lantern_normal.jpg-ffe866cd4553cacf42d1a4d9ad333175.s3tc.ctex"
+path.etc2="res://.godot/imported/lantern_medieval__iron-lantern_normal.jpg-ffe866cd4553cacf42d1a4d9ad333175.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "1304bb632bf9081437418e173bf20d18"
@@ -14,15 +16,15 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/models/hero_glb/lantern_medieval__iron-lantern_normal.jpg"
-dest_files=["res://.godot/imported/lantern_medieval__iron-lantern_normal.jpg-ffe866cd4553cacf42d1a4d9ad333175.ctex"]
+dest_files=["res://.godot/imported/lantern_medieval__iron-lantern_normal.jpg-ffe866cd4553cacf42d1a4d9ad333175.s3tc.ctex", "res://.godot/imported/lantern_medieval__iron-lantern_normal.jpg-ffe866cd4553cacf42d1a4d9ad333175.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/hdr_compression=1
-compress/normal_map=0
+compress/normal_map=1
 compress/channel_pack=0
 mipmaps/generate=true
 mipmaps/limit=-1
@@ -33,5 +35,5 @@ process/premult_alpha=false
 process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
-process/size_limit=0
+process/size_limit=512
 detect_3d/compress_to=1

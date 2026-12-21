@@ -63,7 +63,7 @@ var music_muted: bool = false
 var sfx_volume: float = 0.9
 var sfx_muted: bool = false
 var ambience_enabled: bool = true
-var fps_counter: bool = false
+var fps_counter: bool = true
 
 var _loading: bool = false
 

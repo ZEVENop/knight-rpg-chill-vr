@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://bh4tyopbj28iv"
-path="res://.godot/imported/well__old-stone-wishing-well_diffuse.jpg-cffa8439f9e2829a1076766893d59c03.ctex"
+path.s3tc="res://.godot/imported/well__old-stone-wishing-well_diffuse.jpg-cffa8439f9e2829a1076766893d59c03.s3tc.ctex"
+path.etc2="res://.godot/imported/well__old-stone-wishing-well_diffuse.jpg-cffa8439f9e2829a1076766893d59c03.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "763561873265e272ce7b90ee9a7967b5"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/models/village_glb/well__old-stone-wishing-well_diffuse.jpg"
-dest_files=["res://.godot/imported/well__old-stone-wishing-well_diffuse.jpg-cffa8439f9e2829a1076766893d59c03.ctex"]
+dest_files=["res://.godot/imported/well__old-stone-wishing-well_diffuse.jpg-cffa8439f9e2829a1076766893d59c03.s3tc.ctex", "res://.godot/imported/well__old-stone-wishing-well_diffuse.jpg-cffa8439f9e2829a1076766893d59c03.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/hdr_compression=1
@@ -33,5 +35,5 @@ process/premult_alpha=false
 process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
-process/size_limit=0
+process/size_limit=512
 detect_3d/compress_to=1

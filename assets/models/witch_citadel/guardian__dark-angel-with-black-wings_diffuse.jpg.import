@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://cx6s7guc3v8k4"
-path="res://.godot/imported/guardian__dark-angel-with-black-wings_diffuse.jpg-b1d14730b4ae95b4e832de563642fae5.ctex"
+path.s3tc="res://.godot/imported/guardian__dark-angel-with-black-wings_diffuse.jpg-b1d14730b4ae95b4e832de563642fae5.s3tc.ctex"
+path.etc2="res://.godot/imported/guardian__dark-angel-with-black-wings_diffuse.jpg-b1d14730b4ae95b4e832de563642fae5.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "a556414defa06958e5ee0a45b5616910"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/models/witch_citadel/guardian__dark-angel-with-black-wings_diffuse.jpg"
-dest_files=["res://.godot/imported/guardian__dark-angel-with-black-wings_diffuse.jpg-b1d14730b4ae95b4e832de563642fae5.ctex"]
+dest_files=["res://.godot/imported/guardian__dark-angel-with-black-wings_diffuse.jpg-b1d14730b4ae95b4e832de563642fae5.s3tc.ctex", "res://.godot/imported/guardian__dark-angel-with-black-wings_diffuse.jpg-b1d14730b4ae95b4e832de563642fae5.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/hdr_compression=1
@@ -33,5 +35,5 @@ process/premult_alpha=false
 process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
-process/size_limit=0
+process/size_limit=512
 detect_3d/compress_to=1

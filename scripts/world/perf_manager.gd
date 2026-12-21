@@ -508,7 +508,7 @@ func _apply_big_mesh_ranges() -> void:
 					mi.visibility_range_end)
 				mi.set_meta("perf_cast_original", int(mi.cast_shadow))
 			_apply_shadow_tier(mi)
-			mi.visibility_range_end = ACTOR_SLEEP_RANGE[tier] + 4.0
+			mi.visibility_range_end = [26.0, 36.0, 48.0, 60.0][tier] # actor parts
 			mi.visibility_range_end_margin = 10.0
 		elif state == 0 and current is MeshInstance3D:
 			_apply_mesh_range(current as MeshInstance3D, tier)
@@ -521,9 +521,9 @@ func _apply_big_mesh_ranges() -> void:
 				mmi.set_meta("perf_range_original",
 					mmi.visibility_range_end)
 			if current.is_in_group("town_buildings"):
-				mmi.visibility_range_end = [55.0, 75.0, 100.0, 130.0][tier]
+				mmi.visibility_range_end = [42.0, 55.0, 75.0, 95.0][tier] # houses: quadrant MMI, FPS first
 			elif current.is_in_group("town_stalls"):
-				mmi.visibility_range_end = [35.0, 50.0, 65.0, 85.0][tier]
+				mmi.visibility_range_end = [35.0, 40.0, 45.0, 55.0][tier]
 			else:
 				mmi.visibility_range_end = [18.0, 30.0, 48.0, 70.0][tier]
 			mmi.visibility_range_end_margin = 8.0
@@ -563,11 +563,11 @@ func _apply_mesh_range(mi: MeshInstance3D, tier: int) -> void:
 		return # ground/road slab: always drawn
 	var cap: float
 	if max_dim < 0.6:
-		cap = [8.0, 14.0, 26.0, 45.0][tier]
+		cap = [5.0, 9.0, 18.0, 35.0][tier]
 	elif max_dim < 1.4:
-		cap = [12.0, 22.0, 40.0, 65.0][tier]
+		cap = [8.0, 14.0, 28.0, 50.0][tier]
 	elif max_dim < 4.0:
-		cap = [20.0, 36.0, 60.0, 90.0][tier]
+		cap = [14.0, 24.0, 45.0, 75.0][tier]
 	else:
 		cap = BIG_MESH_RANGE[tier] * (1.8 if max_dim > 14.0 else 1.0)
 	if original > 0.0:

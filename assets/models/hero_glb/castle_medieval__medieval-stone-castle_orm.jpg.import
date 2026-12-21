@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://c0lki2hvfaa1x"
-path="res://.godot/imported/castle_medieval__medieval-stone-castle_orm.jpg-8ddcf860c31b2b95262d6b1c2202c350.ctex"
+path.s3tc="res://.godot/imported/castle_medieval__medieval-stone-castle_orm.jpg-8ddcf860c31b2b95262d6b1c2202c350.s3tc.ctex"
+path.etc2="res://.godot/imported/castle_medieval__medieval-stone-castle_orm.jpg-8ddcf860c31b2b95262d6b1c2202c350.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "26cf35c53ee7a5c0373b7f0799e20e97"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/models/hero_glb/castle_medieval__medieval-stone-castle_orm.jpg"
-dest_files=["res://.godot/imported/castle_medieval__medieval-stone-castle_orm.jpg-8ddcf860c31b2b95262d6b1c2202c350.ctex"]
+dest_files=["res://.godot/imported/castle_medieval__medieval-stone-castle_orm.jpg-8ddcf860c31b2b95262d6b1c2202c350.s3tc.ctex", "res://.godot/imported/castle_medieval__medieval-stone-castle_orm.jpg-8ddcf860c31b2b95262d6b1c2202c350.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/hdr_compression=1
@@ -33,5 +35,5 @@ process/premult_alpha=false
 process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
-process/size_limit=0
+process/size_limit=512
 detect_3d/compress_to=1

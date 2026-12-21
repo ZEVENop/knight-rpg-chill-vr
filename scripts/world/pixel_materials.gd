@@ -252,7 +252,7 @@ static func _pbr_load(set_name: String, suffix: String,
 		bucket: int) -> Texture2D:
 	# Prefer the bucket resolution, fall back to the other one
 	# (1K-only sets on High, metal map which only ships 1K...).
-	var order: Array = ["2k", "1k"] if bucket >= 2 else ["1k", "2k"]
+	var order: Array = ["1k"] # v0.4.5: 2K sets removed for APK size
 	for res in order:
 		var path := "%s%s/%s_%s_%s.jpg" % [PBR_DIR, set_name,
 			set_name, suffix, res]

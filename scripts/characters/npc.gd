@@ -363,7 +363,18 @@ func _set_inside(inside: bool) -> void:
 # Per-frame routine
 # ------------------------------------------------------------------
 
+var _ai_accum: float = 0.0
+
+
 func _physics_process(delta: float) -> void:
+	# v0.4.6: AI throttle — beyond 35 m tick at 5 Hz.
+	var _p := get_tree().get_first_node_in_group("player")
+	if _p != null and global_position.distance_squared_to(_p.global_position) > 1225.0:
+		_ai_accum += delta
+		if _ai_accum < 0.2:
+			return
+		delta = _ai_accum
+		_ai_accum = 0.0
 	_ensure_routine()
 	# Staggered slow checks: nameplate, player distance, night,
 	# neighbour separation. Nothing here runs every frame.

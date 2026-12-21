@@ -145,7 +145,7 @@ func _buttons() -> Dictionary:
 		"block": [Vector2(s.x - 248.0 * unit, s.y - 92.0 * unit), 44.0 * unit, "BLK"],
 		"jump": [Vector2(s.x - 96.0 * unit, s.y - 248.0 * unit), 44.0 * unit, "JUMP"],
 		"use": [Vector2(s.x - 232.0 * unit, s.y - 218.0 * unit), 46.0 * unit, "USE"],
-		"draw": [Vector2(s.x - 462.0 * unit, s.y - 110.0 * unit), 34.0 * unit, "DRAW"],
+		"draw": [Vector2(s.x - 380.0 * unit, s.y - 110.0 * unit), 34.0 * unit, "DRAW"],
 		"power": [Vector2(s.x - 356.0 * unit, s.y - 196.0 * unit), 40.0 * unit, "POW"],
 		# v0.4.1: CALL/POT/HORSE sit well clear of the joystick
 		# ring (home 150,-140 r100) with generous thumb spacing.

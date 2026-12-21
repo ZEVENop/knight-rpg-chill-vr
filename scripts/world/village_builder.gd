@@ -116,28 +116,51 @@ func _build_town(town_name: String, centre: Vector3, count: int,
 		by_type[file].append(xf)
 		_add_collider(holder, pos, target_h)
 		placed += 1
+	# v0.4.6: quadrant-split MultiMeshes (19k-tri GLB houses):
+	# frustum + visibility culling drops off-screen quadrants
+	# instead of drawing the whole town every frame.
 	for file in by_type:
 		var mesh := _mesh_for(file)
 		if mesh == null:
 			continue
-		var xforms: Array = by_type[file]
-		var mm := MultiMesh.new()
-		mm.transform_format = MultiMesh.TRANSFORM_3D
-		mm.mesh = mesh
-		mm.instance_count = xforms.size()
-		for i in xforms.size():
-			mm.set_instance_transform(i, xforms[i])
-		var mmi := MultiMeshInstance3D.new()
-		mmi.name = "Buildings_" + file.get_basename()
-		mmi.multimesh = mm
-		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		mmi.position = centre
-		mmi.custom_aabb = AABB(Vector3(-radius - 15, -2, -radius - 15),
-			Vector3((radius + 15) * 2, 30, (radius + 15) * 2))
-		mmi.visibility_range_end = 70.0
-		mmi.add_to_group("town_buildings")
-		mmi.visibility_range_end_margin = 25.0
-		holder.add_child(mmi)
+		var quadrants: Dictionary = {}
+		for xf in by_type[file]:
+			var o: Vector3 = (xf as Transform3D).origin
+			var q := Vector2i(1 if o.x >= 0.0 else 0,
+				1 if o.z >= 0.0 else 0)
+			if not quadrants.has(q):
+				quadrants[q] = []
+			quadrants[q].append(xf)
+		for q in quadrants:
+			var xforms: Array = quadrants[q]
+			var mm := MultiMesh.new()
+			mm.transform_format = MultiMesh.TRANSFORM_3D
+			mm.mesh = mesh
+			mm.instance_count = xforms.size()
+			for i in xforms.size():
+				mm.set_instance_transform(i, xforms[i])
+			var mmi := MultiMeshInstance3D.new()
+			mmi.name = "Buildings_" + file.get_basename()
+			mmi.multimesh = mm
+			mmi.cast_shadow = \
+				GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			mmi.lod_bias = 0.35
+			var qpos := centre + Vector3(
+				(radius * 0.5) if q.x == 1 else (-radius * 0.5), 0,
+				(radius * 0.5) if q.y == 1 else (-radius * 0.5))
+			mmi.position = qpos
+			# Instances are centre-relative; shift into quadrant.
+			for i in xforms.size():
+				var xf: Transform3D = xforms[i]
+				xf.origin -= qpos - centre
+				mm.set_instance_transform(i, xf)
+			mmi.custom_aabb = AABB(
+				Vector3(-radius * 0.62, -2, -radius * 0.62),
+				Vector3(radius * 1.24, 30, radius * 1.24))
+			mmi.visibility_range_end = 62.0
+			mmi.add_to_group("town_buildings")
+			mmi.visibility_range_end_margin = 18.0
+			holder.add_child(mmi)
 	# Market square + farm fields + perimeter wall segments.
 	for i in 8:
 		var a := TAU * float(i) / 8.0 + 0.4
@@ -175,7 +198,7 @@ func _build_town(town_name: String, centre: Vector3, count: int,
 		art._box(holder, "TownWall",
 			wall_pos + Vector3(0, 1.6, 0),
 			Vector3(radius * 0.3, 3.2, 0.8),
-			art._mat("stone_wall", Vector3(6, 2, 1)),
+			art._mat("stone_wall", Vector3(radius * 0.15, 1.6, 1)),
 			true, Vector3(0, -a + PI * 0.5, 0), false)
 	building_counts[town_name] = placed
 
@@ -209,7 +232,7 @@ func _process(delta: float) -> void:
 		return
 	var p := player.global_position
 	for entry in _holders:
-		var near: bool = p.distance_to(entry["centre"]) < 140.0
+		var near: bool = p.distance_to(entry["centre"]) < [95.0, 115.0, 140.0, 160.0][Settings.effective_tier()]
 		(entry["root"] as Node3D).visible = near
 	for entry in _colliders:
 		var shape := entry["shape"] as CollisionShape3D

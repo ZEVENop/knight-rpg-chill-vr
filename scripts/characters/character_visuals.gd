@@ -1044,7 +1044,8 @@ static func build_enemy_type(parent: Node, enemy_type: String) -> Node3D:
 		"spore_brute", "brute":
 			return _build_spore_brute(parent)
 		"skeleton":
-			return _build_skeleton(parent)
+			var rigged := HeroModels.build("skeleton", parent, {})
+			return rigged if rigged != null else _build_skeleton(parent)
 		"cursed_tree", "tree":
 			return _build_cursed_tree(parent)
 		_:

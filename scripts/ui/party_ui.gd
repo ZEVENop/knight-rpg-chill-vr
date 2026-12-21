@@ -27,7 +27,7 @@ func setup(manager: Node) -> void:
 func _build() -> void:
 	_root = VBoxContainer.new()
 	_root.name = "PartyCards"
-	_root.position = Vector2(16, 322)
+	_root.position = Vector2(16, 300)
 	_root.add_theme_constant_override("separation", 6)
 	add_child(_root)
 

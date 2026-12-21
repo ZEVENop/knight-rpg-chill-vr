@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://tcf2ayfeft6h"
-path="res://.godot/imported/Flying_Ghost_Skull_Atlas_Monsters.png-19518a1bd4c9653e4fb007cb17157b66.ctex"
+path.s3tc="res://.godot/imported/Flying_Ghost_Skull_Atlas_Monsters.png-19518a1bd4c9653e4fb007cb17157b66.s3tc.ctex"
+path.etc2="res://.godot/imported/Flying_Ghost_Skull_Atlas_Monsters.png-19518a1bd4c9653e4fb007cb17157b66.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "19edfe03ec2ac473b0a20d5684c8b79c"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/models/monsters/Flying_Ghost_Skull_Atlas_Monsters.png"
-dest_files=["res://.godot/imported/Flying_Ghost_Skull_Atlas_Monsters.png-19518a1bd4c9653e4fb007cb17157b66.ctex"]
+dest_files=["res://.godot/imported/Flying_Ghost_Skull_Atlas_Monsters.png-19518a1bd4c9653e4fb007cb17157b66.s3tc.ctex", "res://.godot/imported/Flying_Ghost_Skull_Atlas_Monsters.png-19518a1bd4c9653e4fb007cb17157b66.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/hdr_compression=1
@@ -33,5 +35,5 @@ process/premult_alpha=false
 process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
-process/size_limit=0
+process/size_limit=512
 detect_3d/compress_to=1

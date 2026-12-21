@@ -335,6 +335,8 @@ func _input(event: InputEvent) -> void:
 		# drag look thumb to aim, release fires. NEVER a melee swing.
 		get_viewport().set_input_as_handled()
 		aiming = true
+		if _find_player():
+			_player.set_meta("aiming", true)
 		_bow_draw_started = Time.get_ticks_msec() / 1000.0
 		_update_aim_visuals()
 	elif current_class in ["mage", "elf"] and event.is_action_released("attack"):
@@ -343,6 +345,8 @@ func _input(event: InputEvent) -> void:
 			- _bow_draw_started, 0.0, 1.0) if _bow_draw_started > 0.0 else 0.3
 		_bow_draw_started = 0.0
 		aiming = false
+		if _find_player():
+			_player.set_meta("aiming", false)
 		_update_aim_visuals()
 		try_ranged_attack(0.45 + draw)
 	elif event.is_action_pressed("use_power"):
@@ -489,6 +493,7 @@ func try_ranged_attack(draw_power: float = 1.0) -> ClassProjectile:
 			* (0.7 + 0.8 * draw_power))
 		AudioManager.play_sfx("bow_shoot", -6.0)
 	mana_changed.emit(mana, max_mana())
+	_play_rigged("shoot")
 	_refresh_ui()
 	return projectile
 
@@ -530,7 +535,7 @@ func try_class_ability() -> bool:
 	if _player.has_method("add_camera_shake"):
 		_player.add_camera_shake(0.09, 0.45)
 	var aim := _aim()
-	var target_point: Vector3 = pos + _facing() * 13.0
+	var target_point: Vector3 = pos + _facing() * 9.0
 	# v0.4.4: drop-in UltimateSkillsVFX (hit-stop + light flash
 	# + AoE damage/knockback inside), SFX per class here.
 	match current_class:
@@ -551,6 +556,7 @@ func try_class_ability() -> bool:
 			UltimateSkillsVFX.dwarf_earthshaker(
 				self, pos, 210.0, 7.0)
 	mana_changed.emit(mana, max_mana())
+	_play_rigged("pow")
 	ability_used.emit(current_class)
 	_refresh_ui()
 	return true
@@ -643,21 +649,21 @@ func _build_ui() -> void:
 	_mana_bar.max_value = 100.0
 	_mana_bar.value = 100.0
 	_mana_bar.show_percentage = false
-	_mana_bar.custom_minimum_size = Vector2(280, 16)
+	_mana_bar.custom_minimum_size = Vector2(240, 14)
 	# Bottom-centre stack above the HUD status line; the left
 	# column (bars/mode/name/gold/level/tracker) is full.
 	_mana_bar.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
-	_mana_bar.position = Vector2(-140, -116)
-	_mana_bar.size = Vector2(280, 16)
+	_mana_bar.position = Vector2(-120, -124)
+	_mana_bar.size = Vector2(240, 14)
 	var fill := StyleBoxFlat.new()
 	fill.bg_color = Color(0.35, 0.55, 1.0)
 	fill.set_corner_radius_all(4)
 	_mana_bar.add_theme_stylebox_override("fill", fill)
 	_ui_layer.add_child(_mana_bar)
-	_status_label = MenuStyle.make_label("", 20, Color(1, 1, 1, 0.92))
+	_status_label = MenuStyle.make_label("", 16, Color(1, 1, 1, 0.92))
 	_status_label.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
-	_status_label.position = Vector2(-300, -96)
-	_status_label.size = Vector2(600, 26)
+	_status_label.position = Vector2(-220, -152)
+	_status_label.size = Vector2(440, 24)
 	_status_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_ui_layer.add_child(_status_label)
 	_crosshair = MenuStyle.make_label("+", 44,
@@ -695,3 +701,12 @@ func _refresh_ui() -> void:
 		extra = "   🔮 Mana: %d" % int(mana)
 	_status_label.text = "%s %s   %s%s" % [def()["icon"],
 		def()["name"], ability_text, extra]
+
+
+## Drive the player's rigged GLB animator (v0.4.6).
+func _play_rigged(kind: String) -> void:
+	if not _find_player():
+		return
+	var animator := _player.find_child("RiggedAnimator", true, false)
+	if animator != null and animator.has_method("play_action"):
+		animator.play_action(kind)

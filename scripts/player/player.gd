@@ -409,6 +409,16 @@ func _move_and_slide_step(delta: float) -> void:
 
 
 func _physics_process(delta: float) -> void:
+	# Gamepad right stick look (v0.4.6): L stick moves (input
+	# actions), R stick aims, RT atk / LT block / Y pow / A jump
+	# / X use are InputMap joypad bindings.
+	if not vr_active and not GameState.controls_locked:
+		var look := Vector2(
+			Input.get_joy_axis(0, JOY_AXIS_RIGHT_X),
+			Input.get_joy_axis(0, JOY_AXIS_RIGHT_Y))
+		if look.length() > 0.18:
+			apply_look_delta(look * delta * 620.0
+				* Settings.look_sensitivity)
 	_physics_step(delta)
 	# Record for render interpolation; big jumps are teleports.
 	if global_position.distance_squared_to(_phys_curr_pos) > 4.0:
@@ -675,7 +685,10 @@ func _update_locomotion(delta: float) -> void:
 		var facing := Basis(Vector3.UP, _model_yaw) * Vector3(0, 0, -1)
 		var along := Vector3(velocity.x, 0, velocity.z).dot(facing)
 		forward_speed = along if along < -0.2 else ground_speed
+	if bool(get_meta("aiming", false)):
+		overrides["aiming"] = true
 	if combat.is_blocking:
+		overrides["blocking"] = true
 		overrides["arm_l"] = Vector3(1.25, 0.05, 0.35)
 		overrides["arm_l_weight"] = 1.0
 		if is_tpp():

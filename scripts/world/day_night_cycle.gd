@@ -378,6 +378,15 @@ func _setup_environment() -> void:
 	env.fog_enabled = true
 	env.fog_sky_affect = 0.12
 	env.fog_sun_scatter = 0.08
+	# v0.4.6 FPS rescue: cheap linear fog + purple/blue grade,
+	# no SSAO/SSIL/SDFGI/volumetric (Compatibility + mobile).
+	env.ssao_enabled = false
+	env.ssil_enabled = false
+	env.sdfgi_enabled = false
+	env.volumetric_fog_enabled = false
+	env.fog_mode = Environment.FOG_MODE_EXPONENTIAL
+	env.adjustment_saturation = 1.08
+	env.adjustment_contrast = 1.04
 	env.adjustment_enabled = true
 	# ACES tonemap (v0.3.9): richer highlight rolloff for fire /
 	# moon against the blue night than Filmic, same exposure.

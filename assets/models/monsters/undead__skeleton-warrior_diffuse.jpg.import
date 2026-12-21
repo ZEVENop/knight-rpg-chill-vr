@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://b2h35gho25inn"
-path="res://.godot/imported/undead__skeleton-warrior_diffuse.jpg-423940e2d20cff6e6cd47481465ff43d.ctex"
+path.s3tc="res://.godot/imported/undead__skeleton-warrior_diffuse.jpg-423940e2d20cff6e6cd47481465ff43d.s3tc.ctex"
+path.etc2="res://.godot/imported/undead__skeleton-warrior_diffuse.jpg-423940e2d20cff6e6cd47481465ff43d.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "e79097e6b5e32ad296c5019057554cb2"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/models/monsters/undead__skeleton-warrior_diffuse.jpg"
-dest_files=["res://.godot/imported/undead__skeleton-warrior_diffuse.jpg-423940e2d20cff6e6cd47481465ff43d.ctex"]
+dest_files=["res://.godot/imported/undead__skeleton-warrior_diffuse.jpg-423940e2d20cff6e6cd47481465ff43d.s3tc.ctex", "res://.godot/imported/undead__skeleton-warrior_diffuse.jpg-423940e2d20cff6e6cd47481465ff43d.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/hdr_compression=1
@@ -33,5 +35,5 @@ process/premult_alpha=false
 process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
-process/size_limit=0
+process/size_limit=512
 detect_3d/compress_to=1

@@ -136,7 +136,7 @@ turn_speed = 1.6
 recall_stop_distance = 2.6
 
 [node name="GoblinA" type="CharacterBody3D" parent="." instance=ExtResource("12_ub5b8")]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -12, 0.2, -45)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 7, 0.2, 100)
 script = ExtResource("13_oe86d")
 max_hp = 60.0
 move_speed = 3.4

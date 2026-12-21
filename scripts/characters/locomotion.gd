@@ -485,6 +485,9 @@ func setup(root: Node3D, opts: Dictionary = {}):
 		_idle_seed = fposmod(absf(root.get_instance_id() % 628) * 0.01, TAU)
 		return self
 
+	if root.has_meta("rigged"):
+		_idle_seed = fposmod(absf(root.get_instance_id() % 628) * 0.01, TAU)
+		return self
 	_leg_l = _find_named(root, "LegL")
 	_leg_r = _find_named(root, "LegR")
 	_arm_l = _find_named(root, "ArmL")
@@ -737,6 +740,15 @@ func update(delta: float, forward_speed: float, grounded: bool = true,
 			p["arm_out" + suffix] = lerpf(float(p["arm_out" + suffix]), o.y, blend_w)
 			p["elbow" + suffix] = lerpf(float(p["elbow" + suffix]), o.z, blend_w)
 	current_pose = p
+	if _root.has_meta("rigged"):
+		var animator := _root.get_node_or_null("RiggedAnimator")
+		if animator != null:
+			var ov := overrides.duplicate()
+			ov["seated"] = _seated_blend
+			animator.set_locomotion(speed, grounded, ov)
+		_root.position.y = _base_y
+		_root.rotation = Vector3.ZERO
+		return p
 	_apply(p)
 	_apply_life(speed)
 	return p

@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://yqkysx853fjv"
-path="res://.godot/imported/castle_ruins__castle-ruins_diffuse.jpg-4a2f2d9a6cfd4f747f79ebe0b8e917d9.ctex"
+path.s3tc="res://.godot/imported/castle_ruins__castle-ruins_diffuse.jpg-4a2f2d9a6cfd4f747f79ebe0b8e917d9.s3tc.ctex"
+path.etc2="res://.godot/imported/castle_ruins__castle-ruins_diffuse.jpg-4a2f2d9a6cfd4f747f79ebe0b8e917d9.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "b0eec2d6414d54393d339c657d1db3bb"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/models/hero_glb/castle_ruins__castle-ruins_diffuse.jpg"
-dest_files=["res://.godot/imported/castle_ruins__castle-ruins_diffuse.jpg-4a2f2d9a6cfd4f747f79ebe0b8e917d9.ctex"]
+dest_files=["res://.godot/imported/castle_ruins__castle-ruins_diffuse.jpg-4a2f2d9a6cfd4f747f79ebe0b8e917d9.s3tc.ctex", "res://.godot/imported/castle_ruins__castle-ruins_diffuse.jpg-4a2f2d9a6cfd4f747f79ebe0b8e917d9.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/hdr_compression=1
@@ -33,5 +35,5 @@ process/premult_alpha=false
 process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
-process/size_limit=0
+process/size_limit=512
 detect_3d/compress_to=1

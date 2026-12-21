@@ -8,7 +8,7 @@ extends Node
 ##   UltimateSkillsVFX.dwarf_earthshaker(self, player_pos, 160.0)
 ##   UltimateSkillsVFX.knight_divine_golden_slash(self, origin, forward_dir, 999.0)
 
-static func _emit_shockwave_ring(parent: Node, pos: Vector3, color: Color, end_radius: float, duration: float = 0.55) -> void:
+static func _emit_shockwave_ring(parent: Node, pos: Vector3, color: Color, end_radius: float, duration: float = 1.0) -> void:
 	var mi := MeshInstance3D.new()
 	var torus := TorusMesh.new()
 	torus.inner_radius = 0.65
@@ -21,17 +21,42 @@ static func _emit_shockwave_ring(parent: Node, pos: Vector3, color: Color, end_r
 	mat.albedo_color = color
 	mat.emission_enabled = true
 	mat.emission = color
-	mat.emission_energy_multiplier = 4.5
+	mat.emission_energy_multiplier = 8.0
 	torus.material = mat
 	mi.mesh = torus
+	parent.add_child(mi)
 	mi.global_position = pos + Vector3(0, 0.25, 0)
 	mi.scale = Vector3(0.4, 0.25, 0.4)
-	parent.add_child(mi)
 	var tw := mi.create_tween()
 	tw.set_parallel(true)
 	tw.tween_property(mi, "scale", Vector3(end_radius, 0.45, end_radius), duration).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	tw.tween_property(mat, "albedo_color:a", 0.0, duration)
 	tw.chain().tween_callback(mi.queue_free)
+
+## Tall unshaded light pillar so ultimates read in daylight.
+static func _emit_beam(parent: Node, pos: Vector3, color: Color) -> void:
+	var mi := MeshInstance3D.new()
+	var cyl := CylinderMesh.new()
+	cyl.top_radius = 1.6
+	cyl.bottom_radius = 2.6
+	cyl.height = 16.0
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.albedo_color = color
+	mat.emission_enabled = true
+	mat.emission = color
+	mat.emission_energy_multiplier = 6.0
+	cyl.material = mat
+	mi.mesh = cyl
+	parent.add_child(mi)
+	mi.global_position = pos + Vector3(0, 8.0, 0)
+	var tw := mi.create_tween()
+	tw.set_parallel(true)
+	tw.tween_property(mi, "scale", Vector3(1.8, 1.0, 1.8), 0.9)
+	tw.tween_property(mat, "albedo_color:a", 0.0, 0.9)
+	tw.chain().tween_callback(mi.queue_free)
+
 
 static func _damage_enemies_in_radius(tree: SceneTree, center: Vector3, radius: float, damage: float, knockback: float = 8.0) -> int:
 	var hits := 0
@@ -76,27 +101,28 @@ static func mage_arcane_explosion(caller: Node, target_pos: Vector3, damage: flo
 	mat.emission_energy_multiplier = 6.0
 	sm.material = mat
 	sphere.mesh = sm
+	root.add_child(sphere)
 	sphere.global_position = target_pos + Vector3(0, 1.0, 0)
 	sphere.scale = Vector3.ONE * 0.6
-	root.add_child(sphere)
 	var tw := sphere.create_tween()
 	tw.set_parallel(true)
-	tw.tween_property(sphere, "scale", Vector3.ONE * radius, 0.42).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
-	tw.tween_property(mat, "albedo_color:a", 0.0, 0.5)
+	tw.tween_property(sphere, "scale", Vector3.ONE * radius, 0.75).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
+	tw.tween_property(mat, "albedo_color:a", 0.0, 0.95)
 	tw.chain().tween_callback(sphere.queue_free)
 
-	_emit_shockwave_ring(root, target_pos, Color(1.0, 0.35, 0.95, 0.95), radius * 1.15, 0.55)
-	_emit_shockwave_ring(root, target_pos, Color(1.0, 0.72, 0.2, 0.95), radius * 0.85, 0.4)
+	_emit_shockwave_ring(root, target_pos, Color(1.0, 0.35, 0.95, 0.95), radius * 1.15, 1.1)
+	_emit_beam(root, target_pos, Color(1.0, 0.6, 0.15, 0.9))
+	_emit_shockwave_ring(root, target_pos, Color(1.0, 0.72, 0.2, 0.95), radius * 0.85, 0.85)
 
 	var flash := OmniLight3D.new()
 	flash.light_color = Color(1.0, 0.55, 0.2)
 	flash.light_energy = 10.0
 	flash.omni_range = radius * 2.5
 	flash.shadow_enabled = false
-	flash.global_position = target_pos + Vector3(0, 2.2, 0)
 	root.add_child(flash)
+	flash.global_position = target_pos + Vector3(0, 2.2, 0)
 	var ltw := flash.create_tween()
-	ltw.tween_property(flash, "light_energy", 0.0, 0.55)
+	ltw.tween_property(flash, "light_energy", 0.0, 1.0)
 	ltw.tween_callback(flash.queue_free)
 
 	_damage_enemies_in_radius(caller.get_tree(), target_pos, radius, damage, 12.0)
@@ -107,7 +133,8 @@ static func archer_arrow_rain(caller: Node, target_pos: Vector3, per_arrow_dmg: 
 	var root: Node = caller.get_tree().current_scene
 	if root == null:
 		root = caller.get_tree().root
-	_emit_shockwave_ring(root, target_pos, Color(0.45, 1.0, 0.65, 0.85), 6.5, 1.1)
+	_emit_shockwave_ring(root, target_pos, Color(0.45, 1.0, 0.65, 0.95), 6.5, 1.6)
+	_emit_beam(root, target_pos, Color(0.55, 1.0, 0.4, 0.85))
 	var rng := RandomNumberGenerator.new()
 	rng.randomize()
 	for i in count:
@@ -117,22 +144,23 @@ static func archer_arrow_rain(caller: Node, target_pos: Vector3, per_arrow_dmg: 
 			var land := target_pos + offset
 			var arrow := MeshInstance3D.new()
 			var cyl := CylinderMesh.new()
-			cyl.top_radius = 0.04
-			cyl.bottom_radius = 0.04
-			cyl.height = 1.8
+			cyl.top_radius = 0.09
+			cyl.bottom_radius = 0.09
+			cyl.height = 2.6
 			var amat := StandardMaterial3D.new()
 			amat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 			amat.albedo_color = Color(0.85, 1.0, 0.55)
 			amat.emission_enabled = true
 			amat.emission = Color(0.65, 1.0, 0.35)
-			amat.emission_energy_multiplier = 4.0
+			amat.emission_energy_multiplier = 8.0
 			cyl.material = amat
 			arrow.mesh = cyl
-			arrow.global_position = land + Vector3(0, 18.0, 0)
 			root.add_child(arrow)
+			arrow.global_position = land + Vector3(0, 18.0, 0)
 			var tw := arrow.create_tween()
 			tw.tween_property(arrow, "global_position", land + Vector3(0, 0.4, 0), 0.22)
 			tw.tween_callback(func() -> void:
+				_emit_shockwave_ring(root, land, Color(0.7, 1.0, 0.45, 0.9), 2.4, 0.5)
 				_damage_enemies_in_radius(caller.get_tree(), land, 2.2, per_arrow_dmg, 2.5)
 				arrow.queue_free()))
 
@@ -141,8 +169,9 @@ static func dwarf_earthshaker(caller: Node, origin: Vector3, damage: float = 165
 	var root: Node = caller.get_tree().current_scene
 	if root == null:
 		root = caller.get_tree().root
-	_emit_shockwave_ring(root, origin, Color(1.0, 0.58, 0.15, 1.0), radius, 0.5)
-	_emit_shockwave_ring(root, origin, Color(0.95, 0.85, 0.65, 0.9), radius * 1.25, 0.65)
+	_emit_shockwave_ring(root, origin, Color(1.0, 0.58, 0.15, 1.0), radius, 1.0)
+	_emit_beam(root, origin, Color(1.0, 0.55, 0.1, 0.9))
+	_emit_shockwave_ring(root, origin, Color(0.95, 0.85, 0.65, 0.9), radius * 1.25, 1.2)
 	for i in 8:
 		var ang := TAU * float(i) / 8.0
 		var shard := MeshInstance3D.new()
@@ -155,9 +184,9 @@ static func dwarf_earthshaker(caller: Node, origin: Vector3, damage: float = 165
 		smat.emission_energy_multiplier = 1.6
 		box.material = smat
 		shard.mesh = box
+		root.add_child(shard)
 		shard.global_position = origin + Vector3(cos(ang) * 2.2, 0.2, sin(ang) * 2.2)
 		shard.rotation = Vector3(0.4, -ang, 0.3)
-		root.add_child(shard)
 		var tw := shard.create_tween()
 		tw.set_parallel(true)
 		tw.tween_property(shard, "global_position", origin + Vector3(cos(ang) * 5.2, 1.6, sin(ang) * 5.2), 0.35)
@@ -186,17 +215,17 @@ static func knight_divine_golden_slash(caller: Node, origin: Vector3, forward: V
 	gmat.emission_energy_multiplier = 7.0
 	prism.material = gmat
 	wave.mesh = prism
+	root.add_child(wave)
 	wave.global_position = origin + Vector3(0, 2.2, 0) + dir * 2.0
 	wave.look_at(wave.global_position + dir, Vector3.UP)
-	root.add_child(wave)
 	var target := wave.global_position + dir * 26.0
 	var tw := wave.create_tween()
 	tw.set_parallel(true)
-	tw.tween_property(wave, "global_position", target, 0.55)
-	tw.tween_property(wave, "scale", Vector3(1.5, 1.35, 1.0), 0.55)
-	tw.tween_property(gmat, "albedo_color:a", 0.0, 0.58)
+	tw.tween_property(wave, "global_position", target, 0.85)
+	tw.tween_property(wave, "scale", Vector3(1.5, 1.35, 1.0), 0.85)
+	tw.tween_property(gmat, "albedo_color:a", 0.0, 0.9)
 	tw.chain().tween_callback(wave.queue_free)
-	_emit_shockwave_ring(root, origin, Color(1.0, 0.86, 0.25, 1.0), 8.5, 0.45)
+	_emit_shockwave_ring(root, origin, Color(1.0, 0.86, 0.25, 1.0), 8.5, 1.0)
 	# Swept damage along the golden wave path
 	for step in 5:
 		var pt := origin + dir * (float(step + 1) * 5.0)

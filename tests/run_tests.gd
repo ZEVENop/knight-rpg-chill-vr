@@ -1030,7 +1030,8 @@ func _initialize() -> void:
 			absf(combat.next_swing_multiplier
 				- cls_expected[cls_id][1]) < 0.01)
 		_check("class hero GLB model: " + cls_id,
-			cls_model.find_child("HeroGLB", true, false) != null)
+			cls_model.find_child("RiggedGLB", true, false) != null
+			and cls_model.find_child("AnimationPlayer", true, false) != null)
 		_check("class model rounded: " + cls_id,
 			not _has_box_mesh(cls_model))
 		_check("class view-model present: " + cls_id,

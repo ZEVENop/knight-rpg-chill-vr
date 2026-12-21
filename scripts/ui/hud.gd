@@ -132,8 +132,8 @@ func _process(delta: float) -> void:
 	_fps_timer -= delta
 	if _fps_timer <= 0.0:
 		_fps_timer = 0.5
-		_fps_label.visible = Settings.fps_counter
-		if Settings.fps_counter:
+		_fps_label.visible = true # v0.4.5: always-on FPS readout
+		if true:
 			_fps_label.text = "FPS %d" % Engine.get_frames_per_second()
 		var cycle := get_tree().get_first_node_in_group("day_night")
 		if cycle != null and cycle.has_method("clock_text"):
@@ -215,8 +215,8 @@ func _build_prompt() -> void:
 	_prompt_label.add_theme_constant_override("shadow_offset_x", 1)
 	_prompt_label.add_theme_constant_override("shadow_offset_y", 1)
 	_prompt_label.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
-	_prompt_label.position = Vector2(-260, -132)
-	_prompt_label.size = Vector2(520, 32)
+	_prompt_label.position = Vector2(-220, -196)
+	_prompt_label.size = Vector2(440, 32)
 	_prompt_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	add_child(_prompt_label)
 	var crosshair := Label.new()
@@ -648,10 +648,10 @@ func _build_compass_and_level() -> void:
 	_xp_bar.custom_minimum_size = Vector2(240, 10)
 	_xp_bar.size = Vector2(240, 10)
 	add_child(_xp_bar)
-	_status_label = MenuStyle.make_label("", 17)
+	_status_label = MenuStyle.make_label("", 15)
 	_status_label.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
-	_status_label.position = Vector2(-310, -64)
-	_status_label.size = Vector2(620, 26)
+	_status_label.position = Vector2(-140, -42)
+	_status_label.size = Vector2(280, 24)
 	_status_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	add_child(_status_label)
 	_zone_label = MenuStyle.make_label("", 18, Color(0.75, 1.0, 0.8))
