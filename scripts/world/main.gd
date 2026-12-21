@@ -10,6 +10,8 @@ var _art: ArtBuilder
 var _marker: Node3D
 var _marker_time: float = 0.0
 var _title: TitleScreen
+var _perf: PerfManager
+var _class_manager: ClassManager
 var _intro: IntroSequence
 var _touch_layer: CanvasLayer
 var _was_inside_hall: bool = false
@@ -24,6 +26,19 @@ func _ready() -> void:
 	# v0.2 visual overhaul: throne hall, castle, detailed textures,
 	# armoured characters, FPP hands, mission props.
 	_art = ArtBuilder.build(self)
+	# Campfire sitting / sleep / tavern drinks + enterable tavern,
+	# inn bedroom and cottage interiors (external controllers, so
+	# player/locomotion code stays untouched).
+	var rest_controller := Node3D.new()
+	rest_controller.name = "RestController"
+	rest_controller.set_script(load(
+		"res://scripts/world/rest_controller.gd"))
+	add_child(rest_controller)
+	load("res://scripts/world/interior_builder.gd").build(self, _art)
+	var tavern_menu := CanvasLayer.new()
+	tavern_menu.name = "TavernMenu"
+	tavern_menu.set_script(load("res://scripts/ui/tavern_menu.gd"))
+	add_child(tavern_menu)
 	# Phone/tablet controls overlay (hidden automatically on desktop).
 	var touch_layer := CanvasLayer.new()
 	touch_layer.name = "TouchLayer"
@@ -69,6 +84,36 @@ func _ready() -> void:
 	_setup_positional_audio()
 	_build_fortress_lock()
 	Settings.apply_quality()
+	# Performance: culling/light caps/auto-quality + title freeze.
+	_perf = PerfManager.new()
+	add_child(_perf)
+	_perf.setup(self)
+	# Character classes: external controller (model/stats/abilities).
+	_class_manager = ClassManager.new()
+	_class_manager.name = "ClassManager"
+	add_child(_class_manager)
+	# Weapon sheathe/carry (R / DRAW button) + NPC crew companions
+	# (slots at Lv3/6/10, Y = follow/wait): external controllers.
+	var sheathe_controller := SheatheController.new()
+	sheathe_controller.name = "SheatheController"
+	add_child(sheathe_controller)
+	var party_manager := PartyManager.new()
+	party_manager.name = "PartyManager"
+	add_child(party_manager)
+	# Secret/bonus world: waterfall cave, beacons, waystones,
+	# viewpoints, gorge bridge + weather (external builder).
+	var secrets_builder := Node3D.new()
+	secrets_builder.name = "SecretsBuilder"
+	secrets_builder.set_script(load(
+		"res://scripts/world/secrets_builder.gd"))
+	add_child(secrets_builder)
+	# v0.3.1 landmarks/weather/monsters/FPP-hands (external builder;
+	# hosts WeatherSystem + MonsterVisuals + FppHandsOverlay).
+	var landmarks := Node3D.new()
+	landmarks.name = "LandmarksBuilder"
+	landmarks.set_script(load(
+		"res://scripts/world/landmarks_builder.gd"))
+	add_child(landmarks)
 	_setup_title_flow()
 
 
@@ -295,12 +340,21 @@ func _setup_title_flow() -> void:
 	hud.visible = false
 	_touch_layer.visible = false
 	_title.show_title()
+	if _perf != null:
+		_perf.enter_title_mode()
 	AudioManager.set_music_mode(AudioManager.MusicMode.TITLE)
 
 
 func _on_new_game(knight_name: String) -> void:
 	GameState.set_player_name(knight_name)
+	var dm := get_tree().get_first_node_in_group("discovery_manager")
+	if dm != null and dm.has_method("reset_all"):
+		dm.reset_all()
+	if _class_manager != null:
+		_class_manager.apply_class(_title.selected_class, true)
 	_title.hide_title()
+	if _perf != null:
+		_perf.exit_title_mode()
 	hud.visible = false
 	_touch_layer.visible = false
 	var player := get_tree().get_first_node_in_group("player")
@@ -313,7 +367,11 @@ func _on_new_game(knight_name: String) -> void:
 
 func _on_continue() -> void:
 	_title.hide_title()
+	if _perf != null:
+		_perf.exit_title_mode()
 	SaveSystem.load_game()
+	if _class_manager != null:
+		_class_manager.refresh_from_progress()
 	_begin_gameplay()
 
 
@@ -332,6 +390,8 @@ func replay_intro() -> void:
 
 
 func _begin_gameplay() -> void:
+	if _perf != null:
+		_perf.exit_title_mode()
 	GameState.session_started = true
 	GameState.controls_locked = false
 	hud.visible = true
@@ -376,12 +436,14 @@ func _check_hall_door() -> void:
 			AudioManager.play_sfx_3d("door_creak", Vector3(-20, 2.5, 0), -4.0)
 
 
-## Capture/QA helper: show the title over the live world.
+## Capture/QA helper: show the title (world frozen/hidden, as in game).
 func show_title_for_capture() -> void:
 	GameState.controls_locked = true
 	hud.visible = false
 	_touch_layer.visible = false
 	_title.show_title()
+	if _perf != null:
+		_perf.enter_title_mode()
 	AudioManager.set_music_mode(AudioManager.MusicMode.TITLE)
 
 

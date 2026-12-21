@@ -1,0 +1,90 @@
+class_name Nameplate
+extends RefCounted
+## Nameplate — small, soft floating name labels for NPCs/enemies.
+##
+## v0.3.1: the old plates were 64pt at pixel_size 0.006-0.008
+## (0.38-0.51 m tall letters) and art-built NPCs (guards etc.) had
+## a label named "Label" while npc.gd looked for "NameLabel", so
+## those plates never hid at all and cluttered every street.
+##
+## Now: ~0.20 m letters, thin dark outline, and a distance fade —
+## full strength inside 8.5 m, gone by 12 m. Looking straight at the
+## character (or fighting a damaged enemy) stretches the range a
+## little so names stay readable when they matter. Owners call
+## update() on a 0.25 s throttle (4x/sec), never per frame.
+
+const SHOW_RANGE: float = 12.0
+const FADE_START: float = 8.5
+const LOOK_RANGE: float = 17.0
+const DAMAGED_RANGE: float = 18.0
+const FONT_SIZE: int = 48
+const PIXEL_SIZE: float = 0.0042
+const NPC_COLOR := Color(0.96, 0.90, 0.76)
+const ENEMY_COLOR := Color(0.98, 0.72, 0.64)
+
+
+## Style a Label3D as a nameplate. Idempotent: safe to call from
+## both the builder and the owner's _ready. Starts hidden; the
+## owner's throttled update() fades it in when the player is near
+## (pass start_hidden=false for set-pieces with no updater, e.g.
+## the boss, whose plate PerfManager distance-culls instead).
+static func style(label: Label3D, color: Color = NPC_COLOR,
+		scale_factor: float = 1.0, start_hidden: bool = true) -> Label3D:
+	if label == null:
+		return null
+	label.font_size = FONT_SIZE
+	label.pixel_size = PIXEL_SIZE * scale_factor
+	label.outline_size = 6
+	label.outline_modulate = Color(0.04, 0.03, 0.02, 0.85)
+	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	label.no_depth_test = false
+	label.shaded = false
+	label.set_meta("nameplate_color", color)
+	if not label.is_in_group("nameplates"):
+		label.add_to_group("nameplates")
+	if start_hidden:
+		label.modulate = Color(color.r, color.g, color.b, 0.0)
+		label.visible = false
+	else:
+		label.modulate = color
+		label.visible = true
+	return label
+
+
+## Fade by distance to the player. `damaged` (enemy in combat)
+## keeps the plate readable a bit further out. Alpha is the real
+## gate (0 = invisible even if PerfManager toggles `visible` while
+## distance-culling labels); visible=false at zero saves the draw.
+static func update(label: Label3D, player_pos: Vector3,
+		damaged: bool = false) -> void:
+	if label == null or not label.is_inside_tree():
+		return
+	var dist := label.global_position.distance_to(player_pos)
+	var range_m := SHOW_RANGE
+	if damaged:
+		range_m = DAMAGED_RANGE
+	elif dist > SHOW_RANGE and _looking_at(label):
+		range_m = LOOK_RANGE
+	var alpha := 1.0
+	if dist >= range_m:
+		alpha = 0.0
+	elif dist > FADE_START:
+		alpha = clampf(1.0 - (dist - FADE_START)
+			/ maxf(range_m - FADE_START, 0.01), 0.0, 1.0)
+		# Ease so plates soften early instead of popping at range.
+		alpha = alpha * alpha * (3.0 - 2.0 * alpha)
+	var color: Color = label.get_meta("nameplate_color", NPC_COLOR)
+	label.modulate = Color(color.r, color.g, color.b, alpha * 0.95)
+	label.visible = alpha > 0.02
+
+
+## True when the active camera is aimed roughly at the plate.
+static func _looking_at(label: Label3D) -> bool:
+	var camera := label.get_viewport().get_camera_3d()
+	if camera == null:
+		return false
+	var to_label := label.global_position - camera.global_position
+	if to_label.length() < 0.1:
+		return true
+	var forward := -camera.global_transform.basis.z
+	return forward.dot(to_label.normalized()) > 0.94

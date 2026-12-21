@@ -243,10 +243,27 @@ binary — run the script once after cloning; the APK ships with it).
 Replace that file with your own theme anytime; AudioManager loads
 `res://assets/audio/intro_theme.ogg|mp3|wav` with loop + fades.
 
-**Performance:** quality tiers control resolution scale, MSAA,
-shadows, omni-light count and decor density; MultiMesh scatter,
-visibility ranges, cached touch layout, smoothed look/movement/
-animation.
+**Performance (v0.3.1):** smoothness first. The title/menus freeze
+and hide the 3D world behind a painted 2D backdrop (the live village
+behind the title was the menu lag: ~5,000 draw calls). In game,
+`scripts/world/perf_manager.gd` caps OmniLights to the nearest few,
+sleeps far enemies/NPCs, culls labels/particles/shadow casters by
+distance and tier, and runs an **Auto** quality governor (Settings →
+Graphics Quality: Auto/Low/Medium/High/Ultra; Auto steps resolution
+scale 0.6–1.0, MSAA and shadows to hold the FPS limit). FPS counter
+toggle is in Settings. Probe: `tools/perf_probe.gd` under xvfb.
+Play Store prep (AAB preset, icons, signing checklist): PLAYSTORE.md.
+
+**Earned powers, nameplates, moody day (v0.3.1):** powers unlock by
+level milestone (Power Slash Lv2, Dash Lv3, Shield Bash Lv4,
+Whirlwind Lv5, Fire Blade Lv6), quest reward (Road Guard →
+Whirlwind, Shrine Pilgrim → Heal Light, Royal Audience → Fire
+Blade), or Magic Shop training (150–260g) — walking into a place
+only hints at how its power is earned. NPC/enemy nameplates are
+small and fade out by 12 m (4×/sec checks, `scripts/world/
+nameplate.gd`). Daytime materials are earthy/desaturated with
+warmer lantern glow, and mountains are wide fog-blended ridges
+instead of sharp pyramids.
 
 ## Roadmap
 

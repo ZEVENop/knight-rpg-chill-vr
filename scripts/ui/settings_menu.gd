@@ -64,7 +64,8 @@ func _build() -> void:
 	scroll.add_child(rows)
 
 	_add_option_row(rows, "Graphics Quality", "quality",
-		[[0, "Low"], [1, "Medium"], [2, "High"]])
+		[[-1, "Auto"], [0, "Low"], [1, "Medium"], [2, "High"],
+		[3, "Ultra"]])
 	_add_option_row(rows, "FPS Limit", "fps_limit",
 		[[30, "30"], [60, "60"], [120, "120"], [0, "Unlimited"]])
 	_add_option_row(rows, "Camera", "camera_mode",

@@ -64,28 +64,70 @@ const ITEMS: Dictionary = {
 		"sell": 0, "desc": "Opens Princess Elia's cell."},
 	"gold_bar": {"name": "Gold Bar", "icon": "🟨", "price": 0,
 		"sell": 50, "desc": "Heavy demon gold. Sell for 50 gold."},
+	"dwarf_blueprint": {"name": "Dwarf Blacksmith Blueprint",
+		"icon": "📐", "price": 0, "sell": 0,
+		"desc": "Blacksmith gear costs 25% less."},
 	"demon_crown": {"name": "Demon Crown", "icon": "👑", "price": 0,
 		"sell": 250, "desc": "Trophy of the fallen Demon King."},
+	"arrows": {"name": "Arrows (bundle of 10)", "icon": "🏹",
+		"price": 15, "sell": 1,
+		"desc": "Elf ammunition. Buying adds 10 arrows."},
 }
+## Weapon-tier display names per character class (same damage and
+## prices; the blacksmith just stocks staves/bows/axes to match).
+const CLASS_WEAPON_NAMES: Dictionary = {
+	"knight": ["Wooden Sword", "Iron Sword", "Steel Sword",
+		"Knight's Blade", "Flame Sword", "Legendary Sword"],
+	"mage": ["Apprentice Staff", "Oak Staff", "Crystal Staff",
+		"Archmage Staff", "Flame Staff", "Staff of the Demon King"],
+	"elf": ["Training Bow", "Yew Longbow", "Elven Longbow",
+		"Moonwood Bow", "Flame Bow", "Bow of the Demon King"],
+	"dwarf": ["Wooden Axe", "Iron Axe", "Steel Battle Axe",
+		"Runed War Axe", "Flame Axe", "Axe of the Demon King"],
+}
+## Powers are EARNED (v0.3.1): level milestones, quest rewards,
+## or Magic Shop purchase. Walking into a place never unlocks
+## one — discovery only hints at where a power can be earned.
+## "price" > 0 means the Magic Shop sells the training.
 const POWERS: Dictionary = {
 	"power_slash": {"name": "Power Slash", "icon": "💥", "cooldown": 6.0,
 		"desc": "A charged overhead slash dealing triple damage.",
-		"unlock": "Reach level 2"},
+		"unlock": "Reach level 2", "price": 0},
 	"whirlwind": {"name": "Whirlwind", "icon": "🌀", "cooldown": 10.0,
 		"desc": "Spin and strike every enemy around you.",
-		"unlock": "Reach Willowmere hamlet"},
+		"unlock": "Road Guard quest, level 5, or Magic Shop (180g)",
+		"price": 180},
 	"dash": {"name": "Knight Dash", "icon": "💨", "cooldown": 4.0,
 		"desc": "A swift dash in your facing direction.",
-		"unlock": "Reach level 3"},
+		"unlock": "Reach level 3", "price": 0},
 	"heal_light": {"name": "Heal Light", "icon": "✨", "cooldown": 18.0,
 		"desc": "Warm light restores 40 HP.",
-		"unlock": "Pray at the roadside shrine"},
+		"unlock": "Shrine Pilgrim quest or Magic Shop (150g)",
+		"price": 150},
 	"fire_blade": {"name": "Fire Blade", "icon": "🔥", "cooldown": 24.0,
 		"desc": "Your blade burns for +60% damage, 12 seconds.",
-		"unlock": "Reach the capital gates"},
+		"unlock": "Royal Audience quest, level 6, or Magic Shop (260g)",
+		"price": 260},
 	"shield_bash": {"name": "Shield Bash", "icon": "🛡️", "cooldown": 8.0,
 		"desc": "Bash and stun enemies in front of you.",
-		"unlock": "Reach level 4"},
+		"unlock": "Reach level 4", "price": 0},
+}
+## Level milestone -> power granted on reaching it.
+const LEVEL_POWER_UNLOCKS: Dictionary = {
+	2: "power_slash", 3: "dash", 4: "shield_bash",
+	5: "whirlwind", 6: "fire_blade",
+}
+## Quest completion -> power granted as the quest reward.
+const QUEST_POWER_REWARDS: Dictionary = {
+	"meadow_guard": "whirlwind",
+	"shrine_pilgrim": "heal_light",
+	"royal_audience": "fire_blade",
+}
+## Discovery hints: place -> power that can be earned nearby.
+const DISCOVERY_POWER_HINTS: Dictionary = {
+	"willowmere": "whirlwind",
+	"shrine": "heal_light",
+	"capital": "fire_blade",
 }
 ## Fast-travel / discovery locations: id -> name + arrival point.
 const LOCATIONS: Dictionary = {
@@ -137,13 +179,22 @@ var discovered: Dictionary = {"emberford": true}
 var story_stage: int = 0
 var copper_wallet: int = 0
 var shield_tier: int = 0
+## Playable class id (knight/mage/elf/dwarf), chosen on the
+## character-select screen; ClassManager applies it in-world.
+var character_class: String = "knight"
 var _discovery_timer: float = 0.0
 
 
 func _ready() -> void:
-	QuestManager.quest_completed.connect(func(_id: String) -> void:
-		add_xp(25))
+	QuestManager.quest_completed.connect(_on_quest_completed)
 	set_process(true)
+
+
+func _on_quest_completed(quest_id: String) -> void:
+	add_xp(25)
+	var reward_power := String(QUEST_POWER_REWARDS.get(quest_id, ""))
+	if reward_power != "" and not is_power_unlocked(reward_power):
+		unlock_power(reward_power)
 
 
 func _process(delta: float) -> void:
@@ -162,7 +213,17 @@ func _process(delta: float) -> void:
 # ------------------------------------------------------------------
 
 func weapon() -> Dictionary:
-	return WEAPONS[clampi(weapon_tier, 0, WEAPONS.size() - 1)]
+	var data: Dictionary = WEAPONS[
+		clampi(weapon_tier, 0, WEAPONS.size() - 1)].duplicate()
+	data["name"] = weapon_name(weapon_tier)
+	return data
+
+
+## Tier display name for the current class (staves/bows/axes).
+func weapon_name(tier: int) -> String:
+	var names: Array = CLASS_WEAPON_NAMES.get(character_class,
+		CLASS_WEAPON_NAMES["knight"])
+	return String(names[clampi(tier, 0, names.size() - 1)])
 
 
 func armor() -> Dictionary:
@@ -201,6 +262,14 @@ func add_item(item_id: String, amount: int = 1) -> void:
 
 ## Buy the next weapon/armor tier or a consumable. Returns "" on
 ## success or a player-facing failure reason.
+## Dwarf Blacksmith Blueprint (waterfall cave secret): -25% gear.
+func blacksmith_price(price: int) -> int:
+	if bool(GameState.flags.get("dwarf_blueprint", false)) \
+			or item_count("dwarf_blueprint") > 0:
+		return int(round(price * 0.75))
+	return price
+
+
 func buy(kind: String, index_or_item: Variant) -> String:
 	if kind == "weapon":
 		var tier := int(index_or_item)
@@ -208,7 +277,7 @@ func buy(kind: String, index_or_item: Variant) -> String:
 			return "Already owned"
 		if tier != weapon_tier + 1:
 			return "Buy the previous tier first"
-		var price := int(WEAPONS[tier]["price"])
+		var price := blacksmith_price(int(WEAPONS[tier]["price"]))
 		if not QuestManager.spend_gold(price):
 			return "Not enough gold"
 		weapon_tier = tier
@@ -221,12 +290,25 @@ func buy(kind: String, index_or_item: Variant) -> String:
 			return "Already owned"
 		if tier != armor_tier + 1:
 			return "Buy the previous tier first"
-		var price := int(ARMORS[tier]["price"])
+		var price := blacksmith_price(int(ARMORS[tier]["price"]))
 		if not QuestManager.spend_gold(price):
 			return "Not enough gold"
 		armor_tier = tier
 		equipment_changed.emit()
 		AudioManager.play_sfx("buy", -5.0)
+		return ""
+	if kind == "power":
+		var power_id := String(index_or_item)
+		if not POWERS.has(power_id):
+			return "Unknown power"
+		if is_power_unlocked(power_id):
+			return "Already learned"
+		var power_price := int(POWERS[power_id].get("price", 0))
+		if power_price <= 0:
+			return "Earn it: " + String(POWERS[power_id]["unlock"])
+		if not QuestManager.spend_gold(power_price):
+			return "Not enough gold"
+		unlock_power(power_id)
 		return ""
 	var item_id := String(index_or_item)
 	if not ITEMS.has(item_id):
@@ -236,7 +318,7 @@ func buy(kind: String, index_or_item: Variant) -> String:
 		return "Not for sale"
 	if not QuestManager.spend_gold(item_price):
 		return "Not enough gold"
-	add_item(item_id, 1)
+	add_item(item_id, 10 if item_id == "arrows" else 1)
 	AudioManager.play_sfx("buy", -6.0)
 	return ""
 
@@ -283,15 +365,26 @@ func add_xp(amount: int) -> void:
 		xp -= xp_for_next_level()
 		level += 1
 		AudioManager.play_sfx("level_up", -6.0)
-		toast_requested.emit("Level %d! HP, stamina and damage up." % level)
-		if level >= 2:
-			unlock_power("power_slash", true)
-		if level >= 3:
-			unlock_power("dash", true)
-		if level >= 4:
-			unlock_power("shield_bash", true)
+		var milestone := String(LEVEL_POWER_UNLOCKS.get(level, ""))
+		if milestone != "" and unlock_power(milestone, true):
+			toast_requested.emit("Level %d! Power unlocked: %s %s" % [
+				level, POWERS[milestone]["icon"],
+				POWERS[milestone]["name"]])
+		else:
+			toast_requested.emit(
+				"Level %d! HP, stamina and damage up." % level)
 		powers_changed.emit()
 	level_changed.emit(level, xp, xp_for_next_level())
+
+
+## Player-facing explanation of how a locked power is earned.
+func power_unlock_hint(power_id: String) -> String:
+	if not POWERS.has(power_id):
+		return ""
+	if is_power_unlocked(power_id):
+		return String(POWERS[power_id]["name"]) + " learned"
+	return "%s %s locked — %s" % [POWERS[power_id]["icon"],
+		POWERS[power_id]["name"], POWERS[power_id]["unlock"]]
 
 
 # ------------------------------------------------------------------
@@ -317,21 +410,22 @@ func discover(location_id: String) -> bool:
 	discovered[location_id] = true
 	var display_name := String(LOCATIONS[location_id]["name"])
 	AudioManager.play_sfx("discover", -6.0)
-	toast_requested.emit("Discovered: " + display_name)
+	# Discovery never unlocks a power (v0.3.1): it only hints at
+	# how the nearby power is earned (quest / level / shop).
+	var hint_power := String(DISCOVERY_POWER_HINTS.get(location_id, ""))
+	if hint_power != "" and not is_power_unlocked(hint_power):
+		toast_requested.emit("Discovered: %s\n%s" % [display_name,
+			power_unlock_hint(hint_power)])
+	else:
+		toast_requested.emit("Discovered: " + display_name)
 	location_discovered.emit(location_id, display_name)
 	match location_id:
-		"willowmere":
-			unlock_power("whirlwind")
+		"willowmere", "mushroom_outpost":
 			story_stage = maxi(story_stage, 2)
-		"shrine":
-			unlock_power("heal_light")
 		"capital":
-			unlock_power("fire_blade")
 			story_stage = maxi(story_stage, 3)
 		"throne_hall":
 			story_stage = maxi(story_stage, 4)
-		"mushroom_outpost":
-			story_stage = maxi(story_stage, 2)
 	return true
 
 
@@ -413,6 +507,7 @@ func export_state() -> Dictionary:
 		"story_stage": story_stage,
 		"copper_wallet": copper_wallet,
 		"shield_tier": shield_tier,
+		"character_class": character_class,
 	}
 
 
@@ -430,6 +525,9 @@ func import_state(data: Dictionary) -> void:
 			unlocked_powers[power_id] = true
 	level = maxi(1, int(data.get("level", 1)))
 	xp = maxi(0, int(data.get("xp", 0)))
+	for milestone_level in LEVEL_POWER_UNLOCKS:
+		if level >= int(milestone_level):
+			unlocked_powers[LEVEL_POWER_UNLOCKS[milestone_level]] = true
 	discovered = {"emberford": true}
 	var saved_discovered: Dictionary = data.get("discovered", {})
 	for location_id in LOCATIONS:
@@ -438,6 +536,9 @@ func import_state(data: Dictionary) -> void:
 	story_stage = int(data.get("story_stage", 0))
 	copper_wallet = maxi(0, int(data.get("copper_wallet", 0)))
 	shield_tier = clampi(int(data.get("shield_tier", 0)), 0, 3)
+	character_class = String(data.get("character_class", "knight"))
+	if character_class not in ["knight", "mage", "elf", "dwarf"]:
+		character_class = "knight"
 	inventory_changed.emit()
 	equipment_changed.emit()
 	powers_changed.emit()

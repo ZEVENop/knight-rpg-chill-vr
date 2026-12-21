@@ -11,6 +11,8 @@ extends Node3D
 ## Gameplay nodes (quests, horse, combat) are untouched; this only
 ## retextures, decorates and adds the throne hall + mission props.
 
+const NameplateScript := preload("res://scripts/world/nameplate.gd")
+
 var _flicker_lights: Array = [] # [OmniLight3D, base_energy, phase]
 var _flags: Array = []
 var _clouds: Array = []
@@ -226,17 +228,27 @@ func _scatter(parent: Node, node_name: String, mesh: Mesh,
 
 
 func _label(parent: Node, text: String, pos: Vector3, color: Color,
-		pixel_size: float = 0.008) -> Label3D:
+		pixel_size: float = 0.007) -> Label3D:
 	var label := Label3D.new()
 	label.name = "Label"
 	label.text = text
 	label.position = pos
-	label.font_size = 64
+	label.font_size = 52
 	label.pixel_size = pixel_size
-	label.modulate = color
-	label.outline_size = 12
+	label.modulate = Color(color.r, color.g, color.b,
+		minf(color.a, 0.94))
+	label.outline_size = 8
+	label.outline_modulate = Color(0.04, 0.03, 0.02, 0.8)
 	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	parent.add_child(label)
+	if parent is CharacterBody3D:
+		# A character's floating name: small soft plate, hidden
+		# until the owner (npc.gd / tavern_patron.gd) shows it
+		# when the player is close. Alpha stays full here so
+		# owners that only toggle `visible` still work; npc.gd
+		# additionally fades alpha by distance.
+		NameplateScript.style(label, color, 1.0, false)
+		label.visible = false
 	return label
 
 
@@ -259,9 +271,9 @@ func _torch_light(parent: Node, pos: Vector3, color: Color, energy: float,
 func _flame(parent: Node, pos: Vector3, scale_factor: float = 1.0,
 		color: Color = Color(1.0, 0.55, 0.15)) -> void:
 	_cyl(parent, "FlameOuter", pos, 0.3 * scale_factor, 0.95 * scale_factor,
-		_flat(color, 2.4), 0.02, Vector3.ZERO, 8, false, false)
+		_flat(color, 3.1), 0.02, Vector3.ZERO, 8, false, false)
 	_cyl(parent, "FlameInner", pos + Vector3(0, -0.08, 0), 0.17 * scale_factor,
-		0.65 * scale_factor, _flat(Color(1.0, 0.85, 0.4), 2.8), 0.02,
+		0.65 * scale_factor, _flat(Color(1.0, 0.82, 0.38), 3.6), 0.02,
 		Vector3.ZERO, 8, false, false)
 
 
@@ -323,11 +335,11 @@ func _retexture_walk(node: Node) -> void:
 			original = (mi.mesh.material as StandardMaterial3D).albedo_color
 		match mi.name:
 			"Ground":
-				mi.set_surface_override_material(0, _mat("grass", Vector3(70, 100, 1), Color(0.8, 0.88, 0.8)))
+				mi.set_surface_override_material(0, _mat("grass", Vector3(70, 100, 1), Color(0.68, 0.74, 0.62)))
 			"Road":
 				mi.set_surface_override_material(0, _mat("dirt_road", Vector3(2, 80, 1)))
 			"HubPlaza":
-				mi.set_surface_override_material(0, _mat("cobble", Vector3(20, 20, 1), Color(0.56, 0.56, 0.63)))
+				mi.set_surface_override_material(0, _mat("cobble", Vector3(20, 20, 1), Color(0.52, 0.52, 0.58)))
 			"Walls":
 				mi.set_surface_override_material(0, _mat("plaster_timber", Vector3(2, 1.5, 1)))
 			"Roof":
@@ -353,16 +365,16 @@ func _retexture_walk(node: Node) -> void:
 				mi.set_surface_override_material(0, _mat("awning", Vector3(3, 2, 1)))
 			"WallFrontL", "WallFrontR", "WallBack", "WallLeft", "WallRight", "Keep":
 				mi.set_surface_override_material(0, _mat("castle_stone",
-					Vector3(7, 3, 1), Color(0.52, 0.5, 0.66)))
+					Vector3(7, 3, 1), Color(0.48, 0.47, 0.58)))
 			"GateTop":
 				mi.set_surface_override_material(0, _mat("castle_stone",
-					Vector3(3, 1, 1), Color(0.52, 0.5, 0.66)))
+					Vector3(3, 1, 1), Color(0.48, 0.47, 0.58)))
 			"Tower":
 				mi.set_surface_override_material(0, _mat("castle_stone",
-					Vector3(6, 5, 1), Color(0.52, 0.5, 0.66)))
+					Vector3(6, 5, 1), Color(0.48, 0.47, 0.58)))
 			"TowerRoof":
 				mi.set_surface_override_material(0, _mat("shingles",
-					Vector3(6, 3, 1), Color(0.4, 0.42, 0.85)))
+					Vector3(6, 3, 1), Color(0.38, 0.42, 0.72)))
 	if node is Label3D and node.text in ["Kingdom Hub", "Whispering Meadow",
 			"Dark Fortress", "Horse"]:
 		node.visible = false
@@ -665,6 +677,61 @@ func _make_npc(parent: Node, node_name: String, pos: Vector3, yaw: float,
 # lamps, fences, trees, fortress dressing.
 # ------------------------------------------------------------------
 
+## One mountain as a ridge cluster: a wide blunt main peak
+## (stretched + rotated so the silhouette is irregular), two
+## lower shoulder peaks, a dark foothill skirt, and a small soft
+## snow cap only near the summit. Deterministic from position so
+## builder RNG sequences (trees, clouds) never shift.
+func _mountain(parent: Node, pos: Vector3, radius: float,
+		height: float) -> void:
+	var rock_mat := _mat("rock", Vector3(10, 8, 1),
+		Color(0.54, 0.6, 0.76))
+	var rock_dark := _mat("rock", Vector3(8, 6, 1),
+		Color(0.42, 0.48, 0.62))
+	var snow_mat := _flat(Color(0.87, 0.89, 0.93))
+	var seed_v := sin(pos.x * 12.9898 + pos.z * 78.233) * 43758.5453
+	var frac := seed_v - floorf(seed_v)
+	var yaw := frac * TAU
+	# Foothill skirt: broad, low, dark — grounds the peak.
+	var skirt := _cyl(parent, "MountainSkirt",
+		pos + Vector3(0, height * 0.09 - 2.0, 0), radius * 1.45,
+		height * 0.22, rock_dark, radius * 0.72,
+		Vector3(0, yaw, 0), 8, false, false)
+	skirt.scale = Vector3(1.3, 1.0, 0.85)
+	# Unique names: duplicate siblings get @-renamed by Godot,
+	# which makes ridge parts unfindable for tests/QA.
+	var tag := "_%d_%d" % [int(pos.x), int(pos.z)]
+	skirt.name = "MountainSkirt" + tag
+	# Shoulder peaks around the main summit.
+	for side in [-1.0, 1.0]:
+		var off := Vector3(cos(yaw) * side * radius * 0.62, 0,
+			sin(yaw) * side * radius * 0.62)
+		var shoulder_h := height * (0.58 + 0.14 * frac) \
+			if side < 0.0 else height * (0.72 - 0.14 * frac)
+		var shoulder := _cyl(parent, "MountainShoulder",
+			pos + off + Vector3(0, shoulder_h * 0.5 - 2.0, 0),
+			radius * 0.78, shoulder_h, rock_dark, radius * 0.09,
+			Vector3(0, yaw + side * 0.7, 0), 7, false, false)
+		shoulder.scale = Vector3(1.25, 1.0, 0.8)
+		shoulder.name = "MountainShoulder" + tag + str(int(side))
+	# Main peak: wider and blunter than the old pyramid cone.
+	var peak_h := height * 0.94
+	var peak := _cyl(parent, "Mountain",
+		pos + Vector3(0, peak_h * 0.5 - 2.0, 0), radius * 1.12,
+		peak_h, rock_mat, radius * 0.1, Vector3(0, yaw + 0.4, 0),
+		7, false, false)
+	peak.scale = Vector3(1.35, 1.0, 0.82)
+	peak.name = "Mountain" + tag
+	# Snow only on the top ~16%, following the peak's stretch.
+	var cap_h := peak_h * 0.17
+	var cap := _cyl(parent, "SnowCap",
+		pos + Vector3(0, peak_h - cap_h * 0.5 - 1.9, 0),
+		radius * 0.27, cap_h, snow_mat, radius * 0.1,
+		Vector3(0, yaw + 0.4, 0), 7, false, false)
+	cap.scale = Vector3(1.35, 1.0, 0.82)
+	cap.name = "SnowCap" + tag
+
+
 func _build_exterior(main: Node3D) -> void:
 	var world := Node3D.new()
 	world.name = "ExteriorArt"
@@ -672,22 +739,17 @@ func _build_exterior(main: Node3D) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 777
 
-	# Mountain ring with snow caps (reference 3 vista).
-	var mountain_mat := _mat("rock", Vector3(10, 8, 1), Color(0.46, 0.56, 0.82))
-	var snow_mat := _flat(Color(0.96, 0.97, 1.0))
+	# Mountain ring: wide irregular ridges with soft snow caps,
+	# blue-grey so fog blends them into the horizon (v0.3.1 —
+	# the old single cones read as sharp cartoon pyramids).
 	for data in [[-105, -70, 42, 52], [-72, -128, 48, 62], [-18, -152, 55, 70],
 			[42, -140, 46, 58], [92, -108, 44, 54], [112, -40, 38, 46],
 			[104, 42, 40, 44], [-108, 36, 42, 48], [-92, -128, 40, 50]]:
-		var pos := Vector3(data[0], 0, data[1])
-		_cyl(world, "Mountain", pos + Vector3(0, data[3] * 0.5 - 2, 0),
-			float(data[2]), float(data[3]), mountain_mat, 0.5,
-			Vector3.ZERO, 9, false, false)
-		_cyl(world, "SnowCap", pos + Vector3(0, data[3] * 0.9 - 2, 0),
-			float(data[2]) * 0.2, float(data[3]) * 0.22, snow_mat, 0.4,
-			Vector3.ZERO, 9, false, false)
+		_mountain(world, Vector3(data[0], 0, data[1]),
+			float(data[2]), float(data[3]))
 
 	# Drifting blobby clouds.
-	var cloud_mat := _flat(Color(0.98, 0.99, 1.0), 0.22)
+	var cloud_mat := _flat(Color(0.9, 0.92, 0.95), 0.1)
 	for i in 10:
 		var cloud := Node3D.new()
 		cloud.name = "Cloud"
@@ -703,7 +765,7 @@ func _build_exterior(main: Node3D) -> void:
 
 	# Stream across the road + arched plank bridge.
 	_water_material = PixelMaterials.named("water", Vector3(16, 2, 1),
-		Color(0.55, 0.72, 0.98), 0.0).duplicate()
+		Color(0.5, 0.64, 0.84), 0.0).duplicate()
 	_box(world, "Stream", Vector3(0, 0.06, -34), Vector3(86, 0.1, 4.6),
 		_water_material, false, Vector3.ZERO, false)
 	var bridge_wood := _mat("wood_planks", Vector3(1, 2, 1))
@@ -726,9 +788,9 @@ func _build_exterior(main: Node3D) -> void:
 	_cyl(world, "Pond", Vector3(31, 0.05, -47), 9.5, 0.12,
 		_water_material, -1.0, Vector3.ZERO, 24, false, false)
 	_cyl(world, "PondSand", Vector3(31, 0.02, -47), 10.6, 0.08,
-		_mat("dirt_road", Vector3(6, 6, 1), Color(1.15, 1.05, 0.8)),
+		_mat("dirt_road", Vector3(6, 6, 1), Color(0.9, 0.84, 0.68)),
 		-1.0, Vector3.ZERO, 24, false, false)
-	var cliff_mat := _mat("rock", Vector3(4, 4, 1), Color(0.85, 0.88, 0.95))
+	var cliff_mat := _mat("rock", Vector3(4, 4, 1), Color(0.76, 0.79, 0.86))
 	_box(world, "WaterfallCliff", Vector3(43, 5.5, -52), Vector3(9, 11, 12),
 		cliff_mat, true)
 	_box(world, "CliffTop", Vector3(44, 11.4, -52), Vector3(11, 1.2, 14),
@@ -773,8 +835,8 @@ func _build_exterior(main: Node3D) -> void:
 	bush_mesh.rings = 6
 	bush_mesh.material = _mat("leaves", Vector3(3, 3, 1))
 	_scatter(world, "Bushes", bush_mesh, bush_transforms, 1)
-	var tuft_colors := [Color(0.3, 0.66, 0.28), Color(0.42, 0.78, 0.32),
-		Color(0.22, 0.55, 0.24)]
+	var tuft_colors := [Color(0.24, 0.42, 0.2), Color(0.32, 0.5, 0.24),
+		Color(0.18, 0.36, 0.18)]
 	var tuft_transforms: Array = []
 	var tuft_instance_colors: Array = []
 	for i in 110:
@@ -797,8 +859,8 @@ func _build_exterior(main: Node3D) -> void:
 	tuft_mesh.material = tuft_material
 	_scatter(world, "GrassTufts", tuft_mesh, tuft_transforms, 2,
 		tuft_instance_colors)
-	var flower_colors := [Color(0.97, 0.55, 0.7), Color(0.98, 0.85, 0.3),
-		Color(0.78, 0.62, 0.98), Color(0.98, 0.45, 0.3)]
+	var flower_colors := [Color(0.82, 0.5, 0.58), Color(0.85, 0.72, 0.34),
+		Color(0.62, 0.55, 0.78), Color(0.82, 0.42, 0.32)]
 	var flower_transforms: Array = []
 	var flower_instance_colors: Array = []
 	var stem_transforms: Array = []
@@ -864,7 +926,7 @@ func _build_exterior(main: Node3D) -> void:
 	_box(world, "StallB", Vector3(-8.5, 1.0, 8), Vector3(3.2, 2.0, 2.0),
 		_mat("wood_planks", Vector3(2, 1, 1)), true)
 	_box(world, "StallBRoof", Vector3(-8.5, 2.4, 8), Vector3(3.8, 0.16, 2.6),
-		_mat("awning", Vector3(3, 2, 1), Color(0.55, 0.75, 1.25)), false,
+		_mat("awning", Vector3(3, 2, 1), Color(0.52, 0.66, 1.05)), false,
 		Vector3(deg_to_rad(7), 0, 0))
 	for i in 6:
 		_sphere(world, "MarketFruit",
@@ -891,8 +953,8 @@ func _build_exterior(main: Node3D) -> void:
 	_cyl(world, "WellBucket", Vector3(-4, 1.65, 4), 0.3, 0.42,
 		bridge_wood, 0.24, Vector3.ZERO, 10)
 
-	var flower_mats := [_flat(Color(0.97, 0.55, 0.7)), _flat(Color(0.98, 0.85, 0.3)),
-		_flat(Color(0.78, 0.62, 0.98)), _flat(Color(0.98, 0.45, 0.3))]
+	var flower_mats := [_flat(Color(0.82, 0.5, 0.58)), _flat(Color(0.85, 0.72, 0.34)),
+		_flat(Color(0.62, 0.55, 0.78)), _flat(Color(0.82, 0.42, 0.32))]
 	# House chimneys + flower boxes.
 	var hub := main.get_node_or_null("KingdomHub")
 	if hub != null:
@@ -1079,6 +1141,8 @@ func _upgrade_characters(main: Node3D) -> void:
 			var name_label := npc_node.get_node_or_null("NameLabel") as Label3D
 			if name_label != null:
 				name_label.text = String(npc_node.get("npc_name"))
+				NameplateScript.style(name_label)
+				name_label.position.y = 2.42
 	var elder := main.get_node_or_null("ElderRowan")
 	if elder != null:
 		elder.set("lines", [
@@ -1108,6 +1172,10 @@ func _upgrade_characters(main: Node3D) -> void:
 		var enemy_label := enemy.get_node_or_null("NameLabel") as Label3D
 		if enemy_label != null:
 			enemy_label.text = String(enemy.get("display_name"))
+			NameplateScript.style(enemy_label,
+				NameplateScript.ENEMY_COLOR)
+			enemy_label.position.y = 3.78 if enemy_type in \
+				["spore_brute", "cursed_tree"] else 2.62
 	# Magic shop in Emberford (scrolls, mana/power potions).
 	var mage := _make_npc(main, "MageLyra", Vector3(-12.5, 0.2, 153),
 		deg_to_rad(-70), "Lyra the Mage",
@@ -1125,6 +1193,12 @@ func _upgrade_characters(main: Node3D) -> void:
 			princess.rotation.y = PI
 			CharacterVisuals.strip_old_visuals(princess)
 			CharacterVisuals.build_princess(princess)
+			var princess_label := princess.get_node_or_null(
+				"NameLabel") as Label3D
+			if princess_label != null:
+				NameplateScript.style(princess_label,
+					Color(0.97, 0.86, 0.88))
+				princess_label.position.y = 2.42
 		var boss := fortress.get_node_or_null("DemonKing")
 		if boss != null:
 			boss.rotation.y = PI
@@ -1132,6 +1206,10 @@ func _upgrade_characters(main: Node3D) -> void:
 			CharacterVisuals.build_demon_king(boss)
 			var boss_label := boss.get_node_or_null("NameLabel") as Label3D
 			if boss_label != null:
+				# Set-piece: no distance updater, PerfManager culls
+				# it when far; still much smaller than before.
+				NameplateScript.style(boss_label,
+					Color(0.98, 0.62, 0.55), 1.5, false)
 				boss_label.position.y = 4.6
 	# Horse: replace the boxy blockout body with the rounded horse.
 	var horse := get_tree().get_first_node_in_group("horse")
@@ -1162,9 +1240,12 @@ func _upgrade_player_viewmodel(main: Node3D) -> void:
 		var sword := CharacterVisuals.build_sword_tier(
 			sword_pivot, Vector3.ZERO, Vector3.ZERO,
 			ProgressManager.weapon_tier)
-		sword.scale = Vector3.ONE * 1.05
+		# v0.3.1 view-model sizing: sword/hand/shield scaled and
+		# placed like a proper FPS (see combat.gd rest poses) —
+		# the old 1.05 sword + close blue sleeve filled the screen.
+		sword.scale = Vector3.ONE * 0.9
 		var sword_hand := CharacterVisuals.build_hand(sword_pivot, 1.0)
-		sword_hand.scale = Vector3.ONE * 0.58
+		sword_hand.scale = Vector3.ONE * 0.85
 	var shield_pivot := combat.get_node_or_null("ShieldPivot")
 	if shield_pivot != null:
 		var old_shield := shield_pivot.get_node_or_null("Shield")
@@ -1173,8 +1254,10 @@ func _upgrade_player_viewmodel(main: Node3D) -> void:
 			old_shield.queue_free()
 		var shield := CharacterVisuals.build_shield(
 			shield_pivot, Vector3.ZERO, Vector3.ZERO)
-		shield.scale = Vector3.ONE * 0.56
+		shield.scale = Vector3.ONE * 0.62
+		# Board built facing -Z (for TPP arms); flip it in the
+		# view-model so the emblem face reads in FPP, hand behind.
+		shield.rotation.y = PI
 		var hand := CharacterVisuals.build_hand(shield_pivot, -1.0)
-		hand.scale = Vector3.ONE * 0.52
-		hand.position = Vector3(0, -0.04, 0.1)
-		hand.rotation.y = deg_to_rad(180)
+		hand.scale = Vector3.ONE * 0.7
+		hand.position = Vector3(0.03, -0.05, -0.08)

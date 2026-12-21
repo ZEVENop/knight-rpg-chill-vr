@@ -7,6 +7,8 @@ extends CharacterBody3D
 ## player rig follows the Saddle marker with horizon locking.
 ## Whistling (H) calls the horse to walk to the player.
 
+const LocomotionScript := preload("res://scripts/characters/locomotion.gd")
+
 signal mounted(rider: Node3D)
 signal dismounted
 
@@ -18,8 +20,8 @@ signal dismounted
 
 var rider: Node3D = null
 var _recall_target: Vector3 = Vector3.INF
-var _bob_time: float = 0.0
-var _hoof_distance: float = 0.0
+var _loco
+var _loco_body: Node
 
 @onready var saddle: Marker3D = $Saddle
 @onready var body_mesh: Node3D = $Body
@@ -95,41 +97,47 @@ func _physics_process(delta: float) -> void:
 		velocity.y -= ProjectSettings.get_setting("physics/3d/default_gravity") * delta
 	else:
 		velocity.y = -0.5
-	velocity.x = desired.x
-	velocity.z = desired.z
+	# Ease between gaits instead of snapping velocity: the leg
+	# cycle blends walk -> trot -> gallop with the speed.
+	var accel := 5.5 if desired.length() > Vector2(velocity.x, velocity.z).length() else 7.5
+	velocity.x = move_toward(velocity.x, desired.x, accel * delta)
+	velocity.z = move_toward(velocity.z, desired.z, accel * delta)
 	move_and_slide()
-
-	# Hoofbeats by stride distance + leg gait animation.
-	var gait_speed := Vector2(velocity.x, velocity.z).length()
-	if gait_speed > 0.4 and is_on_floor():
-		_hoof_distance += gait_speed * delta
-		var stride := 3.4 if gait_speed > 7.5 else 2.6 if gait_speed > 3.5 else 1.9
-		if _hoof_distance >= stride:
-			_hoof_distance = 0.0
-			AudioManager.play_sfx_3d("hoof", global_position,
-				-11.0 if gait_speed <= 3.5 else -8.0)
-	_animate_legs(delta, gait_speed)
-	# Gentle body bob and roll; the player's horizon lock cancels the
-	# roll in VR so the horizon stays level while riding.
-	var ground_speed := Vector2(velocity.x, velocity.z).length()
-	if ground_speed > 0.2:
-		_bob_time += delta * ground_speed * 1.4
-		body_mesh.position.y = absf(sin(_bob_time)) * 0.07
-		rotation.z = sin(_bob_time) * 0.025
-	else:
-		body_mesh.position.y = lerpf(body_mesh.position.y, 0.0, delta * 6.0)
-		rotation.z = lerpf(rotation.z, 0.0, delta * 6.0)
+	_animate_gait(delta)
 
 
-func _animate_legs(delta: float, gait_speed: float) -> void:
-	if body_mesh == null:
+## Shared locomotion gait: 4-beat walk, diagonal trot, gallop
+## with suspension, knee/hock + fetlock bend, body bob/pitch/roll.
+## The rounded Body is swapped in by the art pass after _ready,
+## so attach lazily whenever the body node changes.
+func _ensure_locomotion() -> void:
+	if body_mesh == null or body_mesh == _loco_body:
 		return
-	var phase := _bob_time * 2.2
-	var amount := clampf(gait_speed / gallop_speed, 0.0, 1.0) * 0.62
-	var blend := 1.0 - exp(-16.0 * delta)
-	var offsets := {"LegFL": 0.0, "LegBR": 0.4, "LegFR": PI, "LegBL": PI + 0.4}
-	for leg_name in offsets:
-		var leg := body_mesh.get_node_or_null(leg_name) as Node3D
-		if leg != null:
-			leg.rotation.x = lerpf(leg.rotation.x,
-				sin(phase + offsets[leg_name]) * amount, blend)
+	if body_mesh.get_node_or_null("LegFL") == null:
+		return
+	_loco_body = body_mesh
+	_loco = LocomotionScript.new()
+	_loco.setup(body_mesh, {"style": "horse"})
+	_loco.foot_planted.connect(_on_hoof_planted)
+
+
+func _on_hoof_planted(_leg: int) -> void:
+	var gait_speed := Vector2(velocity.x, velocity.z).length()
+	AudioManager.play_sfx_3d("hoof", global_position,
+		-12.0 if gait_speed <= 3.5 else -9.0)
+
+
+func _animate_gait(delta: float) -> void:
+	_ensure_locomotion()
+	if _loco == null:
+		return
+	# Signed speed along facing (backing up walks in reverse).
+	var forward_speed := Vector3(velocity.x, 0, velocity.z).dot(
+		-transform.basis.z)
+	_loco.update(delta, forward_speed, is_on_floor(), velocity.y)
+
+
+## Gait phase for the rider's seated bounce sync.
+func get_gait_phase() -> float:
+	_ensure_locomotion()
+	return _loco.phase if _loco != null else 0.0

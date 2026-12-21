@@ -7,6 +7,8 @@ extends CharacterBody3D
 ## signals the HUD listens to. Defeat sets the world flag and completes
 ## the final quest.
 
+const LocomotionScript := preload("res://scripts/characters/locomotion.gd")
+
 signal boss_started
 signal boss_hp_changed(current: float, maximum: float)
 signal boss_defeated
@@ -24,7 +26,8 @@ var is_defeated: bool = false
 
 var _attack_timer: float = 0.0
 var _player: Node3D
-var _anim_time: float = 0.0
+var _loco
+var _loco_visuals: Node
 var _roared_phase_two: bool = false
 var _hp_bar: Node3D
 var _telegraph_timer: float = 0.0
@@ -109,7 +112,10 @@ func _defeat() -> void:
 
 
 func _physics_process(delta: float) -> void:
-	if not is_active or is_defeated:
+	if is_defeated:
+		return
+	if not is_active:
+		_animate(delta) # Idle breathing on the throne approach.
 		return
 	if _player == null:
 		_player = get_tree().get_first_node_in_group("player")
@@ -171,23 +177,35 @@ func _physics_process(delta: float) -> void:
 	_animate(delta)
 
 
-func _animate(delta: float) -> void:
+func _ensure_locomotion() -> void:
 	var visuals := get_node_or_null("Visuals")
-	if visuals == null:
+	if visuals == null or visuals == _loco_visuals:
 		return
-	var speed := Vector2(velocity.x, velocity.z).length()
-	_anim_time += delta * (1.2 + speed * 1.9)
-	var swing := sin(_anim_time) * clampf(speed / move_speed, 0.0, 1.0) * 0.5
-	var blend := 1.0 - exp(-12.0 * delta)
-	for pair in [["LegL", swing], ["LegR", -swing],
-			["ArmL", -swing * 0.7], ["ArmR", swing * 0.7]]:
-		var limb := visuals.get_node_or_null(pair[0]) as Node3D
-		if limb != null:
-			var target: float = pair[1]
-			if pair[0] == "ArmR" and _attack_timer > attack_cooldown * 0.55:
-				target = 0.5 + 1.9 * sin(clampf(
-					1.0 - _attack_timer / attack_cooldown, 0.0, 1.0) * PI)
-			limb.rotation.x = lerpf(limb.rotation.x, target, blend)
+	_loco_visuals = visuals
+	_loco = LocomotionScript.new()
+	# Huge body: shorter relative stride, slower cadence.
+	_loco.setup(visuals, {"amplitude_scale": 0.78})
+
+
+func _animate(delta: float) -> void:
+	_ensure_locomotion()
+	if _loco == null:
+		return
+	var speed := Vector2(velocity.x, velocity.z).length() if is_active else 0.0
+	var overrides := {}
+	if _telegraph_timer > 0.0:
+		# Roaring slam telegraph: both arms raised overhead.
+		overrides["arm_l"] = Vector3(2.5, 0.4, 0.7)
+		overrides["arm_l_weight"] = 1.0
+		overrides["arm_r"] = Vector3(2.5, 0.4, 0.7)
+		overrides["arm_r_weight"] = 1.0
+	elif is_active and _attack_timer > attack_cooldown * 0.55:
+		var swing_t := clampf(1.0 - _attack_timer / attack_cooldown, 0.0, 1.0)
+		var raise := sin(swing_t * PI)
+		overrides["arm_r"] = Vector3(0.5 + 1.9 * raise, 0.2,
+			0.4 + 0.7 * raise)
+		overrides["arm_r_weight"] = 1.0
+	_loco.update(delta, speed, is_on_floor(), velocity.y, overrides)
 
 
 func _slam() -> void:

@@ -3,9 +3,13 @@ extends CanvasLayer
 ## TitleScreen — game title, New Game / Continue / Settings, and
 ## knight name entry (type your own, pick a suggestion, or random).
 ##
-## The world renders behind the title (the hub at morning), the
-## user's intro theme plays from AudioManager's replaceable slot,
-## and gameplay controls stay locked until the journey begins.
+## Performance (v0.3.1): the 3D world is frozen and hidden behind
+## the title (PerfManager.enter_title_mode) — rendering the live
+## village behind a menu was the title lag. A cheap painted 2D
+## backdrop (gradient sky, moon, castle silhouette) replaces it, so
+## taps respond instantly. The intro theme plays from
+## AudioManager's replaceable slot; controls stay locked until the
+## journey begins.
 
 signal new_game_requested(knight_name: String)
 signal continue_requested
@@ -26,6 +30,10 @@ var _name_edit: LineEdit
 var _begin_button: Button
 var _continue_button: Button
 var _settings_menu: SettingsMenu
+var _character_select: CharacterSelect
+## Class picked on the character-select screen (read by main.gd
+## when new_game_requested fires).
+var selected_class: String = "knight"
 var _rng := RandomNumberGenerator.new()
 
 
@@ -38,12 +46,22 @@ func _ready() -> void:
 	_settings_menu = SettingsMenu.new()
 	_settings_menu.name = "SettingsMenu"
 	add_child(_settings_menu)
+	_character_select = CharacterSelect.new()
+	_character_select.name = "CharacterSelect"
+	add_child(_character_select)
+	_character_select.confirmed.connect(_on_class_confirmed)
+	_character_select.back_requested.connect(func() -> void:
+		_set_preview_active(false)
+		_name_panel.visible = true)
+	_set_preview_active(false)
 
 
 func show_title() -> void:
 	visible = true
 	_menu_panel.visible = true
 	_name_panel.visible = false
+	if _character_select != null:
+		_character_select.close()
 	_continue_button.disabled = not SaveSystem.has_save()
 	_continue_button.text = "Continue" if SaveSystem.has_save() \
 		else "Continue (no save yet)"
@@ -51,13 +69,103 @@ func show_title() -> void:
 
 func hide_title() -> void:
 	visible = false
+	_set_preview_active(false)
+	if _character_select != null:
+		_character_select.close()
 
 
 func _dim() -> void:
-	var dim := ColorRect.new()
-	dim.color = Color(0.02, 0.03, 0.08, 0.42)
-	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
-	add_child(dim)
+	var backdrop := TitleBackdrop.new()
+	backdrop.name = "TitleBackdrop"
+	backdrop.set_anchors_preset(Control.PRESET_FULL_RECT)
+	backdrop.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(backdrop)
+
+
+## Painted dusk backdrop: gradient bands, moon, mountains and a
+## castle silhouette. ~30 canvas primitives, redrawn only on
+## resize — effectively free next to rendering the 3D world.
+class TitleBackdrop:
+	extends Control
+
+	func _init() -> void:
+		resized.connect(queue_redraw)
+
+	func _draw() -> void:
+		var w := size.x
+		var h := size.y
+		if w < 10.0 or h < 10.0:
+			return
+		var top := Color(0.05, 0.08, 0.20)
+		var horizon := Color(0.85, 0.45, 0.28)
+		var bands := 16
+		for i in bands:
+			var t := float(i) / float(bands - 1)
+			draw_rect(Rect2(0, h * t * 0.78, w, h * 0.78 / bands + 1.0),
+				top.lerp(horizon, pow(t, 1.6)))
+		draw_rect(Rect2(0, h * 0.78, w, h * 0.22), Color(0.10, 0.14, 0.10))
+		# Stars in the upper sky (fixed pseudo-random pattern).
+		var rng := RandomNumberGenerator.new()
+		rng.seed = 777
+		for i in 48:
+			var pos := Vector2(rng.randf() * w, rng.randf() * h * 0.42)
+			draw_circle(pos, rng.randf_range(1.0, 2.2),
+				Color(1, 1, 1, rng.randf_range(0.25, 0.8)))
+		# Moon with halo.
+		var moon := Vector2(w * 0.82, h * 0.18)
+		draw_circle(moon, h * 0.085, Color(1.0, 0.85, 0.6, 0.16))
+		draw_circle(moon, h * 0.055, Color(0.98, 0.90, 0.72))
+		draw_circle(moon + Vector2(h * 0.02, -h * 0.012), h * 0.012,
+			Color(0.88, 0.80, 0.62))
+		# Mountain ranges.
+		_ridge(h * 0.62, h * 0.16, Color(0.16, 0.18, 0.34), 3)
+		_ridge(h * 0.72, h * 0.12, Color(0.11, 0.13, 0.26), 7)
+		# Castle silhouette on the left hill.
+		_castle(Vector2(w * 0.16, h * 0.80), h * 0.34)
+		_castle(Vector2(w * 0.88, h * 0.82), h * 0.20)
+
+	func _ridge(base_y: float, amp: float, color: Color,
+			seed_value: int) -> void:
+		var rng := RandomNumberGenerator.new()
+		rng.seed = seed_value
+		var points := PackedVector2Array()
+		var steps := 14
+		for i in steps + 1:
+			var x := size.x * float(i) / float(steps)
+			var y := base_y - rng.randf() * amp
+			points.append(Vector2(x, y))
+		points.append(Vector2(size.x, size.y))
+		points.append(Vector2(0, size.y))
+		draw_colored_polygon(points, color)
+
+	func _castle(base: Vector2, height: float) -> void:
+		var stone := Color(0.07, 0.08, 0.16)
+		var roof := Color(0.35, 0.10, 0.14)
+		var lit := Color(1.0, 0.78, 0.38)
+		var unit := height / 10.0
+		# Keep + two towers.
+		draw_rect(Rect2(base.x - unit * 1.6, base.y - unit * 7.0,
+			unit * 3.2, unit * 7.0), stone)
+		draw_rect(Rect2(base.x - unit * 3.0, base.y - unit * 5.4,
+			unit * 1.5, unit * 5.4), stone)
+		draw_rect(Rect2(base.x + unit * 1.5, base.y - unit * 5.4,
+			unit * 1.5, unit * 5.4), stone)
+		# Roofs.
+		draw_colored_polygon(PackedVector2Array([
+			Vector2(base.x - unit * 1.9, base.y - unit * 7.0),
+			Vector2(base.x + unit * 1.9, base.y - unit * 7.0),
+			Vector2(base.x, base.y - unit * 10.0)]), roof)
+		for side in [-2.25, 2.25]:
+			draw_colored_polygon(PackedVector2Array([
+				Vector2(base.x + unit * (side - 1.0), base.y - unit * 5.4),
+				Vector2(base.x + unit * (side + 1.0), base.y - unit * 5.4),
+				Vector2(base.x + unit * side, base.y - unit * 7.6)]), roof)
+		# Lit windows.
+		for offset in [Vector2(-0.7, -5.6), Vector2(0.5, -4.4),
+				Vector2(-2.4, -3.6), Vector2(2.1, -3.6),
+				Vector2(-0.15, -2.4)]:
+			draw_rect(Rect2(base + offset * unit,
+				Vector2(unit * 0.34, unit * 0.5)), lit)
 
 
 func _build_menu() -> void:
@@ -93,7 +201,7 @@ func _build_menu() -> void:
 	var settings_button := MenuStyle.make_button("Settings", 28, 66)
 	settings_button.pressed.connect(func() -> void: _settings_menu.open())
 	vbox.add_child(settings_button)
-	var version := MenuStyle.make_label("v0.3.0 · Godot 4", 18,
+	var version := MenuStyle.make_label("v0.3.1 · Godot 4", 18,
 		Color(1, 1, 1, 0.5))
 	version.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	vbox.add_child(version)
@@ -148,7 +256,7 @@ func _build_name_entry() -> void:
 			0, RANDOM_NAMES.size() - 1)]
 		_refresh_begin_button())
 	vbox.add_child(random_button)
-	_begin_button = MenuStyle.make_button("Begin the Journey  ▸", 30, 72)
+	_begin_button = MenuStyle.make_button("Choose Your Class  ▸", 30, 72)
 	_begin_button.pressed.connect(_begin_journey)
 	vbox.add_child(_begin_button)
 	var back_button := MenuStyle.make_button("Back", 24, 56)
@@ -178,7 +286,22 @@ func _begin_journey() -> void:
 	if knight_name == "":
 		return
 	AudioManager.play_sfx("name_confirm", -5.0)
-	new_game_requested.emit(knight_name)
+	# Name first, then class select; confirming there starts the game.
+	_name_panel.visible = false
+	_set_preview_active(true)
+	_character_select.open(knight_name)
+
+
+func _on_class_confirmed(class_id: String) -> void:
+	selected_class = class_id
+	_set_preview_active(false)
+	_character_select.close()
+	new_game_requested.emit(_name_edit.text.strip_edges())
+
+
+## For tests / capture: the character-select screen node.
+func character_select() -> CharacterSelect:
+	return _character_select
 
 
 ## For tests / capture: drive the name entry without a keyboard.
@@ -189,3 +312,20 @@ func set_name_text(text: String) -> void:
 
 func begin_button_enabled() -> bool:
 	return not _begin_button.disabled
+
+
+## The class-select 3D preview uses an always-updating SubViewport;
+## only let it render while that screen is actually open, otherwise
+## it costs draw calls behind every title menu.
+func _set_preview_active(active: bool) -> void:
+	if _character_select == null:
+		return
+	var stack: Array = [_character_select]
+	while not stack.is_empty():
+		var node: Node = stack.pop_back()
+		if node is SubViewport:
+			(node as SubViewport).render_target_update_mode = \
+				SubViewport.UPDATE_ALWAYS if active \
+				else SubViewport.UPDATE_DISABLED
+		for child in node.get_children():
+			stack.append(child)

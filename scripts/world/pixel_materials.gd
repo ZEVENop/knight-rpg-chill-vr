@@ -8,6 +8,11 @@ extends RefCounted
 ## filtering for the retro pixel-3D look, instead of committing
 ## binary PNGs. Materials and textures are cached and shared.
 ##
+## v0.3.1 palette: earthy, desaturated, darker — moody dark-
+## fantasy daytime instead of neon cartoon green/blue. Warm
+## window/lantern glow is pushed the other way so it reads
+## against the muted day.
+##
 ## Main entry point: PixelMaterials.named("stone_brick", uv_scale)
 ## Legacy entry point: PixelMaterials.make(base, accent, pattern)
 ## for scene-builder metadata tags.
@@ -31,7 +36,7 @@ static func named(tex_name: String, uv: Vector3 = Vector3.ONE,
 	var material := StandardMaterial3D.new()
 	material.albedo_texture = _texture(tex_name)
 	material.albedo_color = tint
-	material.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+	material.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST_WITH_MIPMAPS
 	material.texture_repeat = 1 # TEXTURE_REPEAT_ENABLED
 	material.uv1_scale = uv
 	material.roughness = 0.92
@@ -54,6 +59,9 @@ static func named(tex_name: String, uv: Vector3 = Vector3.ONE,
 			material.alpha_scissor_threshold = 0.5
 			material.cull_mode = BaseMaterial3D.CULL_DISABLED
 	if emission > 0.0:
+		# Lantern/window warmth must survive the moodier day.
+		if tex_name == "window_glow":
+			emission *= 1.45
 		material.emission_enabled = true
 		material.emission_texture = material.albedo_texture
 		material.emission = Color.WHITE
@@ -114,9 +122,10 @@ static func make(base: Color, accent: Color, pattern: String = "noise") -> Stand
 				_:
 					c = base.lerp(accent, rng.randf() * 0.45)
 			image.set_pixel(x, y, c)
+	image.generate_mipmaps()
 	var material := StandardMaterial3D.new()
 	material.albedo_texture = ImageTexture.create_from_image(image)
-	material.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+	material.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST_WITH_MIPMAPS
 	material.texture_repeat = 1 # TEXTURE_REPEAT_ENABLED
 	material.uv1_scale = Vector3(4, 4, 4)
 	material.roughness = 0.92
@@ -144,14 +153,14 @@ static func _texture(tex_name: String) -> ImageTexture:
 		"shingles": image = _paint_shingles()
 		"grass": image = _paint_grass()
 		"dirt_road": image = _paint_dirt()
-		"banner": image = _paint_banner(Color(0.62, 0.08, 0.1))
-		"banner_blue": image = _paint_banner(Color(0.1, 0.2, 0.55))
+		"banner": image = _paint_banner(Color(0.52, 0.1, 0.12))
+		"banner_blue": image = _paint_banner(Color(0.13, 0.22, 0.46))
 		"armor": image = _paint_armor()
 		"gold": image = _paint_gold()
 		"tabard": image = _paint_tabard()
 		"plaster_timber": image = _paint_plaster()
-		"leaves": image = _paint_leaves(Color(0.16, 0.42, 0.18))
-		"pine": image = _paint_leaves(Color(0.1, 0.34, 0.2))
+		"leaves": image = _paint_leaves(Color(0.15, 0.33, 0.17))
+		"pine": image = _paint_leaves(Color(0.09, 0.27, 0.17))
 		"bark": image = _paint_bark()
 		"water": image = _paint_water(false)
 		"waterfall": image = _paint_water(true)
@@ -161,6 +170,9 @@ static func _texture(tex_name: String) -> ImageTexture:
 		"cobble": image = _paint_cobble()
 		"shield_face": image = _paint_shield()
 		_: image = _paint_rock()
+	# Mipmaps: distant pixel textures stop shimmering and cost less
+	# texture bandwidth; +33% of a few hundred KB total.
+	image.generate_mipmaps()
 	var texture := ImageTexture.create_from_image(image)
 	_texture_cache[tex_name] = texture
 	return texture
@@ -391,14 +403,14 @@ static func _paint_marble(checker: bool) -> Image:
 
 
 static func _paint_wood() -> Image:
-	var image := _img(128, 128, Color(0.45, 0.3, 0.17))
+	var image := _img(128, 128, Color(0.38, 0.26, 0.15))
 	var rng := _rng("wood")
 	for plank in 4:
 		var y := plank * 32
 		var tone := rng.randf_range(-0.04, 0.05)
-		_rect(image, 0, y, 128, 32, Color(0.5 + tone, 0.34 + tone, 0.2 + tone))
+		_rect(image, 0, y, 128, 32, Color(0.43 + tone, 0.29 + tone, 0.17 + tone))
 		_rect(image, 0, y, 128, 3, Color(0.28, 0.17, 0.09))
-		_rect(image, 0, y + 3, 128, 2, Color(0.62, 0.44, 0.27))
+		_rect(image, 0, y + 3, 128, 2, Color(0.52, 0.37, 0.23))
 		for grain in 9:
 			var gy := y + rng.randi_range(6, 28)
 			var gx := rng.randi_range(0, 60)
@@ -411,12 +423,12 @@ static func _paint_wood() -> Image:
 
 ## Big castle door: vertical planks, iron bands, gold studs, ring.
 static func _paint_door() -> Image:
-	var image := _img(128, 192, Color(0.4, 0.25, 0.13))
+	var image := _img(128, 192, Color(0.34, 0.21, 0.11))
 	var rng := _rng("door")
 	for plank in 4:
 		var x := plank * 32
 		var tone := rng.randf_range(-0.04, 0.05)
-		_rect(image, x, 0, 32, 192, Color(0.46 + tone, 0.29 + tone, 0.15 + tone))
+		_rect(image, x, 0, 32, 192, Color(0.39 + tone, 0.24 + tone, 0.13 + tone))
 		_rect(image, x, 0, 3, 192, Color(0.24, 0.14, 0.07))
 		_rect(image, x + 3, 0, 2, 192, Color(0.58, 0.39, 0.22))
 		for grain in 12:
@@ -443,7 +455,7 @@ static func _paint_door() -> Image:
 
 ## Red roof shingles in overlapping rows.
 static func _paint_shingles() -> Image:
-	var image := _img(128, 128, Color(0.5, 0.16, 0.13))
+	var image := _img(128, 128, Color(0.35, 0.15, 0.12))
 	var rng := _rng("shingles")
 	for row in 8:
 		var y := row * 16
@@ -451,34 +463,34 @@ static func _paint_shingles() -> Image:
 		for col in 5:
 			var x := offset + col * 32
 			var tone := rng.randf_range(-0.06, 0.07)
-			var base := Color(0.68 + tone, 0.24 + tone * 0.5, 0.18 + tone * 0.5)
+			var base := Color(0.47 + tone, 0.2 + tone * 0.5, 0.15 + tone * 0.5)
 			_rect(image, x + 1, y, 30, 16, base)
 			_rect(image, x + 1, y + 12, 30, 4, base.darkened(0.38))
 			_rect(image, x + 1, y, 30, 2, base.lightened(0.18))
-	_speckle(image, rng, 350, Color(0.42, 0.13, 0.1), Color(0.85, 0.4, 0.3))
+	_speckle(image, rng, 350, Color(0.34, 0.13, 0.1), Color(0.68, 0.34, 0.26))
 	return image
 
 
 static func _paint_grass() -> Image:
-	var image := _img(128, 128, Color(0.3, 0.58, 0.26))
+	var image := _img(128, 128, Color(0.2, 0.34, 0.18))
 	var rng := _rng("grass")
 	for patch in 26:
 		var cx := rng.randi_range(0, 127)
 		var cy := rng.randi_range(0, 127)
-		var c := Color(0.24, 0.5, 0.2) if patch % 2 == 0 else Color(0.4, 0.68, 0.3)
+		var c := Color(0.16, 0.29, 0.15) if patch % 2 == 0 else Color(0.25, 0.39, 0.2)
 		_circle(image, cx, cy, rng.randi_range(7, 18), c)
 	for blade in 900:
 		var x := rng.randi_range(0, 127)
 		var y := rng.randi_range(2, 127)
-		var c := Color(0.18, 0.44, 0.16) if blade % 3 == 0 else Color(0.48, 0.78, 0.34)
+		var c := Color(0.14, 0.28, 0.13) if blade % 3 == 0 else Color(0.3, 0.45, 0.23)
 		_px(image, x, y, c)
 		_px(image, x, y - 1, c)
 		_px(image, x, y - 2, c.lightened(0.15))
-	for flower in 26:
+	for flower in 14:
 		var x := rng.randi_range(2, 125)
 		var y := rng.randi_range(2, 125)
-		var petals: Color = [Color(0.98, 0.85, 0.3), Color(0.96, 0.55, 0.7),
-			Color(0.95, 0.95, 0.95)][flower % 3]
+		var petals: Color = [Color(0.85, 0.72, 0.34), Color(0.82, 0.5, 0.58),
+			Color(0.88, 0.87, 0.82)][flower % 3]
 		_px(image, x - 1, y, petals)
 		_px(image, x + 1, y, petals)
 		_px(image, x, y - 1, petals)
@@ -488,19 +500,19 @@ static func _paint_grass() -> Image:
 
 
 static func _paint_dirt() -> Image:
-	var image := _img(128, 128, Color(0.66, 0.53, 0.37))
+	var image := _img(128, 128, Color(0.46, 0.38, 0.28))
 	var rng := _rng("dirt")
 	for patch in 30:
 		_circle(image, rng.randi_range(0, 127), rng.randi_range(0, 127),
 			rng.randi_range(6, 16),
-			Color(0.58, 0.45, 0.3) if patch % 2 == 0 else Color(0.74, 0.61, 0.44))
+			Color(0.4, 0.32, 0.22) if patch % 2 == 0 else Color(0.53, 0.44, 0.33))
 	for stone in 130:
 		var x := rng.randi_range(2, 125)
 		var y := rng.randi_range(2, 125)
 		var r := rng.randi_range(2, 5)
-		_circle(image, x, y, r, Color(0.55, 0.52, 0.5))
-		_circle(image, x - 1, y - 1, maxi(1, r - 2), Color(0.72, 0.7, 0.68))
-	_speckle(image, rng, 600, Color(0.48, 0.37, 0.24), Color(0.82, 0.7, 0.52))
+		_circle(image, x, y, r, Color(0.46, 0.45, 0.44))
+		_circle(image, x - 1, y - 1, maxi(1, r - 2), Color(0.6, 0.59, 0.57))
+	_speckle(image, rng, 600, Color(0.38, 0.29, 0.19), Color(0.68, 0.57, 0.42))
 	return image
 
 
@@ -573,10 +585,10 @@ static func _paint_tabard() -> Image:
 
 ## Cream plaster with dark timber framing (medieval houses).
 static func _paint_plaster() -> Image:
-	var image := _img(128, 128, Color(0.93, 0.86, 0.72))
+	var image := _img(128, 128, Color(0.82, 0.75, 0.62))
 	var rng := _rng("plaster")
-	_speckle(image, rng, 700, Color(0.82, 0.74, 0.58), Color(0.99, 0.95, 0.85))
-	var beam := Color(0.32, 0.2, 0.11)
+	_speckle(image, rng, 700, Color(0.7, 0.62, 0.48), Color(0.9, 0.84, 0.72))
+	var beam := Color(0.27, 0.17, 0.1)
 	_rect(image, 0, 0, 128, 10, beam)
 	_rect(image, 0, 118, 128, 10, beam)
 	_rect(image, 0, 59, 128, 9, beam)
@@ -595,18 +607,18 @@ static func _paint_leaves(base: Color) -> Image:
 	for cluster in 90:
 		var x := rng.randi_range(0, 63)
 		var y := rng.randi_range(0, 63)
-		var c := base.lerp(Color(0.55, 0.85, 0.35), rng.randf() * 0.55)
+		var c := base.lerp(Color(0.36, 0.5, 0.25), rng.randf() * 0.55)
 		_circle(image, x, y, rng.randi_range(3, 7), c)
-	_speckle(image, rng, 300, base.darkened(0.45), Color(0.7, 0.95, 0.45))
+	_speckle(image, rng, 300, base.darkened(0.45), Color(0.44, 0.59, 0.31))
 	return image
 
 
 static func _paint_bark() -> Image:
-	var image := _img(64, 64, Color(0.4, 0.27, 0.16))
+	var image := _img(64, 64, Color(0.33, 0.22, 0.13))
 	var rng := _rng("bark")
 	for x in 64:
 		var shade := 0.8 + 0.35 * absf(sin(float(x) * 0.55))
-		_rect(image, x, 0, 1, 64, Color(0.42, 0.28, 0.17) * shade)
+		_rect(image, x, 0, 1, 64, Color(0.36, 0.24, 0.15) * shade)
 	for crack in 26:
 		var x := rng.randi_range(0, 63)
 		var y := rng.randi_range(0, 40)
@@ -616,43 +628,43 @@ static func _paint_bark() -> Image:
 
 
 static func _paint_water(falling: bool) -> Image:
-	var image := _img(96, 96, Color(0.12, 0.42, 0.78))
+	var image := _img(96, 96, Color(0.1, 0.29, 0.42))
 	var rng := _rng("waterfall" if falling else "water")
 	if falling:
 		for x in 96:
 			var shade := 0.75 + 0.45 * absf(sin(float(x) * 0.7))
-			_rect(image, x, 0, 1, 96, Color(0.35, 0.65, 0.95) * shade)
+			_rect(image, x, 0, 1, 96, Color(0.28, 0.48, 0.62) * shade)
 		for streak in 70:
 			var x := rng.randi_range(0, 95)
 			var y := rng.randi_range(0, 60)
 			for step in rng.randi_range(14, 36):
-				_px(image, x, y + step, Color(0.9, 0.97, 1.0))
+				_px(image, x, y + step, Color(0.82, 0.88, 0.92))
 	else:
 		for wave in 42:
 			var y := rng.randi_range(0, 95)
 			var x := rng.randi_range(0, 70)
 			for step in rng.randi_range(10, 26):
-				_px(image, x + step, y, Color(0.55, 0.85, 1.0))
-				_px(image, x + step, y + 1, Color(0.2, 0.55, 0.92))
-		_speckle(image, rng, 200, Color(0.08, 0.3, 0.66), Color(0.8, 0.95, 1.0))
+				_px(image, x + step, y, Color(0.42, 0.64, 0.76))
+				_px(image, x + step, y + 1, Color(0.16, 0.4, 0.58))
+		_speckle(image, rng, 200, Color(0.07, 0.22, 0.36), Color(0.62, 0.78, 0.86))
 	return image
 
 
 static func _paint_rock() -> Image:
-	var image := _img(96, 96, Color(0.52, 0.53, 0.58))
+	var image := _img(96, 96, Color(0.42, 0.44, 0.5))
 	var rng := _rng("rock")
 	for facet in 34:
 		var x := rng.randi_range(0, 95)
 		var y := rng.randi_range(0, 95)
 		var tone := rng.randf_range(-0.12, 0.14)
 		_circle(image, x, y, rng.randi_range(6, 16),
-			Color(0.54 + tone, 0.55 + tone, 0.6 + tone))
+			Color(0.44 + tone, 0.46 + tone, 0.53 + tone))
 	for crack in 12:
 		var x := rng.randi_range(0, 80)
 		var y := rng.randi_range(0, 60)
 		for step in 22:
-			_px(image, x + step / 2, y + step, Color(0.3, 0.3, 0.36))
-	_speckle(image, rng, 500, Color(0.36, 0.37, 0.43), Color(0.78, 0.79, 0.84))
+			_px(image, x + step / 2, y + step, Color(0.24, 0.25, 0.31))
+	_speckle(image, rng, 500, Color(0.29, 0.3, 0.37), Color(0.64, 0.66, 0.72))
 	return image
 
 
@@ -660,9 +672,9 @@ static func _paint_rock() -> Image:
 static func _paint_window() -> Image:
 	var image := _img(48, 64, Color(0.3, 0.19, 0.1))
 	var rng := _rng("window")
-	_rect(image, 5, 5, 38, 54, Color(1.0, 0.78, 0.38))
-	_rect(image, 5, 5, 38, 18, Color(1.0, 0.88, 0.55))
-	_rect(image, 5, 42, 38, 17, Color(0.94, 0.62, 0.26))
+	_rect(image, 5, 5, 38, 54, Color(1.0, 0.7, 0.28))
+	_rect(image, 5, 5, 38, 18, Color(1.0, 0.82, 0.42))
+	_rect(image, 5, 42, 38, 17, Color(0.95, 0.54, 0.18))
 	_speckle(image, rng, 90, Color(0.9, 0.58, 0.22), Color(1.0, 0.95, 0.7))
 	_rect(image, 22, 5, 4, 54, Color(0.3, 0.19, 0.1))
 	_rect(image, 5, 30, 38, 4, Color(0.3, 0.19, 0.1))
@@ -671,17 +683,17 @@ static func _paint_window() -> Image:
 
 
 static func _paint_awning() -> Image:
-	var image := _img(96, 96, Color(0.85, 0.82, 0.75))
+	var image := _img(96, 96, Color(0.76, 0.72, 0.64))
 	for stripe in 6:
 		if stripe % 2 == 0:
-			_rect(image, stripe * 16, 0, 16, 96, Color(0.72, 0.16, 0.18))
+			_rect(image, stripe * 16, 0, 16, 96, Color(0.55, 0.17, 0.17))
 	var rng := _rng("awning")
 	_speckle(image, rng, 260, Color(0.6, 0.55, 0.48), Color(0.98, 0.96, 0.9))
 	return image
 
 
 static func _paint_cobble() -> Image:
-	var image := _img(128, 128, Color(0.42, 0.42, 0.46))
+	var image := _img(128, 128, Color(0.34, 0.34, 0.38))
 	var rng := _rng("cobble")
 	for row in 5:
 		var offset := -13 if row % 2 == 1 else 0
@@ -689,9 +701,9 @@ static func _paint_cobble() -> Image:
 			var x := offset + col * 26 + 13
 			var y := row * 26 + 13
 			var tone := rng.randf_range(-0.07, 0.09)
-			_circle(image, x, y, 12, Color(0.62 + tone, 0.62 + tone, 0.66 + tone))
-			_circle(image, x - 3, y - 3, 7, Color(0.74 + tone, 0.74 + tone, 0.78 + tone))
-	_speckle(image, rng, 500, Color(0.36, 0.36, 0.4), Color(0.85, 0.85, 0.88))
+			_circle(image, x, y, 12, Color(0.5 + tone, 0.5 + tone, 0.54 + tone))
+			_circle(image, x - 3, y - 3, 7, Color(0.61 + tone, 0.61 + tone, 0.65 + tone))
+	_speckle(image, rng, 500, Color(0.28, 0.28, 0.32), Color(0.7, 0.7, 0.74))
 	return image
 
 

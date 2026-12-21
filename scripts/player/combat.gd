@@ -48,6 +48,8 @@ var next_swing_multiplier: float = 1.0
 var tonic_timer: float = 0.0
 var fire_blade_timer: float = 0.0
 var _shield_recoil: float = 0.0
+var _view_bob: Vector3 = Vector3.ZERO
+var _view_roll: float = 0.0
 const CRIT_CHANCE: float = 0.15
 const CRIT_MULTIPLIER: float = 1.8
 
@@ -94,13 +96,16 @@ static func get_rest_pose(grip: String) -> Transform3D:
 	match grip:
 		"two_hand":
 			# Both hands centre-low, blade up-forward, ready to chop.
-			return _pose(Vector3(0.16, -0.4, -0.62), Vector3(0, 0.72, -0.69))
+			return _pose(Vector3(0.18, -0.46, -0.74), Vector3(0, 0.74, -0.67))
 		"reverse":
 			# Blade point-down along the forearm, edge forward.
-			return _pose(Vector3(0.46, -0.3, -0.58), Vector3(0.12, -0.82, -0.56))
+			return _pose(Vector3(0.52, -0.36, -0.74), Vector3(0.12, -0.8, -0.59))
 		_:
-			# One-hand: relaxed guard at the right, blade up-forward.
-			return _pose(Vector3(0.44, -0.4, -0.64), Vector3(-0.12, 0.8, -0.58))
+			# One-hand: relaxed guard low-right, blade up-forward.
+			# v0.3.1: pushed further out (z -0.86) so the gauntlet
+			# and forearm sit in the bottom-right corner instead of
+			# looming in the middle of the screen.
+			return _pose(Vector3(0.52, -0.52, -0.82), Vector3(-0.28, 0.78, -0.42))
 
 
 ## Keyframed swing pose at progress 0..1 for a combo step + grip.
@@ -113,21 +118,21 @@ static func get_swing_pose(progress: float, combo: int, grip: String) -> Transfo
 	match combo % 3:
 		0:
 			# Diagonal: raise high-right, slash down across to low-left.
-			windup = _pose(Vector3(0.46, -0.1, -0.56), Vector3(0.42, 0.72, -0.55))
-			slash_end = _pose(Vector3(-0.32, -0.5, -0.8), Vector3(-0.34, -0.5, -0.79))
+			windup = _pose(Vector3(0.5, -0.14, -0.66), Vector3(0.42, 0.72, -0.55))
+			slash_end = _pose(Vector3(-0.34, -0.54, -0.9), Vector3(-0.34, -0.5, -0.79))
 		1:
 			# Backhand diagonal: low-left to high-right, still forward.
-			windup = _pose(Vector3(-0.34, -0.52, -0.6), Vector3(-0.42, -0.32, -0.74))
-			slash_end = _pose(Vector3(0.46, -0.14, -0.88), Vector3(0.4, 0.58, -0.74))
+			windup = _pose(Vector3(-0.36, -0.56, -0.7), Vector3(-0.42, -0.32, -0.74))
+			slash_end = _pose(Vector3(0.5, -0.18, -0.95), Vector3(0.4, 0.58, -0.74))
 		_:
 			# Overhead chop: high centre, straight down in front.
-			windup = _pose(Vector3(0.2, 0.0, -0.52), Vector3(0.04, 0.84, -0.54))
-			slash_end = _pose(Vector3(0.1, -0.56, -0.84), Vector3(0, -0.42, -0.91))
+			windup = _pose(Vector3(0.22, -0.04, -0.62), Vector3(0.04, 0.84, -0.54))
+			slash_end = _pose(Vector3(0.12, -0.6, -0.92), Vector3(0, -0.42, -0.91))
 	if grip == "two_hand":
 		# Centred, heavier arcs.
-		windup.origin = windup.origin.lerp(Vector3(0.18, windup.origin.y, -0.56), 0.55)
+		windup.origin = windup.origin.lerp(Vector3(0.2, windup.origin.y, -0.66), 0.55)
 		slash_end.origin = slash_end.origin.lerp(
-			Vector3(0.08, slash_end.origin.y - 0.06, -0.88), 0.5)
+			Vector3(0.1, slash_end.origin.y - 0.06, -0.95), 0.5)
 	elif grip == "reverse":
 		# Point-down grip: blade stays angled down through the slash.
 		windup = _pose(windup.origin + Vector3(0, 0.16, -0.04),
@@ -154,13 +159,37 @@ static func _ease_in_out(t: float) -> float:
 
 
 ## Blade tip position in camera space for a pose (grip at origin,
-## blade along +y of the pivot, ~0.95 m with hand scale).
+## blade along +y of the pivot, ~0.85 m at view-model scale).
 static func blade_tip(pose: Transform3D) -> Vector3:
-	return pose.origin + pose.basis.y * 0.95
+	return pose.origin + pose.basis.y * 0.85
+
+
+## Shield transform in camera space: blend 0 = rest (low-left,
+## edge-on, only part of the board in frame), 1 = block (raised
+## toward centre). v0.3.1: smaller/further/angled so it reads as
+## a heater shield in the corner, not a round ball.
+static func get_shield_pose(blend: float, grip: String) -> Transform3D:
+	var t := _ease_in_out(clampf(blend, 0.0, 1.0))
+	var rest_pos := Vector3(-0.55, -0.56, -0.92)
+	if grip == "two_hand":
+		rest_pos = Vector3(-0.6, -0.68, -0.86)
+	var pos := rest_pos.lerp(Vector3(-0.34, -0.3, -0.8), t)
+	var rot := Vector3(0.08, -0.38, -0.06).lerp(Vector3(-0.02, -0.1, -0.02), t)
+	return Transform3D(Basis.from_euler(rot), pos)
+
+
+## View-model bob synced to the locomotion gait (set by player).
+func set_view_bob(offset: Vector3, roll: float) -> void:
+	_view_bob = offset
+	_view_roll = roll
 
 
 func _apply_pose(pose: Transform3D) -> void:
-	sword_pivot.transform = pose
+	# Bob is damped while swinging so the slash stays clean.
+	var bob_scale := 0.25 if is_swinging() else 1.0
+	sword_pivot.transform = Transform3D(
+		Basis(Vector3(0, 0, 1), _view_roll * bob_scale) * pose.basis,
+		pose.origin + _view_bob * bob_scale)
 
 
 # ------------------------------------------------------------------
@@ -211,19 +240,18 @@ func _process(delta: float) -> void:
 			_apply_pose(get_rest_pose(Settings.grip_style))
 			combo_index = (combo_index + 1) % 3
 			next_swing_multiplier = 1.0
+	if not is_swinging():
+		_apply_pose(get_rest_pose(Settings.grip_style))
 	# Shield eases between rest (low-left, clear of the joystick)
 	# and block (raised centre). Two-hand grip lowers it further.
 	var target_blend := 1.0 if is_blocking else 0.0
 	_shield_blend = move_toward(_shield_blend, target_blend, delta * 7.0)
-	var t := _ease_in_out(_shield_blend)
-	var rest_pos := Vector3(-0.5, -0.54, -0.9)
-	if Settings.grip_style == "two_hand":
-		rest_pos = Vector3(-0.56, -0.66, -0.82)
 	_shield_recoil = maxf(0.0, _shield_recoil - delta * 6.0)
-	shield_pivot.position = rest_pos.lerp(Vector3(-0.3, -0.26, -0.72), t) \
-		+ Vector3(0, _shield_recoil * 0.05, _shield_recoil * 0.09)
-	shield_pivot.rotation.y = lerpf(0.5, 0.05, t)
-	shield_pivot.rotation.x = lerpf(0.08, -0.06, t)
+	var shield_pose := get_shield_pose(_shield_blend, Settings.grip_style)
+	shield_pivot.transform = Transform3D(
+		Basis(Vector3(0, 0, 1), _view_roll * 0.7) * shield_pose.basis,
+		shield_pose.origin + _view_bob * 0.7
+		+ Vector3(0, _shield_recoil * 0.05, _shield_recoil * 0.09))
 	_regen_delay = maxf(0.0, _regen_delay - delta)
 	if _regen_delay <= 0.0 and stamina < max_stamina and not is_dead:
 		_set_stamina(stamina + stamina_regen_per_second * delta)

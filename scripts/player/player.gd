@@ -8,22 +8,26 @@ extends CharacterBody3D
 ## camera behind the visible knight model (T key / CAM button).
 ## Movement, combat, interaction and the horse never fork per camera.
 
+const LocomotionScript := preload("res://scripts/characters/locomotion.gd")
+
 signal vr_mode_changed(active: bool)
 signal camera_mode_changed(third_person: bool)
 signal comfort_vignette(amount: float)
 
 enum CameraMode { FPP, TPP }
 
-@export var walk_speed: float = 4.2
-@export var sprint_speed: float = 7.0
+# v0.3.1: 4.2 m/s "walk" forced a jogging stride at walking
+# cadence; 3.6/6.8 match the locomotion stride lengths.
+@export var walk_speed: float = 3.6
+@export var sprint_speed: float = 6.8
 @export var jump_velocity: float = 6.5
 @export var mouse_sensitivity: float = 0.0022
 @export var snap_turn_degrees: float = 30.0
 @export var use_snap_turn: bool = true
 @export var smooth_turn_speed: float = 1.8
 @export var respawn_point: Vector3 = Vector3(0, 1.2, 14)
-@export var tpp_distance: float = 4.4
-@export var tpp_mounted_distance: float = 6.8
+@export var tpp_distance: float = 3.1
+@export var tpp_mounted_distance: float = 6.4
 
 var vr_active: bool = false
 var camera_mode: int = CameraMode.FPP
@@ -35,18 +39,17 @@ var _pitch_target: float = 0.0
 var _yaw_target: float = 0.0
 var _cam_yaw: float = 0.0
 var _cam_yaw_target: float = 0.0
-var _cam_pitch: float = 0.32
-var _cam_pitch_target: float = 0.32
+var _cam_pitch: float = 0.16
+var _cam_pitch_target: float = 0.16
 var _cam_pos_smooth: Vector3 = Vector3.ZERO
-var _step_distance: float = 0.0
 var _was_on_floor: bool = true
 var _fall_speed: float = 0.0
-var _cam_dist_current: float = 4.4
+var _cam_dist_current: float = 3.1
 var _model_yaw: float = 0.0
 var _snap_cooldown: float = 0.0
-var _bob_time: float = 0.0
-var _anim_time: float = 0.0
 var _knight_model: Node3D
+var _loco
+var _prev_on_floor: bool = true
 var selected_power: String = "power_slash"
 var _power_cooldowns: Dictionary = {}
 var _dash_timer: float = 0.0
@@ -85,6 +88,7 @@ func _ready() -> void:
 		"armor_tier": ProgressManager.armor_tier})
 	_knight_model.name = "KnightModel"
 	_knight_model.visible = false
+	_setup_locomotion()
 	# Try VR first; fall back to FPP silently when no headset exists.
 	if not _try_enable_vr():
 		_set_fpp_mode()
@@ -108,6 +112,7 @@ func _on_equipment_changed() -> void:
 		"armor_tier": ProgressManager.armor_tier})
 	_knight_model.name = "KnightModel"
 	_knight_model.visible = was_visible
+	_setup_locomotion()
 	var sword_pivot := combat.get_node_or_null("SwordPivot")
 	if sword_pivot != null:
 		var old_sword := sword_pivot.get_node_or_null("Sword")
@@ -117,11 +122,30 @@ func _on_equipment_changed() -> void:
 		var sword := CharacterVisuals.build_sword_tier(
 			sword_pivot, Vector3.ZERO, Vector3.ZERO,
 			ProgressManager.weapon_tier)
-		sword.scale = Vector3.ONE * 0.92
+		sword.scale = Vector3.ONE * 0.9
 		# Keep the gauntlet hand above the new sword in draw order.
 		var hand := sword_pivot.get_node_or_null("Hand")
 		if hand != null:
 			sword_pivot.move_child(hand, sword_pivot.get_child_count() - 1)
+
+
+## (Re)attach the shared locomotion animator to the knight model:
+## adds knee/elbow/ankle/head pivots and wires footstep audio to
+## actual foot plants instead of a distance timer.
+func _setup_locomotion() -> void:
+	_loco = LocomotionScript.new()
+	_loco.setup(_knight_model, {"arm_l_factor": 0.22, "arm_r_factor": 0.32})
+	_loco.foot_planted.connect(_on_foot_planted)
+
+
+func _on_foot_planted(_side: int) -> void:
+	if mounted_horse != null or not is_on_floor():
+		return
+	var speed := Vector2(velocity.x, velocity.z).length()
+	if speed < 0.6:
+		return
+	AudioManager.play_sfx("step_" + _surface_at(global_position),
+		-13.0 if speed <= 5.0 else -10.0)
 
 
 func is_tpp() -> bool:
@@ -137,7 +161,7 @@ func set_camera_mode(mode: int) -> void:
 	if mode == CameraMode.TPP:
 		_cam_yaw = rotation.y
 		_cam_yaw_target = rotation.y
-		_cam_pitch = clampf(0.32 - _pitch, -0.5, 1.1)
+		_cam_pitch = clampf(0.16 - _pitch, -0.38, 1.0)
 		_cam_pitch_target = _cam_pitch
 		_model_yaw = rotation.y
 		_cam_pos_smooth = Vector3.ZERO
@@ -145,7 +169,7 @@ func set_camera_mode(mode: int) -> void:
 		# Hand the orbit yaw back to the body so FPP faces the same way.
 		rotation.y = _cam_yaw
 		_yaw_target = _cam_yaw
-		_pitch = clampf(0.32 - _cam_pitch, -1.45, 1.45)
+		_pitch = clampf(0.16 - _cam_pitch, -1.45, 1.45)
 		_pitch_target = _pitch
 	_apply_camera_mode()
 	camera_mode_changed.emit(is_tpp())
@@ -220,7 +244,7 @@ func apply_look_delta(delta: Vector2) -> void:
 	# so look motion is smooth instead of snapping per input event.
 	if is_tpp():
 		_cam_yaw_target -= delta.x
-		_cam_pitch_target = clampf(_cam_pitch_target + delta.y, -0.55, 1.15)
+		_cam_pitch_target = clampf(_cam_pitch_target + delta.y, -0.38, 1.0)
 		return
 	_yaw_target -= delta.x
 	_pitch_target = clampf(_pitch_target - delta.y, -1.45, 1.45)
@@ -281,6 +305,7 @@ func _unhandled_input(event: InputEvent) -> void:
 func _physics_process(delta: float) -> void:
 	if GameState.controls_locked:
 		velocity = Vector3.ZERO
+		_update_locomotion(delta)
 		return
 	combat.set_blocking(input_provider.is_blocking())
 	if mounted_horse != null:
@@ -290,6 +315,7 @@ func _physics_process(delta: float) -> void:
 			global_position = saddle.global_position
 		velocity = Vector3.ZERO
 		_apply_horizon_lock(delta)
+		_model_yaw = mounted_horse.rotation.y
 		if is_tpp():
 			# Gently trail the camera behind the horse while riding.
 			var horse_speed := Vector2(mounted_horse.velocity.x,
@@ -297,7 +323,7 @@ func _physics_process(delta: float) -> void:
 				if mounted_horse is CharacterBody3D else 0.0
 			if horse_speed > 1.0:
 				_cam_yaw = lerp_angle(_cam_yaw, mounted_horse.rotation.y, delta * 1.2)
-			_model_yaw = mounted_horse.rotation.y
+		_update_locomotion(delta)
 		return
 	xr_origin.rotation.z = lerpf(xr_origin.rotation.z, 0.0, delta * 6.0)
 
@@ -330,20 +356,26 @@ func _physics_process(delta: float) -> void:
 		velocity.x = _dash_direction.x * 17.0
 		velocity.z = _dash_direction.z * 17.0
 		move_and_slide()
-		_update_footsteps(delta)
+		_update_locomotion(delta)
 		return
 	# Smooth acceleration/deceleration instead of instant velocity
-	# snaps: responsive on ground, floatier in air.
-	var accel := 16.0 if is_on_floor() else 4.5
+	# snaps: ~0.25 s to full walk, firmer stop, floatier in air.
+	# The locomotion weight follows actual speed, so the stride
+	# grows/shrinks with the acceleration instead of skating.
 	var target_velocity := direction * speed
-	velocity.x = move_toward(velocity.x, target_velocity.x, accel * delta * speed * 0.55)
-	velocity.z = move_toward(velocity.z, target_velocity.z, accel * delta * speed * 0.55)
+	var accel := 5.0
+	if is_on_floor():
+		accel = 15.0 if direction.length() > 0.1 else 21.0
+	velocity.x = move_toward(velocity.x, target_velocity.x, accel * delta)
+	velocity.z = move_toward(velocity.z, target_velocity.z, accel * delta)
 	move_and_slide()
-	_update_footsteps(delta)
-	_update_head_bob(delta, direction.length() > 0.1, speed)
 	if is_tpp() and direction.length() > 0.1:
 		_model_yaw = lerp_angle(_model_yaw,
 			atan2(-direction.x, -direction.z), delta * 10.0)
+	elif not is_tpp():
+		_model_yaw = rotation.y
+	_update_locomotion(delta)
+	_update_head_bob(delta)
 
 
 func _process(delta: float) -> void:
@@ -366,90 +398,97 @@ func _process(delta: float) -> void:
 		_cam_yaw = lerp_angle(_cam_yaw, _cam_yaw_target, blend)
 		_cam_pitch = lerpf(_cam_pitch, _cam_pitch_target, blend)
 		_update_tpp_camera(delta)
-		_animate_knight(delta)
 
 
 ## Spring-arm style TPP camera: orbit behind/above the knight,
-## pulled in by a physics ray so walls never clip through.
+## pulled in by a physics ray so walls/terrain never clip through.
+## v0.3.1 fix: the pitch sign was inverted (Basis RIGHT, +pitch
+## put the camera BELOW the knight looking up at the sky, which
+## is why the TPP shot showed no knight). cam_pitch > 0 now means
+## camera raised, looking down at the knight, who is framed
+## slightly left of centre by the shoulder offset.
 func _update_tpp_camera(delta: float) -> void:
-	var head := global_position + Vector3(0, 1.72, 0)
+	var chest := global_position + Vector3(0, 1.24, 0)
 	if mounted_horse != null:
-		head = global_position + Vector3(0, 1.15, 0)
-	var back := Basis(Vector3.UP, _cam_yaw) * Basis(Vector3.RIGHT, _cam_pitch) \
+		chest = global_position + Vector3(0, 0.95, 0)
+	var back := Basis(Vector3.UP, _cam_yaw) * Basis(Vector3.RIGHT, -_cam_pitch) \
 		* Vector3(0, 0, 1)
 	var right := Basis(Vector3.UP, _cam_yaw) * Vector3(1, 0, 0)
 	var wanted := tpp_mounted_distance if mounted_horse != null else tpp_distance
-	var desired := head + back * wanted + right * 0.55
-	var allowed := wanted
+	var shoulder := 0.42 if mounted_horse == null else 0.35
+	var desired := chest + back * wanted + right * shoulder
+	var target_pos := desired
 	var space := get_world_3d().direct_space_state
-	var query := PhysicsRayQueryParameters3D.create(head, desired)
+	var query := PhysicsRayQueryParameters3D.create(chest, desired)
 	query.exclude = [get_rid()]
 	if mounted_horse is CollisionObject3D:
 		query.exclude.append((mounted_horse as CollisionObject3D).get_rid())
 	var hit := space.intersect_ray(query)
 	if not hit.is_empty():
-		allowed = maxf(0.6, head.distance_to(hit.position) - 0.25)
-	# Pull in fast, ease back out slowly.
-	var rate := 18.0 if allowed < _cam_dist_current else 4.0
-	_cam_dist_current = lerpf(_cam_dist_current, allowed, clampf(delta * rate, 0.0, 1.0))
-	var cam_pos := head + back * _cam_dist_current + right * 0.55
+		var offset := desired - chest
+		var allowed := maxf(0.7, chest.distance_to(hit.position) - 0.25)
+		target_pos = chest + offset.normalized() * allowed
+	_cam_dist_current = chest.distance_to(target_pos)
 	if _cam_pos_smooth == Vector3.ZERO:
-		_cam_pos_smooth = cam_pos
-	_cam_pos_smooth = _cam_pos_smooth.lerp(cam_pos,
-		1.0 - exp(-14.0 * delta))
-	# Never dip under the knight or into the ground (CAM bug fix).
+		_cam_pos_smooth = target_pos
+	# Pull in fast when obstructed, ease back out slowly.
+	var pull_rate := 20.0 if target_pos.distance_to(chest) \
+		< _cam_pos_smooth.distance_to(chest) else 7.0
+	_cam_pos_smooth = _cam_pos_smooth.lerp(target_pos,
+		1.0 - exp(-pull_rate * delta))
+	# Never dip into the ground under the knight.
 	_cam_pos_smooth.y = maxf(_cam_pos_smooth.y,
-		global_position.y + 0.55)
+		global_position.y + 0.45)
 	camera.global_position = _cam_pos_smooth
-	var forward := -back
-	camera.look_at(camera.global_position + forward, Vector3.UP)
+	# Aim at the chest, nudged right so the knight sits left of
+	# centre (over-the-shoulder framing, crosshair stays clear).
+	var aim := chest + right * 0.22
+	if camera.global_position.distance_squared_to(aim) > 0.01:
+		camera.look_at(aim, Vector3.UP)
 
 
-## Procedural knight animation with eased blending: every limb
-## eases toward its target pose (walk/run swing, idle breathing,
-## jump, forward sword slash per combo+grip, block raise, riding).
-func _animate_knight(delta: float) -> void:
-	if _knight_model == null:
+## Drive the knight model from the shared locomotion animator.
+## Runs in every camera mode (the model is hidden in FPP, but the
+## gait phase drives footsteps, head bob and view-model bob).
+## Attack/block are arm overrides over the gait, so combat works
+## while moving; mounted is a seated override with horse-synced
+## bounce; jump/fall/land come from grounded + vertical speed.
+func _update_locomotion(delta: float) -> void:
+	if _knight_model == null or _loco == null:
 		return
+	# Hard guarantee: no knight arms/torso/cape in FPP/VR, even if
+	# another system rebuilt or re-showed the model.
+	if _knight_model.visible != is_tpp():
+		_knight_model.visible = is_tpp()
 	_knight_model.rotation.y = _model_yaw - rotation.y
 	if _spin_timer > 0.0:
 		_spin_timer -= delta
 		_knight_model.rotation.y += (0.45 - _spin_timer) / 0.45 * TAU
-	var leg_l := _knight_model.get_node("LegL") as Node3D
-	var leg_r := _knight_model.get_node("LegR") as Node3D
-	var arm_l := _knight_model.get_node("ArmL") as Node3D
-	var arm_r := _knight_model.get_node("ArmR") as Node3D
+	var overrides := {}
 	var ground_speed := Vector2(velocity.x, velocity.z).length()
-	# Targets: [leg_l_x, leg_r_x, arm_l_x, arm_r_x, arm_r_z, model_y]
-	var targets := [0.0, 0.0, 0.0, 0.0, deg_to_rad(6), 0.0]
-	var leg_spread := 0.0
+	var forward_speed := ground_speed
 	if mounted_horse != null:
 		if mounted_horse is CharacterBody3D:
 			ground_speed = Vector2(mounted_horse.velocity.x,
 				mounted_horse.velocity.z).length()
-		_anim_time += delta * (2.0 + ground_speed * 1.1)
-		var bounce := absf(sin(_anim_time)) * 0.045 \
-			* clampf(ground_speed / 5.0, 0.0, 1.0)
-		targets = [1.22, 1.22, 0.55, 0.55, deg_to_rad(6), -0.52 + bounce]
-		leg_spread = 0.3
-	elif not is_on_floor():
-		targets = [0.55, -0.35, 0.7, 0.7, deg_to_rad(6), 0.0]
-	elif ground_speed > 0.3:
-		_anim_time += delta * ground_speed * 2.05
-		var swing := sin(_anim_time) \
-			* clampf(ground_speed / sprint_speed, 0.35, 1.0) * 0.72
-		targets = [swing, -swing, -swing * 0.75, swing * 0.75,
-			deg_to_rad(6), absf(cos(_anim_time)) * 0.05]
+		forward_speed = ground_speed
+		overrides["seated"] = 1.0
+		if mounted_horse.has_method("get_gait_phase"):
+			overrides["bounce_phase"] = mounted_horse.get_gait_phase()
 	else:
-		_anim_time += delta * 1.6
-		var breathe := sin(_anim_time) * 0.045
-		targets = [0.0, 0.0, breathe, -breathe, deg_to_rad(6), breathe * 0.35]
+		# Signed speed along the model's facing (backpedal < 0).
+		var facing := Basis(Vector3.UP, _model_yaw) * Vector3(0, 0, -1)
+		var along := Vector3(velocity.x, 0, velocity.z).dot(facing)
+		forward_speed = along if along < -0.2 else ground_speed
 	if combat.is_blocking:
-		targets[2] = 1.3
-		_model_yaw = lerp_angle(_model_yaw, _cam_yaw, delta * 10.0)
+		overrides["arm_l"] = Vector3(1.25, 0.05, 0.35)
+		overrides["arm_l_weight"] = 1.0
+		if is_tpp():
+			_model_yaw = lerp_angle(_model_yaw, _cam_yaw, delta * 10.0)
 	if combat.is_swinging():
-		# Forward slash: arm sweeps from raised-back to low-front,
+		# Forward slash: arm sweeps from raised to low-front,
 		# across the body per combo direction. Never backward.
+		# Elbow cocks in the wind-up and extends through the cut.
 		var progress := combat.swing_progress()
 		var slash := Combat._ease_in_out(
 			clampf((progress - 0.28) / 0.34, 0.0, 1.0))
@@ -458,49 +497,46 @@ func _animate_knight(delta: float) -> void:
 			clampf((progress - 0.62) / 0.38, 0.0, 1.0))
 		var arm_x := lerpf(0.4, 2.35, windup)
 		arm_x = lerpf(arm_x, -0.55, slash)
-		arm_x = lerpf(arm_x, targets[3], recover)
-		targets[3] = arm_x
+		var elbow := lerpf(0.45, 1.0, windup)
+		elbow = lerpf(elbow, 0.22, slash)
 		var cross: float = [0.85, -0.85, 0.0][combat.combo_index % 3]
-		var arm_z: float = deg_to_rad(6) + cross * sin(slash * PI) \
+		var arm_out: float = cross * sin(slash * PI) \
 			- cross * 0.4 * windup * (1.0 - slash)
-		targets[4] = lerpf(arm_z, deg_to_rad(6), recover)
+		overrides["arm_r"] = Vector3(arm_x, arm_out, elbow)
+		overrides["arm_r_weight"] = 1.0 - recover * 0.85
 		if Settings.grip_style == "two_hand":
-			targets[2] = targets[3] * 0.92
-		_model_yaw = lerp_angle(_model_yaw, _cam_yaw, delta * 14.0)
-	# Ease every joint toward its target: no snapping between poses.
-	var blend := 1.0 - exp(-16.0 * delta)
-	leg_l.rotation.x = lerpf(leg_l.rotation.x, targets[0], blend)
-	leg_r.rotation.x = lerpf(leg_r.rotation.x, targets[1], blend)
-	leg_l.rotation.z = lerpf(leg_l.rotation.z, leg_spread, blend)
-	leg_r.rotation.z = lerpf(leg_r.rotation.z, -leg_spread, blend)
-	arm_l.rotation.x = lerpf(arm_l.rotation.x, targets[2], blend)
-	arm_r.rotation.x = lerpf(arm_r.rotation.x, targets[3], blend)
-	arm_r.rotation.z = lerpf(arm_r.rotation.z, targets[4], blend)
-	_knight_model.position.y = lerpf(_knight_model.position.y, targets[5], blend)
-	# Grip style also flips the TPP sword in the hand.
-	var sword := arm_r.get_node_or_null("Sword") as Node3D
+			overrides["arm_l"] = Vector3(arm_x * 0.92, -0.05, elbow)
+			overrides["arm_l_weight"] = 1.0 - recover * 0.85
+		if is_tpp():
+			_model_yaw = lerp_angle(_model_yaw, _cam_yaw, delta * 14.0)
+	# Landing: pass the impact speed on the touchdown frame so
+	# the animator plays the crouch absorb.
+	var vy := velocity.y
+	var grounded := is_on_floor() or mounted_horse != null
+	if grounded and not _prev_on_floor and _fall_speed > 2.0:
+		vy = -_fall_speed
+	_prev_on_floor = grounded
+	_loco.update(delta, forward_speed, grounded, vy, overrides)
+	# View-model bob synced to foot plants (phase), plus a small
+	# idle breathing sway. Combat damps it during swings.
+	var w: float = _loco.weight
+	var bob := Vector3(
+		sin(TAU * _loco.phase) * 0.02 * w,
+		float(_loco.current_pose.get("bob_y", 0.0)) * 0.55
+			+ sin(Time.get_ticks_msec() * 0.0017) * 0.004 * (1.0 - w),
+		0.0)
+	combat.set_view_bob(bob, sin(TAU * _loco.phase) * 0.022 * w)
+	# Grip style also flips the TPP sword in the hand (the sword
+	# now hangs off the forearm pivot, so search recursively).
+	var sword := _knight_model.find_child("Sword", true, false) as Node3D
 	if sword != null:
 		var target_rot := Vector3(deg_to_rad(-12), 0, 0)
 		if Settings.grip_style == "reverse":
 			target_rot = Vector3(deg_to_rad(168), 0, 0)
 		elif Settings.grip_style == "two_hand":
 			target_rot = Vector3(deg_to_rad(-30), 0, 0)
-		sword.rotation = sword.rotation.lerp(target_rot, blend)
-
-
-## Footsteps by distance travelled, surface picked by zone.
-func _update_footsteps(delta: float) -> void:
-	if mounted_horse != null or not is_on_floor():
-		return
-	var speed := Vector2(velocity.x, velocity.z).length()
-	if speed < 0.6:
-		return
-	_step_distance += speed * delta
-	var stride := 2.3 if speed > 5.5 else 1.85
-	if _step_distance >= stride:
-		_step_distance = 0.0
-		AudioManager.play_sfx("step_" + _surface_at(global_position),
-			-13.0 if speed <= 5.5 else -10.0)
+		sword.rotation = sword.rotation.lerp(target_rot,
+			1.0 - exp(-16.0 * delta))
 
 
 func _surface_at(pos: Vector3) -> String:
@@ -529,14 +565,19 @@ func _handle_vr_turn(delta: float) -> void:
 		comfort_vignette.emit(clampf(absf(axis), 0.0, 1.0) * 0.5)
 
 
-func _update_head_bob(delta: float, moving: bool, speed: float) -> void:
-	if vr_active or is_tpp():
-		return # Head bob in VR causes sickness; TPP camera is steady.
-	if moving and is_on_floor():
-		_bob_time += delta * speed * 1.6
-		camera.position.y = 1.62 + sin(_bob_time) * 0.035
-	else:
-		camera.position.y = lerpf(camera.position.y, 1.62, delta * 8.0)
+## FPP head bob from the gait itself: body dip after each foot
+## plant plus a lateral sway, both scaled by gait weight so they
+## fade in/out with acceleration. No bob in VR (sickness) or TPP.
+func _update_head_bob(delta: float) -> void:
+	if vr_active or is_tpp() or _loco == null:
+		return
+	var w: float = _loco.weight
+	var target_y: float = 1.62 + float(_loco.current_pose.get("bob_y", 0.0)) * 0.6 * w
+	var target_x: float = sin(TAU * _loco.phase) * 0.016 * w
+	camera.position.y = lerpf(camera.position.y, target_y,
+		1.0 - exp(-18.0 * delta))
+	camera.position.x = lerpf(camera.position.x, target_x,
+		1.0 - exp(-18.0 * delta))
 
 
 ## While riding, counter the horse's body roll so the VR horizon stays
@@ -544,7 +585,8 @@ func _update_head_bob(delta: float, moving: bool, speed: float) -> void:
 func _apply_horizon_lock(delta: float) -> void:
 	if mounted_horse == null:
 		return
-	var horse_roll: float = mounted_horse.rotation.z
+	var horse_body: Node3D = mounted_horse.get_node_or_null("Body")
+	var horse_roll: float = horse_body.rotation.z if horse_body != null else 0.0
 	xr_origin.rotation.z = lerpf(xr_origin.rotation.z, -horse_roll, delta * 8.0)
 	if vr_active:
 		_handle_vr_turn(delta)

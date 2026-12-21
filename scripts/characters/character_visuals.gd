@@ -127,7 +127,7 @@ static func strip_old_visuals(body: Node) -> void:
 ## Visible weapon-tier styling: [blade length, tint, glow].
 static func weapon_style(tier: int) -> Array:
 	match clampi(tier, 0, 4):
-		0: return [0.72, Color(0.72, 0.52, 0.32), 0.0]
+		0: return [0.78, Color(0.68, 0.72, 0.78), 0.0]
 		1: return [0.85, Color(0.82, 0.84, 0.88), 0.0]
 		2: return [0.92, Color(0.95, 0.98, 1.05), 0.0]
 		3: return [0.98, Color(1.05, 0.95, 0.72), 0.35]
@@ -149,19 +149,27 @@ static func build_sword(parent: Node, pos: Vector3, rot: Vector3,
 	sword.position = pos
 	sword.rotation = rot
 	parent.add_child(sword)
-	var steel := _armor(blade_tint)
-	if glow > 0.0:
-		steel = _flat(blade_tint, glow)
+	# Solid metallic blade material (not the textured armour
+	# material, which read thin/translucent in FPP): high
+	# metallic, low roughness, faint self-emission for a crisp
+	# silhouette against bright ground.
+	var steel := StandardMaterial3D.new()
+	steel.albedo_color = blade_tint
+	steel.metallic = 0.85
+	steel.roughness = 0.28
+	steel.emission_enabled = true
+	steel.emission = blade_tint
+	steel.emission_energy_multiplier = 0.16 + glow
 	# Diamond cross-section blade (4-sided tapered cylinder, flattened).
 	var blade := _cyl(sword, "Blade", Vector3(0, blade_len * 0.5 + 0.07, 0),
-		0.052, blade_len, steel, 0.034, Vector3(0, deg_to_rad(45), 0), 4)
-	blade.scale = Vector3(1.0, 1.0, 0.42)
+		0.1, blade_len, steel, 0.062, Vector3(0, deg_to_rad(45), 0), 4)
+	blade.scale = Vector3(1.0, 1.0, 0.5)
 	var tip := _cyl(sword, "Tip", Vector3(0, blade_len + 0.16, 0),
-		0.034, 0.19, steel, 0.002, Vector3(0, deg_to_rad(45), 0), 4)
-	tip.scale = Vector3(1.0, 1.0, 0.42)
+		0.062, 0.19, steel, 0.002, Vector3(0, deg_to_rad(45), 0), 4)
+	tip.scale = Vector3(1.0, 1.0, 0.5)
 	# Fuller groove line down the blade.
-	_capsule(sword, "Fuller", Vector3(0, blade_len * 0.48 + 0.07, -0.016),
-		0.008, blade_len * 0.82, _armor(blade_tint.darkened(0.35)))
+	_capsule(sword, "Fuller", Vector3(0, blade_len * 0.48 + 0.07, -0.032),
+		0.012, blade_len * 0.82, _flat(blade_tint.darkened(0.45)))
 	# Curved crossguard with ball ends.
 	var guard := _cyl(sword, "Guard", Vector3(0, 0.045, 0), 0.026, 0.3,
 		PixelMaterials.named("gold"), 0.026, Vector3(0, 0, deg_to_rad(90)), 10)
@@ -187,21 +195,29 @@ static func build_shield(parent: Node, pos: Vector3, rot: Vector3,
 	shield.position = pos
 	shield.rotation = rot
 	parent.add_child(shield)
-	# Curved heater-shield board: flattened ellipsoid + bottom point.
-	_sphere(shield, "Board", Vector3(0, 0.06, 0), 0.34,
-		PixelMaterials.named(face), Vector3(0.84, 1.02, 0.17))
-	var point := _cyl(shield, "Point", Vector3(0, -0.42, 0), 0.02, 0.34,
-		PixelMaterials.named(face), 0.21, Vector3(deg_to_rad(180), 0, 0), 14)
-	point.scale = Vector3(1.0, 1.0, 0.22)
-	# Gold rim following the board edge + central boss.
-	_torus(shield, "Rim", Vector3(0, 0.06, -0.015), 0.285, 0.325,
-		PixelMaterials.named("gold"), Vector3.ZERO, Vector3(0.88, 1.06, 0.4))
-	_sphere(shield, "Boss", Vector3(0, 0.06, -0.055), 0.085,
-		PixelMaterials.named("gold"), Vector3(1, 1, 0.55))
-	# Emblem cross on the face.
-	_capsule(shield, "EmblemV", Vector3(0, 0.08, -0.062), 0.035, 0.44,
+	var board_mat := _flat(Color(0.15, 0.27, 0.6))
+	var rim_mat := PixelMaterials.named("gold")
+	# Rim plate: same heater outline, slightly larger, behind.
+	var rim_top := _cyl(shield, "RimTop", Vector3(0, 0.17, 0.012), 0.325,
+		0.36, rim_mat, 0.325, Vector3.ZERO, 20)
+	rim_top.scale = Vector3(1.02, 1.0, 0.15)
+	var rim_point := _cyl(shield, "RimPoint", Vector3(0, -0.24, 0.012),
+		0.02, 0.46, rim_mat, 0.325, Vector3.ZERO, 20)
+	rim_point.scale = Vector3(1.02, 1.0, 0.15)
+	# Board: straight top section + tapered lower section to a
+	# point (classic heater shield silhouette, flat faces).
+	var board_top := _cyl(shield, "Board", Vector3(0, 0.17, -0.012), 0.3,
+		0.36, board_mat, 0.3, Vector3.ZERO, 20)
+	board_top.scale = Vector3(1.02, 1.0, 0.16)
+	var board_point := _cyl(shield, "BoardPoint", Vector3(0, -0.24, -0.012),
+		0.015, 0.46, board_mat, 0.3, Vector3.ZERO, 20)
+	board_point.scale = Vector3(1.02, 1.0, 0.16)
+	# Central boss + emblem cross on the face (-Z).
+	_sphere(shield, "Boss", Vector3(0, 0.1, -0.07), 0.075,
+		rim_mat, Vector3(1, 1, 0.55))
+	_capsule(shield, "EmblemV", Vector3(0, 0.02, -0.065), 0.034, 0.52,
 		_flat(Color(0.94, 0.78, 0.35)))
-	_capsule(shield, "EmblemH", Vector3(0, 0.16, -0.062), 0.035, 0.34,
+	_capsule(shield, "EmblemH", Vector3(0, 0.14, -0.065), 0.034, 0.36,
 		_flat(Color(0.94, 0.78, 0.35)), Vector3(0, 0, deg_to_rad(90)))
 	# Arm strap on the back.
 	_torus(shield, "Strap", Vector3(0, 0.02, 0.09), 0.09, 0.13,
@@ -387,8 +403,8 @@ static func build_knight(parent: Node, opts: Dictionary = {}) -> Node3D:
 	var dark: bool = opts.get("dark", false)
 	var plume: Color = opts.get("plume", RED)
 	var armor_tier := int(opts.get("armor_tier", 3))
-	var armor_tints := [Color(0.62, 0.5, 0.38), Color(0.55, 0.4, 0.28),
-		Color(0.72, 0.75, 0.82), Color(1.02, 1.0, 0.95)]
+	var armor_tints := [Color(0.82, 0.7, 0.55), Color(0.74, 0.6, 0.46),
+		Color(0.8, 0.83, 0.9), Color(1.02, 1.0, 0.95)]
 	var steel := _armor(Color(0.5, 0.52, 0.62) if dark
 		else armor_tints[clampi(armor_tier, 0, 3)])
 	var tabard_mat := PixelMaterials.named("tabard")
@@ -404,8 +420,8 @@ static func build_knight(parent: Node, opts: Dictionary = {}) -> Node3D:
 		# Shaped cloth panels front/back, hanging between the legs.
 		_capsule(root, "TabardFront", Vector3(0, 0.78, -0.205), 0.115, 0.62,
 			tabard_mat, Vector3(deg_to_rad(5), 0, 0), Vector3(1.75, 1, 0.3))
-		_capsule(root, "TabardBack", Vector3(0, 0.78, 0.205), 0.115, 0.62,
-			tabard_mat, Vector3(deg_to_rad(-5), 0, 0), Vector3(1.75, 1, 0.3))
+		_capsule(root, "TabardBack", Vector3(0, 0.88, 0.21), 0.1, 0.46,
+			tabard_mat, Vector3(deg_to_rad(-5), 0, 0), Vector3(1.25, 1, 0.3))
 	# Breastplate: rounded ellipsoid torso, chest ridge, gorget.
 	_sphere(root, "Breastplate", Vector3(0, 1.34, 0), 0.3, steel,
 		Vector3(1.06, 1.16, 0.74))
@@ -423,10 +439,19 @@ static func build_knight(parent: Node, opts: Dictionary = {}) -> Node3D:
 	_torus(root, "Gorget", Vector3(0, 1.585, 0), 0.13, 0.19, steel,
 		Vector3(deg_to_rad(90), 0, 0), Vector3(1, 0.88, 0.6))
 	if opts.get("cape", false):
-		_capsule(root, "Cape", Vector3(0, 1.02, 0.27), 0.3, 1.3,
-			_flat(Color(0.45, 0.07, 0.1) if not dark else Color(0.16, 0.1, 0.28)),
-			Vector3(deg_to_rad(-6), 0, 0), Vector3(1.12, 1, 0.16))
+		var cape_mat := _flat(Color(0.5, 0.09, 0.12) if not dark
+			else Color(0.18, 0.12, 0.32))
+		# Shoulder mantle the panels hang from.
+		_sphere(root, "CapeMantle", Vector3(0, 1.56, 0.14), 0.23,
+			cape_mat, Vector3(1.3, 0.52, 0.72))
 		for side in [-1.0, 1.0]:
+			# Split tapered panels ending above the knees
+			# (hem ~y 0.78, knees at y 0.51) and offset back,
+			# so thighs/shins/boots stay visible mid-stride.
+			_capsule(root, "Cape", Vector3(side * 0.135, 1.16, 0.3),
+				0.155, 0.76, cape_mat,
+				Vector3(deg_to_rad(-9), 0, side * deg_to_rad(5)),
+				Vector3(0.82, 1, 0.15))
 			_sphere(root, "CapeClasp", Vector3(side * 0.17, 1.56, -0.17), 0.04,
 				PixelMaterials.named("gold"))
 	# Pauldrons: layered rounded shoulder plates.
@@ -1374,32 +1399,35 @@ static func build_horse(parent: Node) -> Node3D:
 
 ## FPP armoured arm + gauntlet hand gripping at the pivot origin.
 ## side: +1 right (sword), -1 left (shield).
+## v0.3.1: the old saturated-blue sleeve capsule sat ~0.4 m from
+## the camera and filled a third of the screen. The forearm is now
+## a short steel vambrace angled down-and-out so it leaves the
+## frame at the bottom corner like a proper FPS view-model; there
+## is no cloth sleeve blob at all.
 static func build_hand(parent: Node, side: float) -> Node3D:
 	var root := Node3D.new()
 	root.name = "Hand"
 	parent.add_child(root)
 	var steel := _armor()
-	# Forearm angling back toward the camera: vambrace + sleeve + cuff.
-	var forearm := _cyl(root, "Vambrace", Vector3(side * 0.055, -0.13, 0.22),
-		0.082, 0.46, steel, 0.066, Vector3.ZERO, 14)
-	forearm.rotation = Vector3(deg_to_rad(74), 0, side * deg_to_rad(-13))
-	var sleeve := _capsule(root, "Sleeve", Vector3(side * 0.09, -0.2, 0.36),
-		0.072, 0.34, _flat(Color(0.24, 0.3, 0.52)))
-	sleeve.rotation = Vector3(deg_to_rad(74), 0, side * deg_to_rad(-13))
-	var cuff := _torus(root, "Cuff", Vector3(side * 0.07, -0.17, 0.33),
-		0.068, 0.1, PixelMaterials.named("gold"))
-	cuff.rotation = Vector3(deg_to_rad(16), 0, side * deg_to_rad(-13))
+	# Short vambrace running from the wrist down/back/out of frame.
+	var forearm := _cyl(root, "Vambrace", Vector3(side * 0.11, -0.23, 0.13),
+		0.052, 0.3, steel, 0.062, Vector3.ZERO, 14)
+	forearm.rotation = Vector3(deg_to_rad(42), 0, side * deg_to_rad(-30))
+	# Leather cuff where the vambrace exits the frame.
+	var cuff := _torus(root, "Cuff", Vector3(side * 0.17, -0.34, 0.19),
+		0.048, 0.076, _flat(LEATHER.darkened(0.1)))
+	cuff.rotation = Vector3(deg_to_rad(48), 0, side * deg_to_rad(-30))
 	# Gauntlet palm + fingers wrapped around the grip + thumb.
-	_sphere(root, "Palm", Vector3(0, -0.015, 0.015), 0.068, steel,
+	_sphere(root, "Palm", Vector3(0, -0.012, 0.012), 0.06, steel,
 		Vector3(0.92, 1.12, 0.98))
 	for i in 4:
 		var finger := _capsule(root, "Finger",
-			Vector3(-0.042 + i * 0.028, -0.062 + i * 0.014, -0.038),
-			0.02, 0.1, steel)
+			Vector3(-0.038 + i * 0.025, -0.055 + i * 0.012, -0.034),
+			0.018, 0.09, steel)
 		finger.rotation = Vector3(deg_to_rad(102), 0, deg_to_rad(88))
-		_sphere(root, "Knuckle", Vector3(-0.042 + i * 0.028,
-			0.028 + i * 0.01, -0.045), 0.024, steel)
-	var thumb := _capsule(root, "Thumb", Vector3(side * 0.062, 0.025, -0.03),
-		0.023, 0.1, steel)
+		_sphere(root, "Knuckle", Vector3(-0.038 + i * 0.025,
+			0.024 + i * 0.009, -0.04), 0.021, steel)
+	var thumb := _capsule(root, "Thumb", Vector3(side * 0.055, 0.02, -0.026),
+		0.02, 0.09, steel)
 	thumb.rotation = Vector3(deg_to_rad(42), 0, side * deg_to_rad(46))
 	return root

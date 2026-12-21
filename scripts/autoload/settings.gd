@@ -10,10 +10,16 @@ signal settings_changed(key: String)
 
 const CONFIG_PATH: String = "user://settings.cfg"
 const GRIPS: Array[String] = ["one_hand", "two_hand", "reverse"]
-const QUALITY_NAMES: Array[String] = ["Low", "Medium", "High"]
+const QUALITY_NAMES: Array[String] = ["Low", "Medium", "High", "Ultra"]
+## Resolution scale per effective tier (Low/Medium/High/Ultra).
+const QUALITY_SCALE: Array[float] = [0.6, 0.8, 1.0, 1.0]
 
-## 0 = Low, 1 = Medium, 2 = High.
-var quality: int = 1
+## -1 = Auto (FPS governor in PerfManager), 0 = Low, 1 = Medium,
+## 2 = High, 3 = Ultra. Old saves (0/1/2) keep their meaning;
+## Auto is the default for new players so weak phones stay smooth.
+var quality: int = -1
+## Tier the Auto governor currently picked; PerfManager writes it.
+var auto_tier: int = 1
 ## 0 = unlimited, otherwise 30 / 60 / 120.
 var fps_limit: int = 60
 ## "fpp" or "tpp" — preferred camera, applied on spawn/load.
@@ -55,7 +61,7 @@ func load_settings() -> void:
 	if config.load(CONFIG_PATH) != OK:
 		return
 	_loading = true
-	quality = clampi(int(config.get_value("settings", "quality", quality)), 0, 2)
+	quality = clampi(int(config.get_value("settings", "quality", quality)), -1, 3)
 	fps_limit = int(config.get_value("settings", "fps_limit", fps_limit))
 	camera_mode = String(config.get_value("settings", "camera_mode", camera_mode))
 	grip_style = String(config.get_value("settings", "grip_style", grip_style))
@@ -100,7 +106,7 @@ func save_settings() -> void:
 func set_value(key: String, value: Variant) -> void:
 	match key:
 		"quality":
-			quality = clampi(int(value), 0, 2)
+			quality = clampi(int(value), -1, 3)
 			apply_quality()
 		"fps_limit":
 			fps_limit = int(value)
@@ -197,35 +203,60 @@ func _set_bus(bus_name: String, volume: float, muted: bool) -> void:
 	AudioServer.set_bus_volume_db(index, linear_to_db(maxf(volume, 0.001)))
 
 
+## Tier actually in force (Auto resolves through the governor).
+func effective_tier() -> int:
+	if quality < 0:
+		return clampi(auto_tier, 0, 3)
+	return clampi(quality, 0, 3)
+
+
+func quality_name() -> String:
+	if quality < 0:
+		return "Auto (%s)" % QUALITY_NAMES[effective_tier()]
+	return QUALITY_NAMES[effective_tier()]
+
+
 ## Resolution scale + MSAA + shadows + light/decor tiers. The scene
 ## registers lights in group "quality_lights" (meta "tier": 0 always,
 ## 1 medium+, 2 high only) and small decor in "decor_density"
 ## (same tier meaning), so quality changes are a visibility sweep.
+## PerfManager additionally caps lights by distance and culls far
+## meshes/actors; when it is present it owns light visibility, so
+## here we only force-hide lights above the tier.
 func apply_quality() -> void:
+	var tier := effective_tier()
 	var viewport := get_viewport()
 	if viewport != null:
-		match quality:
+		viewport.scaling_3d_scale = QUALITY_SCALE[tier]
+		match tier:
 			0:
-				viewport.scaling_3d_scale = 0.7
 				viewport.msaa_3d = Viewport.MSAA_DISABLED
 			1:
-				viewport.scaling_3d_scale = 0.85
 				viewport.msaa_3d = Viewport.MSAA_2X
-			2:
-				viewport.scaling_3d_scale = 1.0
+			_:
 				viewport.msaa_3d = Viewport.MSAA_4X
+	# Directional shadow atlas: the single biggest fixed GPU cost
+	# after resolution. Low keeps a small atlas but no sun shadow.
 	RenderingServer.directional_shadow_atlas_set_size(
-		2048 if quality < 2 else 4096, true)
+		[1024, 2048, 4096, 4096][tier], true)
 	if not is_inside_tree():
 		return
 	var cycle := get_tree().get_first_node_in_group("day_night")
 	if cycle != null:
 		var sun := cycle.get_node_or_null("Sun") as DirectionalLight3D
 		if sun != null:
-			sun.shadow_enabled = quality > 0
+			sun.shadow_enabled = tier > 0 and not get_tree().paused
+			# Tighter shadow frustum = sharper + cheaper on phones.
+			sun.directional_shadow_max_distance = \
+				[0.0, 70.0, 110.0, 160.0][tier]
+	var perf_owns_lights := get_tree().get_first_node_in_group(
+		"perf_manager") != null
 	for light in get_tree().get_nodes_in_group("quality_lights"):
-		var tier := int(light.get_meta("tier", 0))
-		(light as Node3D).visible = quality >= tier
+		var light_tier := int(light.get_meta("tier", 0))
+		if light_tier > tier:
+			(light as Node3D).visible = false
+		elif not perf_owns_lights:
+			(light as Node3D).visible = true
 	for decor in get_tree().get_nodes_in_group("decor_density"):
-		var tier := int(decor.get_meta("tier", 0))
-		(decor as Node3D).visible = quality >= tier
+		var decor_tier := int(decor.get_meta("tier", 0))
+		(decor as Node3D).visible = tier >= decor_tier

@@ -147,8 +147,13 @@ func _initialize() -> void:
 	cycle.set_time_hours(22.0)
 	combat.take_damage(40.0)
 	campfire.interact(player)
-	_check("campfire rest heals and advances time",
-		absf(combat.hp - 100.0) < 0.01 and absf(cycle.get_time_hours() - 7.0) < 0.01)
+	var rest: Node = get_first_node_in_group("rest_controller")
+	_check("campfire interact sits and heals",
+		rest != null and rest.is_sitting
+		and absf(combat.hp - 100.0) < 0.01)
+	rest.stand_up()
+	_check("stand up from campfire", not rest.is_sitting)
+	player.global_position = Vector3(0, 1.2, 162)
 
 	# Journey chain: Willowmere -> capital -> audience -> rescue.
 	_check("journey to willowmere completes",
@@ -485,7 +490,7 @@ func _initialize() -> void:
 		and combat.hp > 90.0
 		and PM.item_count("health_potion") == potions_now - 1)
 
-	# Powers: locked, unlock by level/discovery, cooldown.
+	# Powers: earned by level/quest/shop — never by walking in.
 	_check("power locked before unlock",
 		not PM.is_power_unlocked("power_slash")
 		and not player.use_power("power_slash"))
@@ -499,9 +504,13 @@ func _initialize() -> void:
 	_check("power slash on cooldown",
 		player.power_cooldown_left("power_slash") > 0.0
 		and not player.use_power("power_slash"))
-	_check("discover shrine unlocks heal",
+	_check("discovering shrine does not unlock heal",
 		PM.check_discovery(Vector3(14, 1, 104)) == "shrine"
-		and PM.is_power_unlocked("heal_light"))
+		and not PM.is_power_unlocked("heal_light"))
+	QM.accept_mission("shrine_pilgrim")
+	QM.complete_quest("shrine_pilgrim")
+	_check("shrine pilgrim quest reward unlocks heal",
+		PM.is_power_unlocked("heal_light"))
 	combat.hp = 50.0
 	_check("heal light restores hp", player.use_power("heal_light")
 		and combat.hp >= 90.0)
@@ -510,11 +519,77 @@ func _initialize() -> void:
 	_check("fast travel to undiscovered fails",
 		not PM.fast_travel("capital"))
 	PM.discover("willowmere")
-	_check("willowmere discovery unlocks whirlwind",
-		PM.is_power_unlocked("whirlwind"))
+	_check("willowmere discovery does not unlock whirlwind",
+		not PM.is_power_unlocked("whirlwind"))
+	PM.discover("capital")
+	_check("capital discovery does not unlock fire blade",
+		not PM.is_power_unlocked("fire_blade"))
+	QM.add_gold(400)
+	var gold_before_power: int = QM.gold
+	_check("magic shop sells whirlwind training",
+		PM.buy("power", "whirlwind") == ""
+		and PM.is_power_unlocked("whirlwind")
+		and QM.gold == gold_before_power - 180)
+	_check("buying learned power refused",
+		PM.buy("power", "whirlwind") == "Already learned")
+	_check("level power not for sale, hint explains",
+		PM.buy("power", "dash").begins_with("Earn it:")
+		and PM.power_unlock_hint("dash").contains("level 3"))
+	PM._on_quest_completed("royal_audience")
+	_check("royal audience quest reward unlocks fire blade",
+		PM.is_power_unlocked("fire_blade"))
+	while PM.level < 4:
+		PM.add_xp(200)
+	_check("level milestones unlock dash and shield bash",
+		PM.is_power_unlocked("dash")
+		and PM.is_power_unlocked("shield_bash"))
 	_check("fast travel to willowmere", PM.fast_travel("willowmere")
 		and player.global_position.distance_to(Vector3(-24, 1.2, 82)) < 2.0)
 	_check("whirlwind fires", player.use_power("whirlwind"))
+
+	# Nameplates: small, grouped, distance-faded (v0.3.1).
+	var guard_plate: Label3D = null
+	for plate in get_nodes_in_group("nameplates"):
+		if plate.text == "Emberford Guard":
+			guard_plate = plate
+			break
+	_check("guard nameplate exists in group", guard_plate != null)
+	if guard_plate != null:
+		var np_script = load("res://scripts/world/nameplate.gd")
+		_check("nameplate is small",
+			guard_plate.font_size <= 48
+			and guard_plate.pixel_size <= 0.0045)
+		np_script.update(guard_plate,
+			guard_plate.global_position + Vector3(0, 0, 20))
+		_check("nameplate hidden at 20m",
+			not guard_plate.visible and guard_plate.modulate.a < 0.05)
+		np_script.update(guard_plate,
+			guard_plate.global_position + Vector3(0, 0, 5))
+		_check("nameplate shown close",
+			guard_plate.visible and guard_plate.modulate.a > 0.9)
+		np_script.update(guard_plate,
+			guard_plate.global_position + Vector3(0, 0, 10))
+		_check("nameplate faded at 10m",
+			guard_plate.modulate.a > 0.02
+			and guard_plate.modulate.a < 0.75)
+
+	# Moody palette + ridge mountains (v0.3.1).
+	var pm_script = load("res://scripts/world/pixel_materials.gd")
+	var grass_img: Image = pm_script._texture("grass").get_image()
+	var avg := Color.BLACK
+	for gy in range(0, 128, 8):
+		for gx in range(0, 128, 8):
+			avg += grass_img.get_pixel(gx, gy)
+	avg /= 256.0
+	_check("grass is earthy desaturated green",
+		avg.g < 0.48 and avg.r / maxf(avg.g, 0.01) > 0.55)
+	var ridge_parts := 0
+	for node in main_scene.find_children("*", "MeshInstance3D",
+			true, false):
+		if "MountainShoulder" in node.name \
+				or "MountainSkirt" in node.name:
+			ridge_parts += 1
+	_check("mountains are ridge clusters", ridge_parts >= 20)
 
 	# Save round-trip carries progression; old saves migrate.
 	var progress_data: Dictionary = SS.collect_data()
@@ -573,8 +648,8 @@ func _initialize() -> void:
 	safe_enemy.state = safe_enemy.State.CHASE
 	safe_enemy.provoked = true
 	player.global_position = Vector3(0, 1.2, 150)
-	await physics_frame
-	await physics_frame
+	for i in 40:
+		await physics_frame
 	_check("chasing enemy turns back at safe zone",
 		safe_enemy.state == safe_enemy.State.RETURN_HOME)
 	# Settlements + zones exist.
@@ -617,6 +692,627 @@ func _initialize() -> void:
 	_check("fortress lock consistent with rescue flag",
 		(main_scene.get_node_or_null("FortressLockGate") == null)
 			== GS.get_flag("princess_rescued"))
+
+	# --- v0.3.1: locomotion gait + FPP view-model -------------------
+	var loco_script: GDScript = load("res://scripts/characters/locomotion.gd")
+	# Stride length grows with speed; cadence stays believable.
+	var walk_step: float = loco_script.step_length(1.5)
+	var jog_step: float = loco_script.step_length(3.6)
+	var sprint_step: float = loco_script.step_length(6.8)
+	_check("stride lengthens walk<jog<sprint",
+		walk_step > 0.45 and walk_step < jog_step and jog_step < sprint_step)
+	_check("walk cadence believable",
+		1.5 / walk_step > 1.2 and 1.5 / walk_step < 3.2)
+	_check("sprint cadence believable",
+		6.8 / sprint_step > 2.0 and 6.8 / sprint_step < 4.2)
+	# Hip extremes at foot plants, arms counter-swing.
+	var plant_pose: Dictionary = loco_script.pose(0.0, 3.6, 1.0, 0.0)
+	_check("left leg forward at left plant",
+		float(plant_pose["hip_l"]) > 0.4 and float(plant_pose["hip_r"]) < -0.4)
+	_check("arms counter-swing against same-side leg",
+		float(plant_pose["shoulder_l"]) < -0.1
+		and float(plant_pose["shoulder_r"]) > 0.1)
+	# Knee folds hard in swing, near-straight at midstance.
+	var sf: float = loco_script.stance_fraction(3.6)
+	var midstance: Dictionary = loco_script.pose(sf * 0.5, 3.6, 1.0, 0.0)
+	var midswing: Dictionary = loco_script.pose(
+		sf + (1.0 - sf) * 0.45, 3.6, 1.0, 0.0)
+	_check("knee bends in swing, extends in stance",
+		float(midswing["knee_l"]) < -0.9
+		and float(midstance["knee_l"]) > -0.35)
+	_check("elbow bend grows with speed",
+		float(loco_script.pose(0.25, 6.8, 1.0, 0.0)["elbow_l"])
+		> float(loco_script.pose(0.25, 1.5, 1.0, 0.0)["elbow_l"]))
+	_check("sprint hip swing bigger than walk",
+		float(loco_script.pose(0.0, 6.8, 1.0, 0.0)["hip_l"])
+		> float(loco_script.pose(0.0, 1.5, 1.0, 0.0)["hip_l"]) + 0.25)
+	# No foot sliding: stance foot horizontal speed (numeric
+	# derivative of L*sin(hip)) matches ground speed mid-stance.
+	var leg_len := 0.96
+	var gait_cycle: float = loco_script.cycle_distance(3.6, leg_len)
+	var eps := 0.002
+	var hip_a := float(loco_script.pose(sf * 0.5 - eps, 3.6, 1.0, 0.0)["hip_l"])
+	var hip_b := float(loco_script.pose(sf * 0.5 + eps, 3.6, 1.0, 0.0)["hip_l"])
+	var foot_speed := absf(leg_len * (sin(hip_b) - sin(hip_a))) \
+		/ (2.0 * eps * gait_cycle / 3.6)
+	_check("stance foot speed matches ground speed (no sliding)",
+		absf(foot_speed - 3.6) < 0.45)
+	# Idle blend is calm; air/land/seated poses are distinct.
+	var idle_pose: Dictionary = loco_script.pose(0.3, 0.0, 0.0, 1.0)
+	_check("idle pose legs near neutral",
+		absf(float(idle_pose["hip_l"])) < 0.05
+		and absf(float(idle_pose["knee_l"])) < 0.15)
+	_check("air pose splits legs",
+		float(loco_script.air_pose(3.0)["hip_l"]) > 0.5
+		and float(loco_script.air_pose(3.0)["hip_r"]) < -0.2)
+	_check("land pose crouches",
+		float(loco_script.land_pose(1.0)["root_y"]) < -0.1
+		and float(loco_script.land_pose(1.0)["knee_l"]) < -0.7)
+	_check("seated pose bends hips/knees and lowers root",
+		float(loco_script.seated_pose(0.0, 3.0)["hip_l"]) > 1.0
+		and float(loco_script.seated_pose(0.0, 3.0)["knee_l"]) < -1.0
+		and float(loco_script.seated_pose(0.0, 3.0)["root_y"]) < -0.4)
+	# Foot-plant events fire twice per cycle while walking.
+	var walker = loco_script.new()
+	var holder := Node3D.new()
+	root.add_child(holder)
+	var visuals_script: GDScript = load(
+		"res://scripts/characters/character_visuals.gd")
+	var knight_vis: Node3D = visuals_script.build_knight(holder, {})
+	walker.setup(knight_vis, {})
+	_check("knight gains knee pivots",
+		knight_vis.get_node_or_null("LegL/ShinPivot") != null
+		and knight_vis.get_node_or_null("LegR/ShinPivot/FootPivot") != null)
+	_check("knight gains elbow pivots, sword follows forearm",
+		knight_vis.find_child("Sword", true, false) != null
+		and knight_vis.find_child("Sword", true, false).get_parent().name
+			== "ForearmPivot"
+		and knight_vis.find_child("Shield", true, false).get_parent().name
+			== "ForearmPivot")
+	_check("knight gains upper + head pivots",
+		knight_vis.get_node_or_null("UpperPivot") != null
+		and knight_vis.get_node_or_null("UpperPivot/HeadPivot") != null)
+	var plants := [0]
+	walker.foot_planted.connect(func(_side: int) -> void: plants[0] += 1)
+	for i in 240:
+		walker.update(1.0 / 60.0, 3.6, true)
+	# 4 s at 3.6 m/s = 14.4 m; expect ~2 plants per cycle distance.
+	var expected_plants := 14.4 / gait_cycle * 2.0
+	_check("foot plants match distance travelled",
+		absf(float(plants[0]) - expected_plants) <= 2.0)
+	holder.queue_free()
+	# Horse gaits: offsets + stride + leg pivots.
+	_check("trot is diagonal pairs",
+		float(loco_script.horse_offsets("trot")["LegFL"])
+			== float(loco_script.horse_offsets("trot")["LegBR"]))
+	_check("walk is 4-beat",
+		float(loco_script.horse_offsets("walk")["LegFL"]) == 0.25)
+	_check("horse stride lengthens with gait",
+		loco_script.horse_cycle_distance(2.2)
+			< loco_script.horse_cycle_distance(5.5)
+		and loco_script.horse_cycle_distance(5.5)
+			< loco_script.horse_cycle_distance(10.0))
+	var horse_holder := Node3D.new()
+	root.add_child(horse_holder)
+	var horse_vis: Node3D = visuals_script.build_horse(horse_holder)
+	var horse_loco = loco_script.new()
+	horse_loco.setup(horse_vis, {"style": "horse"})
+	_check("horse gains cannon/fetlock pivots",
+		horse_vis.get_node_or_null("LegFL/ShinPivot/FootPivot") != null)
+	horse_holder.queue_free()
+	# FPP view-model framing: sword low-right and far enough,
+	# shield low-left partial at rest, raised when blocking.
+	var rest_pose: Transform3D = combat_script.get_rest_pose("one_hand")
+	_check("sword rest pose low-right, clear of camera",
+		rest_pose.origin.x > 0.35 and rest_pose.origin.y < -0.35
+		and rest_pose.origin.z < -0.75)
+	var shield_rest: Transform3D = combat_script.get_shield_pose(0.0, "one_hand")
+	var shield_block: Transform3D = combat_script.get_shield_pose(1.0, "one_hand")
+	_check("shield rest low-left partial, block raised",
+		shield_rest.origin.x < -0.5 and shield_rest.origin.y < -0.55
+		and shield_block.origin.y > shield_rest.origin.y + 0.2
+		and shield_block.origin.x > shield_rest.origin.x)
+	var hand_holder := Node3D.new()
+	root.add_child(hand_holder)
+	var hand_vis: Node3D = visuals_script.build_hand(hand_holder, 1.0)
+	var hand_extent := 0.0
+	for part in hand_vis.get_children():
+		if part is Node3D:
+			hand_extent = maxf(hand_extent, (part as Node3D).position.length())
+	_check("view-model hand has no giant sleeve", hand_extent < 0.45)
+	var shield_holder := Node3D.new()
+	root.add_child(shield_holder)
+	var shield_vis: Node3D = visuals_script.build_shield(
+		shield_holder, Vector3.ZERO, Vector3.ZERO)
+	var board: MeshInstance3D = shield_vis.get_node("Board")
+	_check("shield is a heater board, not a round balloon",
+		board.mesh is CylinderMesh
+		and shield_vis.get_node_or_null("BoardPoint") != null)
+	shield_holder.queue_free()
+	hand_holder.queue_free()
+	# TPP camera frames the knight (pitch-sign regression).
+	player.set_camera_mode(1)
+	player.global_position = Vector3(0, 1.2, 150)
+	player.velocity = Vector3.ZERO
+	player._cam_yaw = 0.0
+	player._cam_yaw_target = 0.0
+	player._cam_pitch = 0.24
+	player._cam_pitch_target = 0.24
+	player._cam_pos_smooth = Vector3.ZERO
+	for i in 30:
+		player._update_tpp_camera(1.0 / 60.0)
+	var cam: Camera3D = player.get_node("XROrigin3D/XRCamera3D")
+	var to_knight: Vector3 = (player.global_position + Vector3(0, 1.2, 0)
+		- cam.global_position).normalized()
+	_check("tpp camera above and behind knight, knight in frame",
+		cam.global_position.y > player.global_position.y + 1.0
+		and cam.global_position.z > player.global_position.z + 2.0
+		and (-cam.global_transform.basis.z).dot(to_knight) > 0.9)
+	player.set_camera_mode(0)
+
+
+	# --- Tavern / houses / sleep (v0.3.1 interiors) -------------------
+	_check("tavern interior built",
+		main_scene.get_node_or_null("Interiors/TavernInterior") != null)
+	_check("inn bedroom built",
+		main_scene.get_node_or_null("Interiors/InnBedroom") != null)
+	_check("cottage interior built",
+		main_scene.get_node_or_null("Interiors/CottageInterior") != null)
+	_check("tavern menu exists",
+		get_first_node_in_group("tavern_menu") != null)
+	var patrons: Array = get_nodes_in_group("tavern_patrons")
+	_check("living tavern patrons seated", patrons.size() >= 4)
+	# Buy a drink: gold down, drunk/warmth up, heal applied.
+	QM.gold = 50
+	combat.hp = 50.0
+	rest.drunk_level = 0.0
+	_check("buy ale spends gold and applies effect",
+		rest.buy_item("ale") == "" and QM.gold == 44
+		and rest.drunk_level > 0.9 and combat.hp > 60.0
+		and rest.warmth > 0.9)
+	QM.gold = 2
+	_check("cannot afford mead",
+		rest.buy_item("mead") == "Not enough gold." and QM.gold == 2)
+	# Sleep at the inn: rent charged, morning, full heal.
+	QM.gold = 40
+	rest.inn_room_paid = false
+	cycle.set_time_hours(22.0)
+	combat.hp = 30.0
+	_check("inn sleep charges rent, advances, heals",
+		rest.sleep_now(player, "inn_bed", 15) == ""
+		and QM.gold == 25
+		and absf(cycle.get_time_hours() - 7.0) < 0.01
+		and absf(combat.hp - 100.0) < 0.01
+		and rest.drunk_level == 0.0)
+	_check("rent is nightly (paid flag cleared after sleep)",
+		not rest.inn_room_paid)
+	QM.gold = 5
+	cycle.set_time_hours(23.0)
+	_check("inn sleep refused without rent gold",
+		rest.sleep_now(player, "inn_bed", 15) != ""
+		and absf(cycle.get_time_hours() - 23.0) < 0.01)
+	_check("cottage bed is free",
+		rest.sleep_now(player, "cottage_bed", 0) == ""
+		and absf(cycle.get_time_hours() - 7.0) < 0.01)
+	# Patron leave/return state machine.
+	var patron: Node = patrons[0]
+	patron.begin_leave()
+	_check("patron leaves seat for the door",
+		patron.state == 1) # State.TO_DOOR
+	patron._on_path_finished()
+	_check("patron away after exiting",
+		patron.state == 2 and not patron.visible) # State.AWAY
+	patron.begin_return()
+	_check("patron re-enters toward seat",
+		patron.state == 3 and patron.visible) # State.TO_SEAT
+	patron._on_path_finished()
+	_check("patron seated again", patron.state == 0) # State.SEATED
+	# Campfire sit/stand state + orbit camera ownership.
+	player.global_position = Vector3(5, 0.2, 157.6)
+	campfire.interact(player)
+	_check("sit state + knight model shown",
+		rest.is_sitting
+		and player.get_node("KnightModel").visible)
+	rest.stand_up()
+	_check("stand restores physics process",
+		not rest.is_sitting and player.is_physics_processing())
+	player.global_position = Vector3(0, 1.2, 162)
+	cycle.set_time_hours(12.0)
+
+
+	# --- v0.3.1 character classes -----------------------------------
+	GS.controls_locked = false
+	GS.session_started = true
+	var cls_manager: Node = main_scene.get_node_or_null("ClassManager")
+	_check("class manager exists", cls_manager != null)
+	var cls_select: Node = title.character_select()
+	_check("character select exists", cls_select != null)
+	cls_select.open("TestHero")
+	cls_select.select_class("elf")
+	_check("select screen picks elf", cls_select.selected_class == "elf")
+	cls_select.cycle(1)
+	_check("select arrows cycle to dwarf",
+		cls_select.selected_class == "dwarf")
+	cls_select.cycle(-1)
+	cls_select.close()
+	_check("select screen closes", not cls_select.is_open())
+
+	var cls_model: Node = player.get_node("KnightModel")
+	var cls_sword_pivot: Node = combat.get_node("SwordPivot")
+	var cls_shield_pivot: Node = combat.get_node("ShieldPivot")
+	var cls_base_hp := 100.0 + float(PM.level - 1) * 12.0
+	var cls_knight_speed := 0.0
+	var cls_expected := {
+		"knight": [1.0, 1.0], "mage": [0.75, 0.75],
+		"elf": [0.85, 0.9], "dwarf": [1.6, 1.4],
+	}
+	for cls_id in ["knight", "mage", "elf", "dwarf"]:
+		combat.set("_swing_timer", 0.0)
+		var cls_scrolls: int = PM.item_count("scroll_heal")
+		var cls_arrows: int = PM.item_count("arrows")
+		cls_manager.apply_class(cls_id, true)
+		await process_frame
+		_check("class applied: " + cls_id,
+			PM.character_class == cls_id
+			and cls_manager.current_class == cls_id)
+		_check("class max hp: " + cls_id,
+			absf(combat.max_hp
+				- roundf(cls_base_hp * cls_expected[cls_id][0])) < 0.01)
+		_check("class damage multiplier: " + cls_id,
+			absf(combat.next_swing_multiplier
+				- cls_expected[cls_id][1]) < 0.01)
+		_check("class model pivots: " + cls_id,
+			cls_model.find_child("LegL", true, false) != null
+			and cls_model.find_child("LegR", true, false) != null
+			and cls_model.find_child("ArmL", true, false) != null
+			and cls_model.find_child("ArmR", true, false) != null
+			and (cls_id == "knight"
+				or (cls_model.find_child("KneeL", true, false) != null
+					and cls_model.find_child("ElbowR", true, false)
+						!= null))
+			and cls_model.find_child("ShinPivot", true, false) != null
+			and cls_model.find_child("ForearmPivot", true, false) != null)
+		_check("class model rounded: " + cls_id,
+			not _has_box_mesh(cls_model))
+		_check("class view-model present: " + cls_id,
+			cls_sword_pivot.get_node_or_null("Sword") != null)
+		_check("shield only for knight: " + cls_id,
+			cls_shield_pivot.get_node("Shield").visible
+				== (cls_id == "knight"))
+		if cls_id == "knight":
+			cls_knight_speed = player.walk_speed
+		if cls_id == "mage":
+			_check("mage starting scrolls",
+				PM.item_count("scroll_heal") == cls_scrolls + 1)
+			_check("mage weapon named staff",
+				PM.weapon_name(1) == "Oak Staff")
+		if cls_id == "elf":
+			_check("elf starting arrows",
+				PM.item_count("arrows") == cls_arrows + 30)
+			_check("elf faster than knight",
+				player.walk_speed > cls_knight_speed * 1.15)
+		if cls_id == "dwarf":
+			_check("dwarf slower than knight",
+				player.walk_speed < cls_knight_speed)
+			_check("dwarf weapon named axe",
+				PM.weapon_name(1) == "Iron Axe")
+
+	# Class abilities: heal / dash / slam / charge + cooldowns.
+	var cls_enemy: Node = null
+	for cls_candidate in get_nodes_in_group("enemies"):
+		if cls_candidate.hp > 5.0:
+			cls_enemy = cls_candidate
+			break
+	_check("class test enemy found", cls_enemy != null)
+	var cls_enemy_home: Vector3 = cls_enemy.global_position
+	cls_enemy.hp = 500.0
+	cls_enemy.max_hp = 500.0
+
+	cls_manager.apply_class("mage", true)
+	cls_manager.reset_cooldowns()
+	combat.hp = 30.0
+	var cls_mana_before: float = cls_manager.mana
+	_check("mage heal ability fires", cls_manager.try_class_ability()
+		and combat.hp > 60.0 and cls_manager.mana < cls_mana_before)
+	_check("mage ability on cooldown",
+		cls_manager.ability_cooldown_left() > 0.0
+		and not cls_manager.try_class_ability())
+	# Fireball projectile damages an enemy on impact.
+	cls_manager.reset_cooldowns()
+	cls_manager.mana = cls_manager.max_mana()
+	var cls_proj: Node = cls_manager.try_ranged_attack()
+	_check("mage fireball launches", cls_proj != null
+		and cls_manager.mana < cls_manager.max_mana())
+	var cls_enemy_hp: float = cls_enemy.hp
+	cls_proj.global_position = cls_enemy.global_position \
+		+ Vector3(0, 1, 0)
+	cls_proj._physics_process(0.001)
+	_check("fireball damages enemy", cls_enemy.hp < cls_enemy_hp)
+
+	cls_manager.apply_class("elf", true)
+	cls_manager.reset_cooldowns()
+	var cls_arrows_before: int = PM.item_count("arrows")
+	var cls_arrow: Node = cls_manager.try_ranged_attack()
+	_check("elf arrow launches and consumes ammo", cls_arrow != null
+		and PM.item_count("arrows") == cls_arrows_before - 1)
+	cls_arrow.queue_free()
+	player.velocity = Vector3.ZERO
+	_check("elf dash ability fires", cls_manager.try_class_ability()
+		and Vector2(player.velocity.x, player.velocity.z).length() > 8.0)
+
+	cls_manager.apply_class("dwarf", true)
+	cls_manager.reset_cooldowns()
+	cls_enemy.global_position = player.global_position + Vector3(1.5, 0, 0)
+	cls_enemy_hp = cls_enemy.hp
+	_check("dwarf slam damages nearby enemy",
+		cls_manager.try_class_ability()
+		and cls_enemy.hp < cls_enemy_hp)
+	cls_enemy.global_position = cls_enemy_home
+	cls_enemy.hp = 80.0
+
+	cls_manager.apply_class("knight", true)
+	cls_manager.reset_cooldowns()
+	player.velocity = Vector3.ZERO
+	_check("knight charge ability fires",
+		cls_manager.try_class_ability()
+		and Vector2(player.velocity.x, player.velocity.z).length() > 8.0)
+
+	# Arrows bundle purchase + class SFX exist.
+	QM.gold += 100
+	var cls_arrows_buy: int = PM.item_count("arrows")
+	_check("buy arrows bundle adds 10",
+		PM.buy("item", "arrows") == ""
+		and PM.item_count("arrows") == cls_arrows_buy + 10)
+	var cls_synth: GDScript = load("res://scripts/autoload/sfx_synth.gd")
+	for cls_sound in ["fireball_cast", "fireball_hit", "bow_shoot",
+			"arrow_hit", "class_heal", "dwarf_slam", "class_select"]:
+		var cls_stats: Vector2 = cls_synth.peak_rms(
+			cls_synth.stream(cls_sound))
+		_check("class sfx audible: " + cls_sound,
+			cls_stats.x > 0.05 and cls_stats.x <= 1.0)
+
+	# Save round-trip carries and restores the class + model.
+	cls_manager.apply_class("dwarf", false)
+	var cls_save: Dictionary = SS.collect_data()
+	_check("save carries character class",
+		String(cls_save.get("progress", {}).get(
+			"character_class", "")) == "dwarf")
+	cls_manager.apply_class("knight", false)
+	SS.apply_data(cls_save)
+	await process_frame
+	_check("load restores class and manager",
+		PM.character_class == "dwarf"
+		and cls_manager.current_class == "dwarf"
+		and combat.max_hp > cls_base_hp * 1.4)
+	# Restore a sane knight state for anything after this section.
+	cls_manager.apply_class("knight", false)
+	combat.hp = combat.max_hp
+	player.velocity = Vector3.ZERO
+	player.global_position = Vector3(0, 1.2, 162)
+
+
+
+	# --- Weapon sheathe + NPC crew (v0.3.1) ------------------------
+	var crew_party: Node = get_first_node_in_group("party_manager")
+	var crew_sheathe: Node = get_first_node_in_group("sheathe_controller")
+	_check("party manager exists", crew_party != null)
+	_check("sheathe controller exists", crew_sheathe != null)
+	var crew_script: GDScript = load("res://scripts/systems/party_manager.gd")
+	_check("no crew below Lv2", crew_script.slots_for_level(1) == 0)
+	_check("knight tank gate Lv2", crew_script.slots_for_level(2) == 1)
+	_check("elf archer gate Lv4", crew_script.slots_for_level(4) == 2)
+	_check("mage gate Lv6", crew_script.slots_for_level(6) == 3)
+	_check("dwarf gate Lv8 crew still capped 3",
+		crew_script.slots_for_level(8) == 3)
+	_check("four companions placed",
+		get_nodes_in_group("companions").size() == 4)
+	_check("companion level gates set",
+		crew_party.companion_by_id("alden").required_level == 2
+		and crew_party.companion_by_id("sylvaris").required_level == 4
+		and crew_party.companion_by_id("elowen").required_level == 6
+		and crew_party.companion_by_id("borin").required_level == 8)
+	var crew_guard_sheathed := false
+	var crew_stack: Array = [main_scene]
+	while not crew_stack.is_empty():
+		var crew_node: Node = crew_stack.pop_back()
+		if crew_node.has_meta("guard_sheathed"):
+			crew_guard_sheathed = true
+			break
+		for crew_child in crew_node.get_children():
+			crew_stack.append(crew_child)
+	_check("village guards sheathed", crew_guard_sheathed)
+
+	# Sheathe/draw state, anchors, FPP clean view, metadata.
+	# Clear combat alert so auto-draw doesn't legitimately fire.
+	for e in get_nodes_in_group("enemies"):
+		e.set("provoked", false)
+	GS.boss_active = false
+	crew_sheathe.set_auto_sheathe(false)
+	crew_sheathe.set_sheathed(false, true, true)
+	player.set_camera_mode(0)
+	_check("sheathe engages", crew_sheathe.set_sheathed(true, true, true)
+		and crew_sheathe.is_sheathed)
+	_check("sheathed metadata published",
+		bool(player.get_meta("weapon_sheathed", false))
+		and float(player.get_meta("arm_swing_weight_r", 0.0)) > 0.9)
+	_check("FPP clean view while sheathed",
+		not combat.get_node("SwordPivot").visible
+		and not combat.get_node("ShieldPivot").visible)
+	_check("carry anchors built",
+		crew_sheathe.anchor_named("CarryHipL") != null
+		and crew_sheathe.anchor_named("CarryBack") != null
+		and crew_sheathe.anchor_named("CarryBeltR") != null)
+	var crew_sword: Node = crew_sheathe.tpp_weapon()
+	_check("knight sword in hip scabbard anchor", crew_sword != null
+		and crew_sword.get_parent().name == "CarryHipL")
+	var crew_shield: Node = player.get_node("KnightModel").find_child(
+		"Shield", true, false)
+	_check("knight shield on back anchor", crew_shield != null
+		and crew_shield.get_parent().name == "CarryBack")
+	# Sheathed appearance matches equipped tier: upgrade while
+	# sheathed, the rebuilt tier weapon is re-carried.
+	var crew_tier_before: int = PM.weapon_tier
+	PM.weapon_tier = mini(crew_tier_before + 1, 4)
+	PM.equipment_changed.emit()
+	await process_frame
+	await process_frame
+	crew_sheathe.refresh()
+	_check("tier upgrade re-carried in scabbard",
+		crew_sheathe.is_sheathed
+		and crew_sheathe.tpp_weapon() != null
+		and crew_sheathe.tpp_weapon().get_parent().name == "CarryHipL")
+	PM.weapon_tier = crew_tier_before
+	PM.equipment_changed.emit()
+	await process_frame
+	crew_sheathe.refresh()
+	_check("draw restores weapon to hand",
+		crew_sheathe.set_sheathed(false, true, true)
+		and not crew_sheathe.is_sheathed
+		and crew_sheathe.tpp_weapon().get_parent().name != "CarryHipL")
+	_check("FPP sword visible after draw",
+		combat.get_node("SwordPivot").visible)
+	crew_sheathe.set_auto_draw(true)
+	_check("auto-draw setting on", crew_sheathe.auto_draw_on_attack)
+
+	# Auto-sheathe in a safe village; auto-draw on nearby combat.
+	crew_sheathe.set_auto_sheathe(true)
+	crew_sheathe.set("_manual_override_until", 0)
+	crew_party.combat_alert_timer = 0.0
+	combat.set("_swing_timer", 0.0)
+	combat.set_blocking(false)
+	player.global_position = Vector3(0, 1.2, 156) # Emberford safe zone
+	crew_sheathe.auto_check()
+	_check("auto-sheathe in safe village", crew_sheathe.is_sheathed)
+	var crew_enemy: Node = null
+	for crew_candidate in get_nodes_in_group("enemies"):
+		if crew_candidate.hp > 30.0:
+			crew_enemy = crew_candidate
+			break
+	_check("crew combat enemy found", crew_enemy != null)
+	var crew_enemy_home: Vector3 = crew_enemy.global_position
+	crew_enemy.global_position = player.global_position + Vector3(6, 0, 0)
+	crew_enemy.provoked = true
+	crew_sheathe.auto_check()
+	_check("auto-draw on nearby combat", not crew_sheathe.is_sheathed)
+	crew_enemy.provoked = false
+	crew_enemy.global_position = crew_enemy_home
+	crew_party.combat_alert_timer = 0.0
+
+	# Per-class carry anchors: staff/bow/axe to the back.
+	crew_sheathe.set_auto_sheathe(false)
+	for crew_cls in ["mage", "elf", "dwarf"]:
+		cls_manager.apply_class(crew_cls, false)
+		await process_frame
+		await process_frame
+		crew_sheathe.set_sheathed(true, true, true)
+		var crew_weapon: Node = crew_sheathe.tpp_weapon()
+		_check("class carry anchor: " + crew_cls, crew_weapon != null
+			and crew_weapon.get_parent().name == "CarryBack")
+		crew_sheathe.set_sheathed(false, true, true)
+	cls_manager.apply_class("knight", false)
+	await process_frame
+	combat.hp = combat.max_hp
+	crew_sheathe.set_auto_sheathe(true)
+
+	# Recruitment: level gates, gold/task costs, crew cap.
+	crew_party.save_path = "user://test_party.json"
+	crew_party.reset_party()
+	var crew_level_before: int = PM.level
+	QM.gold = 500
+	PM.level = 1
+	_check("recruit blocked before Lv2",
+		crew_party.recruit("alden") != ""
+		and crew_party.recruited_members().is_empty())
+	PM.level = 2
+	_check("recruit knight tank at Lv2",
+		crew_party.recruit("alden") == "")
+	_check("elf blocked before Lv4", crew_party.recruit("sylvaris") != "")
+	PM.level = 4
+	var crew_gold_before: int = QM.gold
+	_check("recruit elf archer at Lv4 for gold",
+		crew_party.recruit("sylvaris") == ""
+		and QM.gold == crew_gold_before - 50)
+	PM.level = 6
+	PM.add_item("glowing_mushroom", 2)
+	var crew_shrooms: int = PM.item_count("glowing_mushroom")
+	_check("recruit mage at Lv6 for mushroom task",
+		crew_party.recruit("elowen") == ""
+		and PM.item_count("glowing_mushroom") == crew_shrooms - 2)
+	PM.level = 8
+	_check("crew capped at 3 even at Lv8",
+		crew_party.recruit("borin") != ""
+		and crew_party.recruited_members().size() == 3)
+	await process_frame
+	var crew_ui: Node = crew_party.get_node_or_null("PartyUI")
+	_check("party UI exists with 3 HP cards", crew_ui != null
+		and crew_ui.card_count() == 3)
+	_check("party data has identity fields",
+		String(crew_party.get_party_data()["leader"]["player_id"]) == "local"
+		and crew_party.get_party_data()["members"].size() == 3)
+
+	# Follow catch-up + Follow/Attack/Hold command cycle.
+	var crew_elf: Node = crew_party.companion_by_id("sylvaris")
+	crew_elf.global_position = player.global_position + Vector3(90, 0, 90)
+	crew_party._check_catchup(player)
+	_check("far companion catch-up teleports",
+		crew_elf.global_position.distance_to(player.global_position) < 7.0)
+	crew_party.cycle_command()
+	_check("crew Attack command", crew_party.command_mode == "attack"
+		and crew_party.recruited_members()[0].command == "attack")
+	crew_party.cycle_command()
+	_check("crew Hold command", crew_party.command_mode == "hold"
+		and crew_party.recruited_members()[0].command == "hold")
+	crew_party.cycle_command()
+	_check("crew Follow command", crew_party.command_mode == "follow")
+
+	# Combat: tank melee, elf arrow, mage party heal, dwarf melee.
+	var crew_tank: Node = crew_party.companion_by_id("alden")
+	crew_enemy.global_position = crew_tank.global_position \
+		+ Vector3(1.4, 0, 0)
+	var crew_enemy_hp: float = crew_enemy.hp
+	_check("knight tank melee damages enemy",
+		crew_tank.attack_target(crew_enemy)
+		and crew_enemy.hp < crew_enemy_hp)
+	crew_elf.global_position = crew_enemy.global_position \
+		+ Vector3(6, 0, 0)
+	_check("elf archer launches arrow", crew_elf.attack_target(crew_enemy)
+		and get_nodes_in_group("class_projectiles").size() > 0)
+	for crew_proj in get_nodes_in_group("class_projectiles"):
+		crew_proj.queue_free()
+	var crew_mage: Node = crew_party.companion_by_id("elowen")
+	crew_mage.global_position = player.global_position + Vector3(2, 0, 0)
+	combat.hp = combat.max_hp * 0.4
+	var crew_hp_before: float = combat.hp
+	_check("mage heals the party",
+		crew_mage.try_heal_ally(player) and combat.hp > crew_hp_before)
+	combat.hp = combat.max_hp
+	crew_party.dismiss("elowen")
+	var crew_dwarf: Node = crew_party.companion_by_id("borin")
+	_check("recruit dwarf warrior at Lv8 after dismiss",
+		crew_party.recruit("borin") == "")
+	crew_enemy.global_position = crew_dwarf.global_position \
+		+ Vector3(1.4, 0, 0)
+	crew_enemy_hp = crew_enemy.hp
+	_check("dwarf warrior melee damages enemy",
+		crew_dwarf.attack_target(crew_enemy)
+		and crew_enemy.hp < crew_enemy_hp)
+	crew_enemy.global_position = crew_enemy_home
+
+	# Downed + revive, save export/import round-trip.
+	crew_dwarf.take_damage(9999.0)
+	_check("companion downed at 0 hp", crew_dwarf.is_downed)
+	crew_party.revive_all()
+	_check("campfire revive restores companion",
+		not crew_dwarf.is_downed and crew_dwarf.hp > 0.0)
+	var crew_state: Dictionary = crew_party.export_state()
+	crew_party.reset_party()
+	_check("party reset clears crew",
+		crew_party.recruited_members().is_empty())
+	crew_party.import_state(crew_state)
+	_check("party save round-trip restores crew",
+		crew_party.recruited_members().size() == 3)
+	crew_party.reset_party()
+	PM.level = crew_level_before
 
 	print("RESULT: %d passed, %d failed" % [_passed, _failed])
 	quit(1 if _failed > 0 else 0)

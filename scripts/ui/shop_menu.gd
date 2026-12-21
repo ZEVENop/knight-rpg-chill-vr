@@ -72,7 +72,9 @@ func open(shop_type: String, shopkeeper: String) -> void:
 	if not TouchControls.is_touch_platform():
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	AudioManager.play_sfx("board_open", -7.0)
-	_message_label.text = ""
+	_message_label.text = "Welcome, %s the %s!" % [
+		GameState.player_name,
+		ClassManager.display_name(ProgressManager.character_class)]
 	_refresh()
 
 
@@ -100,11 +102,12 @@ func _refresh() -> void:
 		_add_header("Weapons")
 		for tier in ProgressManager.WEAPONS.size():
 			var weapon: Dictionary = ProgressManager.WEAPONS[tier]
-			_add_row("%s %s — DMG %d" % [weapon["icon"], weapon["name"],
+			_add_row("%s %s — DMG %d" % [weapon["icon"],
+					ProgressManager.weapon_name(tier),
 					int(weapon["damage"])],
 				String(weapon["desc"]),
 				_equipment_button_text(tier, ProgressManager.weapon_tier,
-					int(weapon["price"])),
+					ProgressManager.blacksmith_price(int(weapon["price"]))),
 				tier == ProgressManager.weapon_tier + 1,
 				func() -> void: _buy("weapon", tier))
 		_add_header("Armor")
@@ -114,14 +117,18 @@ func _refresh() -> void:
 					int(float(armor["defense"]) * 100.0)],
 				String(armor["desc"]),
 				_equipment_button_text(tier, ProgressManager.armor_tier,
-					int(armor["price"])),
+					ProgressManager.blacksmith_price(int(armor["price"]))),
 				tier == ProgressManager.armor_tier + 1,
 				func() -> void: _buy("armor", tier))
 	else:
 		_add_header("Buy")
 		var stock := ["mana_potion", "power_potion", "scroll_heal",
 			"scroll_fire", "health_potion"] if _shop_type == "magic" \
-			else ["health_potion", "stamina_potion", "tonic", "bread"]
+			else ["health_potion", "stamina_potion", "tonic", "bread",
+				"arrows"]
+		if ProgressManager.character_class == "elf" \
+				and _shop_type == "magic":
+			stock.append("arrows")
 		for item_id in stock:
 			var item: Dictionary = ProgressManager.ITEMS[item_id]
 			_add_row("%s %s (have %d)" % [item["icon"], item["name"],
@@ -129,6 +136,22 @@ func _refresh() -> void:
 				String(item["desc"]),
 				"Buy · %d gold" % int(item["price"]), true,
 				func() -> void: _buy("item", item_id))
+		if _shop_type == "magic":
+			# Power training (v0.3.1): powers are earned by level,
+			# quest reward, or bought here — never by walking in.
+			_add_header("Power training")
+			for power_id in ProgressManager.POWERS:
+				var power: Dictionary = ProgressManager.POWERS[power_id]
+				var price := int(power.get("price", 0))
+				if price <= 0:
+					continue
+				var learned := ProgressManager.is_power_unlocked(power_id)
+				_add_row("%s %s" % [power["icon"], power["name"]],
+					String(power["desc"]) if learned else
+						"Locked — " + String(power["unlock"]),
+					"Learned" if learned else "Learn · %d gold" % price,
+					not learned,
+					func() -> void: _buy("power", power_id))
 	_add_header("Sell loot")
 	for item_id in ["goblin_ear", "goblin_tooth", "glowing_mushroom",
 			"star_crystal", "gold_bar", "demon_crown", "health_potion",
@@ -181,7 +204,9 @@ func _buy(kind: String, index_or_item: Variant) -> void:
 		_message_label.text = error
 		AudioManager.play_sfx("shop_error", -6.0)
 	else:
-		_message_label.text = "Thank you, %s!" % GameState.player_name
+		_message_label.text = "Thank you, %s the %s!" % [
+			GameState.player_name,
+			ClassManager.display_name(ProgressManager.character_class)]
 	_refresh()
 
 

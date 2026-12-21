@@ -5,6 +5,9 @@ extends CharacterBody3D
 ## Mission Mode: aggros on sight. Chill Mode: passive unless damaged
 ## (provoked). Toggling to Chill de-aggros and sends it home.
 
+const LocomotionScript := preload("res://scripts/characters/locomotion.gd")
+const NameplateScript := preload("res://scripts/world/nameplate.gd")
+
 signal died(enemy: EnemyAI)
 signal damaged(enemy: EnemyAI, amount: float, crit: bool)
 
@@ -28,14 +31,15 @@ var _wander_target: Vector3
 var _state_timer: float = 0.0
 var _attack_timer: float = 0.0
 var _player: Node3D
-var _anim_time: float = 0.0
+var _loco
+var _loco_visuals: Node
 var _growled: bool = false
 var stun_timer: float = 0.0
 var _hp_bar: Node3D
 var _flash_timer: float = 0.0
 var _knockback: Vector3 = Vector3.ZERO
 var _chase_voice_timer: float = 0.0
-var _label_timer: float = 0.0
+var _label_timer: float = randf() * 0.25
 
 
 func _ready() -> void:
@@ -51,6 +55,14 @@ func _ready() -> void:
 	add_child(_hp_bar)
 	_hp_bar.set_fraction(1.0)
 	_hp_bar.set_visible_bar(false)
+	# Small soft nameplate above the HP bar (covers night spawns
+	# built after the art pass, which styles the scene enemies).
+	var plate := get_node_or_null("NameLabel") as Label3D
+	if plate != null:
+		NameplateScript.style(plate, NameplateScript.ENEMY_COLOR)
+		plate.text = display_name
+		plate.position.y = 3.78 if enemy_type in ["spore_brute",
+			"cursed_tree"] else 2.62
 
 
 func _on_mode_changed(new_mode: int) -> void:
@@ -171,6 +183,7 @@ func _physics_process(delta: float) -> void:
 		velocity.z = 0.0
 		velocity.y = -0.5 if is_on_floor() else velocity.y - 18.0 * delta
 		move_and_slide()
+		_animate(delta)
 		return
 	if _player == null:
 		_player = get_tree().get_first_node_in_group("player")
@@ -182,14 +195,15 @@ func _physics_process(delta: float) -> void:
 			var visuals := get_node_or_null("Visuals")
 			if visuals != null:
 				_clear_flash(visuals)
+	# Nameplate distance fade, throttled to 4x/sec (staggered);
+	# a damaged enemy's plate stays readable a little further.
 	_label_timer -= delta
 	if _label_timer <= 0.0:
-		_label_timer = 0.4
-		var label := get_node_or_null("NameLabel") as Label3D
-		if label != null and _player != null:
-			# Nameplates only when near or damaged: no overlap clutter.
-			label.visible = global_position.distance_to(
-				_player.global_position) < 17.0 or hp < max_hp
+		_label_timer = 0.25
+		if _player != null:
+			NameplateScript.update(
+				get_node_or_null("NameLabel") as Label3D,
+				_player.global_position, hp < max_hp)
 	# SAFE ZONE RULE: never chase into a settlement; turn back home.
 	if ProgressManager.is_safe_position(global_position) \
 			or (_player != null
@@ -310,28 +324,40 @@ func _face_toward(target: Vector3, delta: float) -> void:
 	rotation.y = lerp_angle(rotation.y, target_yaw, delta * 6.0)
 
 
-## Eased procedural limb swing from actual ground speed.
-func _animate(delta: float) -> void:
+## Shared locomotion gait (distance-driven, knee/elbow bend).
+## Visuals are built/rebuilt by the art pass after _ready, so
+## attach lazily and re-attach if the Visuals node changes.
+func _ensure_locomotion() -> void:
 	var visuals := get_node_or_null("Visuals")
-	if visuals == null:
+	if visuals == null or visuals == _loco_visuals:
+		return
+	_loco_visuals = visuals
+	_loco = LocomotionScript.new()
+	var amp := 1.0
+	var head := true
+	match enemy_type:
+		"imp":
+			amp = 1.12
+		"spore_brute", "brute", "cursed_tree", "tree":
+			amp = 0.72 # Heavy bodies take shorter, slower steps.
+			head = false
+		"skeleton":
+			amp = 0.92
+	_loco.setup(visuals, {"amplitude_scale": amp, "head_stabilize": head})
+
+
+func _animate(delta: float) -> void:
+	_ensure_locomotion()
+	if _loco == null:
 		return
 	var speed := Vector2(velocity.x, velocity.z).length()
-	_anim_time += delta * (1.5 + speed * 2.4)
-	var swing := sin(_anim_time) * clampf(speed / move_speed, 0.0, 1.0) * 0.65
-	var blend := 1.0 - exp(-14.0 * delta)
-	var torso := visuals.get_node_or_null("TorsoPivot")
-	for pair in [["LegL", swing], ["LegR", -swing]]:
-		var leg := visuals.get_node_or_null(pair[0]) as Node3D
-		if leg != null:
-			leg.rotation.x = lerpf(leg.rotation.x, pair[1], blend)
-	if torso != null:
-		for pair in [["ArmL", -swing * 0.8], ["ArmR", swing * 0.8]]:
-			var arm := torso.get_node_or_null(pair[0]) as Node3D
-			if arm != null:
-				var target: float = pair[1]
-				if state == State.ATTACK and pair[0] == "ArmR":
-					target = 0.6 + 1.7 * sin(
-						clampf(1.0 - _attack_timer / attack_cooldown, 0.0, 1.0) * PI)
-				arm.rotation.x = lerpf(arm.rotation.x, target, blend)
-	visuals.position.y = absf(cos(_anim_time)) * 0.04 \
-		* clampf(speed / move_speed, 0.0, 1.0)
+	var overrides := {}
+	if state == State.ATTACK:
+		# Club/sword arm override over the (stationary) gait:
+		# wind up with a cocked elbow, chop down through.
+		var swing_t := clampf(1.0 - _attack_timer / attack_cooldown, 0.0, 1.0)
+		var raise := sin(swing_t * PI)
+		overrides["arm_r"] = Vector3(0.55 + 1.75 * raise, 0.15,
+			0.35 + 0.75 * raise)
+		overrides["arm_r_weight"] = 1.0
+	_loco.update(delta, speed, is_on_floor(), velocity.y, overrides)

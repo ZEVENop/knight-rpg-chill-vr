@@ -95,6 +95,19 @@ static func stream(sound_name: String) -> AudioStreamWAV:
 		"boss_slam": generated = _drum(0.6, 0.85)
 		"crit_hit": generated = _clang(1.45, 0.38)
 		"cell_unlock": generated = _creak(0.65, 240.0)
+		"tavern_murmur_loop": generated = _tavern_murmur_loop()
+		"mug_clink": generated = _clang(2.6, 0.22)
+		"drink_gulp": generated = _drink_gulp()
+		"lute_tune": generated = _lute_tune()
+		"fireball_cast": generated = _whoosh(2)
+		"fireball_hit": generated = _drum(0.75, 0.6)
+		"bow_shoot": generated = _whoosh(0)
+		"arrow_hit": generated = _hit_flesh()
+		"class_heal": generated = _arpeggio(
+			[659.3, 784.0, 1046.5, 1318.5], 0.15, 0.45)
+		"dwarf_slam": generated = _drum(0.5, 0.9)
+		"class_select": generated = _arpeggio(
+			[392.0, 523.3, 659.3, 784.0], 0.13, 0.55)
 		_:
 			generated = _blip(440.0, 0.1, 0.3)
 	_cache[sound_name] = generated
@@ -618,3 +631,80 @@ static func _owl() -> AudioStreamWAV:
 			samples[index] += (sin(TAU * freq * t)
 				+ sin(TAU * freq * 2.0 * t) * 0.18) * env
 	return _make_stream(samples, 0.5)
+
+
+## Tavern crowd murmur: layered lowpassed babble voices (formant-ish
+## sine clusters with slow random pitch drift) over soft room noise.
+static func _tavern_murmur_loop() -> AudioStreamWAV:
+	var seconds := 6.0
+	var samples := _blank(seconds)
+	var rng := _rng(7777)
+	var voices: Array = []
+	for v in 7:
+		voices.append({
+			"freq": rng.randf_range(95.0, 210.0),
+			"phase": rng.randf_range(0.0, TAU),
+			"drift": rng.randf_range(0.4, 1.1),
+			"amp": rng.randf_range(0.10, 0.2),
+		})
+	var room := 0.0
+	for i in samples.size():
+		var t := float(i) / SAMPLE_RATE
+		var total := 0.0
+		for voice in voices:
+			var freq: float = voice["freq"] * (1.0 + 0.22
+				* sin(TAU * float(voice["drift"]) * t
+					+ float(voice["phase"])))
+			voice["phase"] = float(voice["phase"]) \
+				+ TAU * freq / SAMPLE_RATE
+			var gate := 0.55 + 0.45 * sin(TAU * 0.31 * t
+				+ float(voice["drift"]) * 9.0)
+			total += (sin(float(voice["phase"]))
+				+ sin(float(voice["phase"]) * 2.7) * 0.35) \
+				* float(voice["amp"]) * gate
+		room += 0.03 * (rng.randf_range(-1.0, 1.0) - room)
+		samples[i] = total + room * 0.5
+	_lowpass(samples, 0.22)
+	_loop_seam(samples, 0.6)
+	return _make_stream(samples, 0.62, true)
+
+
+## Three descending gulps.
+static func _drink_gulp() -> AudioStreamWAV:
+	var samples := _blank(0.75)
+	var phase := 0.0
+	for gulp in 3:
+		var start := int(gulp * 0.22 * SAMPLE_RATE)
+		var length := int(0.16 * SAMPLE_RATE)
+		for i in length:
+			var index := start + i
+			if index >= samples.size():
+				break
+			var t := float(i) / length
+			var freq := lerpf(420.0, 190.0, t)
+			phase += TAU * freq / SAMPLE_RATE
+			samples[index] += sin(phase) * sin(PI * t) * 0.8 \
+				+ sin(phase * 2.0) * sin(PI * t) * 0.25
+	_lowpass(samples, 0.5)
+	return _make_stream(samples, 0.55)
+
+
+## Short lute phrase (Karplus-style decaying harmonics) for the
+## tavern musician corner.
+static func _lute_tune() -> AudioStreamWAV:
+	var notes := [293.7, 369.9, 440.0, 369.9, 329.6, 293.7, 246.9, 293.7]
+	var samples := _blank(2.6)
+	for n in notes.size():
+		var start := int(n * 0.3 * SAMPLE_RATE)
+		var freq: float = notes[n]
+		var length := int(0.85 * SAMPLE_RATE)
+		for i in length:
+			var index := start + i
+			if index >= samples.size():
+				break
+			var t := float(i) / SAMPLE_RATE
+			var env := exp(-t * 5.5)
+			samples[index] += (sin(TAU * freq * t)
+				+ sin(TAU * freq * 2.0 * t) * 0.45
+				+ sin(TAU * freq * 3.0 * t) * 0.18) * env * 0.5
+	return _make_stream(samples, 0.6)

@@ -183,7 +183,7 @@ func _build_emberford(world: Node3D) -> void:
 	world.add_child(village)
 	# Dirt plaza + paths.
 	art._cyl(village, "EmberfordPlaza", Vector3(0, 0.045, 150), 13.0, 0.09,
-		art._mat("dirt_road", Vector3(10, 10, 1), Color(1.05, 0.95, 0.8)),
+		art._mat("dirt_road", Vector3(10, 10, 1), Color(0.9, 0.84, 0.72)),
 		-1.0, Vector3.ZERO, 28, false, false)
 	# Well at the plaza heart.
 	art._cyl(village, "VillageWell", Vector3(-3, 0.55, 152), 1.15, 1.1,
@@ -199,17 +199,17 @@ func _build_emberford(world: Node3D) -> void:
 		0.05, Vector3.ZERO, 4)
 	# Houses around the plaza.
 	_house(village, Vector3(-13, 0, 141), deg_to_rad(35), 6.5, 5.5,
-		Color(1.05, 0.98, 0.88), Color(1.2, 0.5, 0.38))
+		Color(1.05, 0.98, 0.88), Color(1.02, 0.52, 0.4))
 	_house(village, Vector3(13.5, 0, 142), deg_to_rad(-32), 6.0, 5.2,
-		Color(0.98, 0.92, 0.82), Color(0.55, 0.75, 1.1))
+		Color(0.98, 0.92, 0.82), Color(0.52, 0.64, 0.92))
 	_house(village, Vector3(-15, 0, 156), deg_to_rad(88), 6.8, 5.6,
 		Color(1.02, 0.9, 0.78), Color(1.15, 0.62, 0.35), "Emberford Inn")
 	_house(village, Vector3(15, 0, 157), deg_to_rad(-88), 6.4, 5.4,
-		Color(0.95, 0.95, 0.9), Color(0.5, 0.95, 0.55))
+		Color(0.95, 0.95, 0.9), Color(0.5, 0.72, 0.52))
 	_house(village, Vector3(-9, 0, 166), deg_to_rad(160), 5.8, 5.0,
 		Color(1.0, 0.94, 0.84), Color(1.1, 0.55, 0.42))
 	_house(village, Vector3(10, 0, 167), deg_to_rad(-165), 6.2, 5.2,
-		Color(0.97, 0.9, 0.8), Color(0.62, 0.72, 1.15))
+		Color(0.97, 0.9, 0.8), Color(0.56, 0.64, 0.94))
 	# Blacksmith forge (east) with anvil, weapon rack, glowing forge.
 	var forge := _house(village, Vector3(17, 0, 148), deg_to_rad(-90),
 		7.0, 5.8, Color(0.9, 0.86, 0.8), Color(0.45, 0.42, 0.48),
@@ -313,18 +313,18 @@ func _build_willowmere(world: Node3D) -> void:
 	village.name = "WillowmereHamlet"
 	world.add_child(village)
 	art._cyl(village, "WillowmerePlaza", Vector3(-27, 0.045, 82), 10.5, 0.09,
-		art._mat("dirt_road", Vector3(8, 8, 1), Color(0.95, 0.88, 0.75)),
+		art._mat("dirt_road", Vector3(8, 8, 1), Color(0.86, 0.8, 0.68)),
 		-1.0, Vector3.ZERO, 26, false, false)
 	_house(village, Vector3(-36, 0, 74), deg_to_rad(55), 6.0, 5.2,
 		Color(0.92, 0.96, 1.0), Color(0.45, 0.68, 1.15), "Willowmere Inn")
 	_house(village, Vector3(-19, 0, 73), deg_to_rad(-40), 5.8, 5.0,
-		Color(1.0, 0.95, 0.86), Color(0.5, 0.9, 0.6))
+		Color(1.0, 0.95, 0.86), Color(0.5, 0.7, 0.54))
 	_house(village, Vector3(-37, 0, 90), deg_to_rad(115), 6.4, 5.4,
-		Color(0.96, 0.92, 0.84), Color(1.1, 0.6, 0.42))
+		Color(0.96, 0.92, 0.84), Color(0.98, 0.58, 0.44))
 	_house(village, Vector3(-18, 0, 91), deg_to_rad(-115), 5.6, 4.8,
-		Color(0.9, 0.94, 0.98), Color(0.55, 0.62, 1.1))
+		Color(0.9, 0.94, 0.98), Color(0.52, 0.58, 0.9))
 	_stall(village, Vector3(-27, 0, 76.5), deg_to_rad(180),
-		Color(0.45, 0.8, 1.1), "River Goods")
+		Color(0.48, 0.66, 0.92), "River Goods")
 	# Dock + boats on the river bank south of the hamlet.
 	for i in 6:
 		art._box(village, "DockPlank", Vector3(-27, 0.42, 66.5 - i * 1.15),
@@ -401,7 +401,7 @@ func _build_river_and_bridge(world: Node3D) -> void:
 	for bank_z in [53.6, 62.4]:
 		art._box(river, "RiverBank", Vector3(0, 0.1, bank_z),
 			Vector3(190, 0.2, 1.4),
-			art._mat("dirt_road", Vector3(30, 1, 1), Color(1.12, 1.0, 0.78)),
+			art._mat("dirt_road", Vector3(30, 1, 1), Color(0.94, 0.88, 0.72)),
 			false, Vector3.ZERO, false)
 	# Arched plank bridge carrying the road over the river.
 	var bridge_wood := art._mat("wood_planks", Vector3(1, 2, 1))
@@ -472,7 +472,8 @@ func _build_pois(world: Node3D) -> void:
 	var pois := Node3D.new()
 	pois.name = "PointsOfInterest"
 	world.add_child(pois)
-	# Roadside shrine (Heal Light unlock on discovery).
+	# Roadside shrine (Heal Light is a shrine-pilgrim quest reward
+	# / Magic Shop power now — walking here unlocks nothing).
 	var shrine := Node3D.new()
 	shrine.name = "RoadsideShrine"
 	shrine.position = Vector3(14, 0, 104)
@@ -486,7 +487,7 @@ func _build_pois(world: Node3D) -> void:
 			art._mat("marble_white", Vector3(1, 3, 1)), 0.18,
 			Vector3.ZERO, 10, true)
 	art._cyl(shrine, "ShrineRoof", Vector3(0, 4.15, 0), 3.0, 1.5,
-		art._mat("shingles", Vector3(6, 2, 1), Color(0.62, 0.72, 1.15)),
+		art._mat("shingles", Vector3(6, 2, 1), Color(0.56, 0.64, 0.94)),
 		0.1, Vector3.ZERO, 8)
 	art._sphere(shrine, "ShrineOrb", Vector3(0, 1.55, 0), 0.42,
 		art._flat(Color(1.0, 0.88, 0.45), 1.9), Vector3.ONE, false)
@@ -589,7 +590,7 @@ func _build_forests_and_hills(world: Node3D) -> void:
 			[0, 196, 44, 11], [-88, 170, 34, 10], [90, 176, 36, 11]]:
 		art._sphere(nature, "Hill", Vector3(data[0], -float(data[3]) * 0.45, data[1]),
 			float(data[2]), art._mat("grass", Vector3(14, 8, 1),
-				Color(0.72, 0.86, 0.72)),
+				Color(0.6, 0.7, 0.58)),
 			Vector3(1.25, float(data[3]) / float(data[2]) * 1.7, 1.0), false)
 	# Forest clusters flanking the road and villages.
 	var tree_spots: Array = []
@@ -633,8 +634,8 @@ func _build_forests_and_hills(world: Node3D) -> void:
 		tuft_transforms.append(Transform3D(Basis.from_euler(Vector3(
 			rng.randf_range(-0.14, 0.14), rng.randf_range(0, TAU), 0))
 			.scaled(Vector3.ONE * rng.randf_range(0.8, 1.4)), pos))
-		tuft_colors.append([Color(0.3, 0.66, 0.28), Color(0.42, 0.78, 0.32),
-			Color(0.22, 0.55, 0.24)][i % 3])
+		tuft_colors.append([Color(0.24, 0.42, 0.2), Color(0.32, 0.5, 0.24),
+			Color(0.18, 0.36, 0.18)][i % 3])
 	var tuft_mesh := CylinderMesh.new()
 	tuft_mesh.top_radius = 0.03
 	tuft_mesh.bottom_radius = 0.3
@@ -646,18 +647,12 @@ func _build_forests_and_hills(world: Node3D) -> void:
 	tuft_mesh.material = tuft_mat
 	art._scatter(nature, "NorthGrassTufts", tuft_mesh, tuft_transforms, 2,
 		tuft_colors)
-	# Distant mountains closing the southern horizon behind spawn.
-	var mountain_mat := art._mat("rock", Vector3(10, 8, 1), Color(0.46, 0.56, 0.82))
+	# Distant mountains closing the southern horizon behind spawn:
+	# same wide irregular ridges as the northern ring (v0.3.1).
 	for data in [[-96, 206, 46, 54], [-30, 224, 54, 66], [44, 218, 50, 60],
 			[104, 196, 44, 50], [-118, 120, 42, 50], [118, 108, 42, 48]]:
-		art._cyl(nature, "SouthMountain",
-			Vector3(data[0], float(data[3]) * 0.5 - 2, data[1]),
-			float(data[2]), float(data[3]), mountain_mat, 0.5,
-			Vector3.ZERO, 9, false, false)
-		art._cyl(nature, "SouthSnowCap",
-			Vector3(data[0], float(data[3]) * 0.9 - 2, data[1]),
-			float(data[2]) * 0.2, float(data[3]) * 0.22,
-			art._flat(Color(0.96, 0.97, 1.0)), 0.4, Vector3.ZERO, 9, false, false)
+		art._mountain(nature, Vector3(data[0], 0, data[1]),
+			float(data[2]), float(data[3]))
 
 
 func _spawn_road_enemies(world: Node3D) -> void:
@@ -866,7 +861,7 @@ func _build_mushroom_forest(world: Node3D) -> void:
 		Vector3(20, 0, 98), Vector3(28, 0, 93), Vector3(36, 0, 97),
 		Vector3(43, 0, 91), Vector3(48, 0, 88)]
 	_path_segments(forest, path_points, 3.2,
-		art._mat("dirt_road", Vector3(3, 8, 1), Color(1.15, 0.82, 0.55)),
+		art._mat("dirt_road", Vector3(3, 8, 1), Color(0.96, 0.78, 0.58)),
 		"MushroomPath")
 	for i in path_points.size() - 1:
 		var from_pos: Vector3 = path_points[i]
@@ -1554,7 +1549,7 @@ func _build_terrain_features(world: Node3D) -> void:
 			cliff_mat, Vector3(1, 0.72, 0.9))
 	# Mirror Lake west at (-52, 58), widening the river.
 	art._cyl(terrain, "LakeSand", Vector3(-52, 0.05, 58), 13.5, 0.1,
-		art._mat("dirt_road", Vector3(12, 12, 1), Color(1.14, 1.02, 0.8)),
+		art._mat("dirt_road", Vector3(12, 12, 1), Color(0.94, 0.88, 0.72)),
 		-1.0, Vector3.ZERO, 30, false, false)
 	art._cyl(terrain, "MirrorLake", Vector3(-52, 0.13, 58), 11.5, 0.12,
 		art._mat("water", Vector3(10, 10, 1), Color(0.45, 0.7, 1.1)),
@@ -1584,5 +1579,5 @@ func _build_terrain_features(world: Node3D) -> void:
 		art._sphere(terrain, "Hill",
 			Vector3(data[0], -float(data[3]) * 0.45, data[1]),
 			float(data[2]), art._mat("grass", Vector3(14, 8, 1),
-				Color(0.72, 0.86, 0.72)),
+				Color(0.6, 0.7, 0.58)),
 			Vector3(1.25, float(data[3]) / float(data[2]) * 1.7, 1.0), false)
