@@ -66,8 +66,14 @@ func _build() -> void:
 	_add_option_row(rows, "Graphics Quality", "quality",
 		[[-1, "Auto"], [0, "Low"], [1, "Medium"], [2, "High"],
 		[3, "Ultra"]])
-	_add_option_row(rows, "FPS Limit", "fps_limit",
-		[[30, "30"], [60, "60"], [120, "120"], [0, "Unlimited"]])
+	# Render scale is a cap (60-100%): it can only lower the tier /
+	# Auto dynamic resolution, never raise it. See Settings.
+	_add_slider_row(rows, "Render Scale (cap)", "render_scale", 0.6, 1.0, 0.05)
+	_add_option_row(rows, "Shadows", "shadow_mode",
+		[["off", "Off"], ["blob", "Blob"], ["dynamic", "Dynamic"]])
+	_add_option_row(rows, "Target FPS", "fps_limit",
+		[[30, "30 Battery"], [60, "60 Smooth"], [120, "120"],
+		[0, "Unlimited"]])
 	_add_option_row(rows, "Camera", "camera_mode",
 		[["fpp", "First Person"], ["tpp", "Third Person"]])
 	_add_option_row(rows, "Sword Grip", "grip_style",

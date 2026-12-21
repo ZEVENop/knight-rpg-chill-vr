@@ -42,19 +42,7 @@ func _ready() -> void:
 	safe_margin = 0.04
 	_phys_prev_pos = global_position
 	_phys_curr_pos = global_position
-	var mi := MeshInstance3D.new()
-	mi.name = "BlobShadow"
-	var quad := PlaneMesh.new()
-	quad.size = Vector2(1.5, 2.4)
-	var mat := StandardMaterial3D.new()
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.albedo_color = Color(0, 0, 0, 0.32)
-	quad.material = mat
-	mi.mesh = quad
-	mi.position.y = 0.03
-	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(mi)
+	CombatVFX.contact_shadow(self, 0.75, 1.2, 0.32)
 
 
 func get_interact_prompt() -> String:

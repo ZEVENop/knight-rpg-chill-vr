@@ -5,8 +5,9 @@ extends CanvasLayer
 ##
 ## Performance (v0.3.1): the 3D world is frozen and hidden behind
 ## the title (PerfManager.enter_title_mode) — rendering the live
-## village behind a menu was the title lag. A cheap painted 2D
-## backdrop (gradient sky, moon, castle silhouette) replaces it, so
+## village behind a menu was the title lag. The painted splash
+## art (assets/icon/splash.png, cover-cropped + dimmed for menu
+## legibility; procedural backdrop as fallback) replaces it, so
 ## taps respond instantly. The intro theme plays from
 ## AudioManager's replaceable slot; controls stay locked until the
 ## journey begins.
@@ -88,13 +89,31 @@ func _dim() -> void:
 class TitleBackdrop:
 	extends Control
 
+	var _splash: Texture2D
+
 	func _init() -> void:
 		resized.connect(queue_redraw)
+		if ResourceLoader.exists("res://assets/icon/splash.png"):
+			_splash = load("res://assets/icon/splash.png")
 
 	func _draw() -> void:
 		var w := size.x
 		var h := size.y
 		if w < 10.0 or h < 10.0:
+			return
+		if _splash != null:
+			# Cover-crop the splash art to any aspect, then dim
+			# (stronger behind the centred menu panel) so the
+			# title/buttons stay readable on phone + desktop.
+			var tex_size := _splash.get_size()
+			var scale_factor := maxf(w / tex_size.x, h / tex_size.y)
+			var drawn := tex_size * scale_factor
+			draw_texture_rect(_splash,
+				Rect2((Vector2(w, h) - drawn) * 0.5, drawn), false)
+			draw_rect(Rect2(0, 0, w, h), Color(0.02, 0.03, 0.07, 0.38))
+			var panel_w := minf(w * 0.62, 760.0)
+			draw_rect(Rect2((w - panel_w) * 0.5, 0, panel_w, h),
+				Color(0.02, 0.03, 0.07, 0.30))
 			return
 		var top := Color(0.05, 0.08, 0.20)
 		var horizon := Color(0.52, 0.31, 0.24) # muted dusk, no salmon wash

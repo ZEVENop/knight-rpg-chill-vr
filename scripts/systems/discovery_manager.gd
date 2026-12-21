@@ -329,7 +329,7 @@ func discover_viewpoint(viewpoint_id: String) -> bool:
 
 func _wind_gust_and_swell(at_pos: Vector3) -> void:
 	AudioManager.play_sfx("whirlwind", -13.0)
-	var weather := get_tree().get_first_node_in_group("weather_system")
+	var weather := get_tree().get_first_node_in_group("weather_system_v2")
 	if weather != null and weather.has_method("gust_at"):
 		weather.gust_at(at_pos)
 	# Music swell: +4 dB on the Music bus, easing back over ~3 s.

@@ -2,10 +2,12 @@ class_name DemonKing
 extends CharacterBody3D
 ## DemonKing — simple two-phase boss for the fortress arena.
 ##
-## Entering the arena trigger calls start_boss(), which forces Mission
-## Mode (Chill Mode cannot skip the finale) and shows the boss bar via
-## signals the HUD listens to. Defeat sets the world flag and completes
-## the final quest.
+## v0.3.9: he waits on the floor-3 throne dais. The arena trigger
+## (floor 3 only, gated in main.gd) calls start_boss() in Mission
+## Mode; Chill Mode stays peaceful on entry and is never forced
+## into Mission Mode — only attacking him on floor 3 provokes the
+## fight. Shows the boss bar via signals the HUD listens to.
+## Defeat sets the world flag and completes the final quest.
 
 const LocomotionScript := preload("res://scripts/characters/locomotion.gd")
 
@@ -58,7 +60,11 @@ func start_boss() -> void:
 	AudioManager.play_sfx_3d("demon_roar", global_position, 0.0, 0.02)
 	AudioManager.set_music_mode(AudioManager.MusicMode.BOSS)
 	GameState.boss_active = true
-	GameState.force_mission_mode()
+	# Chill promise: a provoked fight in Chill never forces
+	# Mission Mode (main.gd also keeps the arena trigger from
+	# starting the fight at all while chilling).
+	if not GameState.is_chill():
+		GameState.force_mission_mode()
 	boss_started.emit()
 	boss_hp_changed.emit(hp, max_hp)
 
@@ -67,7 +73,9 @@ func take_damage(amount: float, _stun_seconds: float = 0.0,
 		crit: bool = false) -> void:
 	if is_defeated:
 		return
-	if not is_active:
+	# Aggro + boss bar only when the player is on floor 3 with
+	# him; damage from the hall/gallery below never wakes him.
+	if not is_active and _player_on_throne_floor():
 		start_boss()
 	hp = clampf(hp - amount, 0.0, max_hp)
 	boss_hp_changed.emit(hp, max_hp)
@@ -90,6 +98,18 @@ func take_damage(amount: float, _stun_seconds: float = 0.0,
 		AudioManager.play_sfx_3d("demon_laugh", global_position, -2.0, 0.02)
 	if hp <= 0.0:
 		_defeat()
+
+
+## True when the player is up on the throne floor (Y10) inside
+## the keep footprint. No player node (unit tests) counts as
+## present so direct take_damage calls still behave.
+func _player_on_throne_floor() -> bool:
+	var player := get_tree().get_first_node_in_group("player") as Node3D
+	if player == null:
+		return true
+	var p := player.global_position
+	return p.y >= 8.5 and absf(p.x) <= 14.5 \
+		and p.z >= -130.5 and p.z <= -107.5
 
 
 func _defeat() -> void:
@@ -212,6 +232,7 @@ func _slam() -> void:
 	AudioManager.play_sfx_3d("boss_slam", global_position, 0.0, 0.02)
 	CombatVFX.burst(self, Vector3(0, 0.5, 0), Color(0.85, 0.35, 0.9), 46, 4.2)
 	CombatVFX.ring(self, Vector3(0, 0.25, 0), Color(1.0, 0.4, 0.3), 5.2)
+	CombatVFX.shake(self, 0.06, 0.35) # boss slam camera shake
 	if _player != null:
 		var distance := global_position.distance_to(_player.global_position)
 		if distance <= 5.4:

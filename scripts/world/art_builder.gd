@@ -376,13 +376,44 @@ func _torch_light(parent: Node, pos: Vector3, color: Color, energy: float,
 	return light
 
 
+var _flame_count: int = 0
+
+
+## Swaying billboard flame (v0.4.0, replaces the old cones):
+## two shader quads (outer tint + hot core) that always face
+## the camera, plus tier-scaled embers on the first 28 fires.
+## Lights stay with _torch_light (quality_lights, flickering),
+## so the light cap / tier behaviour is unchanged.
 func _flame(parent: Node, pos: Vector3, scale_factor: float = 1.0,
 		color: Color = Color(1.0, 0.55, 0.15)) -> void:
-	_cyl(parent, "FlameOuter", pos, 0.3 * scale_factor, 0.95 * scale_factor,
-		_flat(color, 3.1), 0.02, Vector3.ZERO, 8, false, false)
-	_cyl(parent, "FlameInner", pos + Vector3(0, -0.08, 0), 0.17 * scale_factor,
-		0.65 * scale_factor, _flat(Color(1.0, 0.82, 0.38), 3.6), 0.02,
-		Vector3.ZERO, 8, false, false)
+	var holder := Node3D.new()
+	holder.name = "Flame"
+	holder.position = pos
+	parent.add_child(holder)
+	_flame_count += 1
+	var phase := float(_flame_count) * 1.37
+	var specs := [
+		[0.72, 1.05, color, 1.9],
+		[0.42, 0.78, Color(1.2, 1.05, 0.8), 2.6],
+	]
+	for i in specs.size():
+		var spec: Array = specs[i]
+		var mi := MeshInstance3D.new()
+		mi.name = "FlameLayer%d" % i
+		var quad := QuadMesh.new()
+		quad.size = Vector2(float(spec[0]) * scale_factor,
+			float(spec[1]) * scale_factor)
+		quad.material = Campfire.flame_material(spec[2],
+			float(spec[3]), phase + float(i) * 1.7)
+		mi.mesh = quad
+		mi.position.y = -0.12 * scale_factor if i == 1 else 0.0
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mi.visibility_range_end = 65.0
+		mi.visibility_range_end_margin = 12.0
+		holder.add_child(mi)
+	if _flame_count <= 28:
+		CombatVFX.embers(holder, Vector3(0, 0.25 * scale_factor, 0),
+			color, 10)
 
 
 func _banner(parent: Node, pos: Vector3, rot_y: float, blue: bool = false,
@@ -1191,16 +1222,29 @@ func _build_exterior(main: Node3D) -> void:
 				-1.0, Vector3.ZERO, 14, true)
 		for skirt in [[Vector3(-13, 0.12, -88), Vector3(18.6, 0.85, 2.7)],
 				[Vector3(13, 0.12, -88), Vector3(18.6, 0.85, 2.7)],
-				[Vector3(0, 0.12, -116), Vector3(44.6, 0.85, 2.7)],
+				# Split around the v0.3.9 keep (was one 44.6 course
+				# at z=-116 slicing through the keep interior).
+				[Vector3(-19.3, 0.12, -116), Vector3(5.4, 0.85, 2.7)],
+				[Vector3(19.3, 0.12, -116), Vector3(5.4, 0.85, 2.7)],
 				[Vector3(-22, 0.12, -102), Vector3(2.7, 0.85, 30.6)],
 				[Vector3(22, 0.12, -102), Vector3(2.7, 0.85, 30.6)],
-				[Vector3(0, 0.12, -112), Vector3(16.6, 0.85, 7.6)]]:
+				# v0.3.9 enterable keep (FortressBuilder): skirting
+				# split around the 6.4 m doorway (x[-3.2,3.2] at
+				# z=-108.9 stays clear) + side/back plinth courses.
+				# Flush with the inner wall faces: plinth reads
+				# outside, never a ledge snagging the hall/stairs.
+				[Vector3(-8.6, 0.12, -108.75), Vector3(10.8, 0.85, 1.7)],
+				[Vector3(8.6, 0.12, -108.75), Vector3(10.8, 0.85, 1.7)],
+				[Vector3(-13.45, 0.12, -119.1), Vector3(1.7, 0.85, 21.8)],
+				[Vector3(13.45, 0.12, -119.1), Vector3(1.7, 0.85, 21.8)],
+				[Vector3(0, 0.12, -129.45), Vector3(28.6, 0.85, 1.7)]]:
 			_box(fortress, "FortressSkirting", skirt[0], skirt[1],
 				_mat("castle_stone", Vector3(8, 1, 1), Color(0.5, 0.48, 0.56)),
 				true)
 		_banner(fortress, Vector3(-8, 8.6, -86.7), 0.0, true, 1.5)
 		_banner(fortress, Vector3(8, 8.6, -86.7), 0.0, true, 1.5)
-		_banner(fortress, Vector3(0, 9.6, -108.2), 0.0, true, 1.7)
+		# Above the new keep doorway arch (was on the old Keep face).
+		_banner(fortress, Vector3(0, 14.4, -107.95), 0.0, true, 1.7)
 		for side in [-1.0, 1.0]:
 			var pos := Vector3(side * 5.6, 0, -85.5)
 			_cyl(fortress, "DarkBrazier", pos + Vector3(0, 0.8, 0), 0.55, 1.6,

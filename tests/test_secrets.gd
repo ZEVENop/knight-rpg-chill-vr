@@ -31,7 +31,7 @@ func _initialize() -> void:
 	var manager: Node = get_first_node_in_group("discovery_manager")
 	_check("discovery manager exists", manager != null)
 	_check("weather system exists",
-		get_first_node_in_group("weather_system") != null)
+		get_first_node_in_group("weather_system_v2") != null)
 	_check("5 beacon towers built",
 		get_nodes_in_group("secret_beacons").size() == 5)
 	if manager == null:

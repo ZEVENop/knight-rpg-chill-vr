@@ -30,6 +30,36 @@ func _ready() -> void:
 	# v0.2 visual overhaul: throne hall, castle, detailed textures,
 	# armoured characters, FPP hands, mission props.
 	_art = ArtBuilder.build(self)
+	# v0.3.9 Dark Fortress 3-level castle: enterable keep (entry
+	# hall / gallery / throne hall), guards, Demon King on the
+	# floor-3 dais. Built here, before enemy signal wiring below
+	# and PerfManager/Settings quality, so guards and lights
+	# register exactly like the art/open-world builders'.
+	var fortress_builder := Node3D.new()
+	fortress_builder.name = "FortressBuilder"
+	fortress_builder.set_script(load(
+		"res://scripts/world/fortress_builder.gd"))
+	add_child(fortress_builder)
+	fortress_builder.setup(self, _art)
+	# v0.4.0 Living World: dragon cavern + haunted forests east,
+	# Adventurers' Guild HQ, merchant caravans, roaming AI
+	# adventurers, bounty/ID-card systems. Same hook point as
+	# the fortress so enemies/lights register identically.
+	var living_world := Node3D.new()
+	living_world.name = "LivingWorldBuilder"
+	living_world.set_script(load(
+		"res://scripts/world/living_world_builder.gd"))
+	add_child(living_world)
+	living_world.setup(self, _art)
+	# v0.4.0 imported-model dressing (animals/town houses/camps/
+	# tavern food/haunted-forest nature/ruins/golem/blade traps).
+	# Same hook point: before enemy wiring + quality passes.
+	var model_dressing := Node3D.new()
+	model_dressing.name = "ModelDressingBuilder"
+	model_dressing.set_script(load(
+		"res://scripts/world/model_dressing_builder.gd"))
+	add_child(model_dressing)
+	model_dressing.setup(self, _art)
 	# Campfire sitting / sleep / tavern drinks + enterable tavern,
 	# inn bedroom and cottage interiors (external controllers, so
 	# player/locomotion code stays untouched).
@@ -122,6 +152,22 @@ func _ready() -> void:
 	landmarks.set_script(load(
 		"res://scripts/world/landmarks_builder.gd"))
 	add_child(landmarks)
+	# v0.4.0 imported 3D models + Player Home + minimap
+	# (external controllers; enemy visual replacement is deferred
+	# so every builder's enemies exist first).
+	var model_world := Node3D.new()
+	model_world.name = "ModelWorld"
+	model_world.set_script(load("res://scripts/world/model_world.gd"))
+	add_child(model_world)
+	model_world.setup(self, _art)
+	var player_home := Node3D.new()
+	player_home.name = "PlayerHome"
+	player_home.set_script(load("res://scripts/world/player_home.gd"))
+	add_child(player_home)
+	player_home.setup(self, _art)
+	var minimap := Minimap.new()
+	minimap.name = "Minimap"
+	add_child(minimap)
 	_setup_title_flow()
 
 
@@ -188,7 +234,7 @@ func _on_enemy_died(enemy: Node) -> void:
 
 func _on_boss_defeated() -> void:
 	var boss := get_tree().get_first_node_in_group("boss")
-	var pos := Vector3(8, 0.4, -104)
+	var pos := Vector3(0, 10.6, -125.7) # floor-3 dais fallback
 	if boss != null:
 		pos = boss.global_position
 	for i in 6:
@@ -342,6 +388,16 @@ func _apply_pixel_materials(node: Node) -> void:
 
 func _on_boss_arena_entered(body: Node3D) -> void:
 	if not body.is_in_group("player"):
+		return
+	# Trigger volume is floor-3 only (FortressBuilder resized it);
+	# belt-and-braces floor check so the boss can never aggro
+	# from the entry hall or gallery.
+	if body.global_position.y < 8.5:
+		return
+	# Chill Mode stays peaceful: entering the throne hall never
+	# forces the boss fight (or Mission Mode). Attacking the
+	# Demon King on floor 3 still provokes him (boss script).
+	if GameState.is_chill():
 		return
 	if not GameState.get_flag("fortress_unlocked"):
 		return

@@ -48,6 +48,8 @@ func _ready() -> void:
 	_wander_target = _home
 	add_to_group("enemies")
 	add_to_group("enemy_" + enemy_type)
+	var blob_r := 0.95 if enemy_type in ["spore_brute", "cursed_tree"] else 0.55
+	CombatVFX.contact_shadow(self, blob_r, blob_r)
 	GameState.mode_changed.connect(_on_mode_changed)
 	_hp_bar = HealthBar3D.new()
 	_hp_bar.position = Vector3(0, 2.35 if enemy_type != "spore_brute"

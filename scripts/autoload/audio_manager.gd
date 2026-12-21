@@ -1,7 +1,14 @@
 extends Node
-## AudioManager — synthesized SFX, ambience and generative music.
+## AudioManager — file SFX (v0.4.0 bundle), synth fallback,
+## ambience and generative music.
 ##
-## All sound is generated in code (SfxSynth): sword whooshes, clangs,
+## One-shot SFX come from the MIT-licensed fantasy pack in
+## res://assets/audio/sfx/ (see FILE_SFX; credits in
+## CREDITS_AND_LICENSES.txt). Any name without a file — or whose
+## file is missing in a text-only snapshot — falls back to the
+## synthesized SfxSynth stream, so nothing ever goes silent.
+## Ambience loops, birds/owl, horse and the lute sequencer stay
+## synthesized: sword whooshes, clangs,
 ## footsteps, hoofbeats, UI blips, fire/water/wind loops, birds and
 ## crickets, plus a Karplus-Strong lute sequencer for Chill / Mission
 ## / Boss music. Buses: Master / Music / SFX / Ambience, volumes and
@@ -23,6 +30,117 @@ const INTRO_THEME_PATHS: Array[String] = [
 ]
 
 enum MusicMode { NONE, TITLE, CHILL, MISSION, BOSS }
+
+# v0.4.0 file SFX: play_sfx name -> [path under assets/audio/sfx/,
+# pitch multiplier, gain dB]. Pitch/gain let one recording serve
+# several voices (imp vs brute vs boss). Missing file -> SfxSynth.
+const SFX_DIR := "res://assets/audio/sfx/"
+const FILE_SFX: Dictionary = {
+	# Melee / combat
+	"swing_1": ["melee/sh_fantasy_light-cut_short-sword.ogg", 1.0, 0.0],
+	"swing_2": ["melee/sh_fantasy_twin-blade-combo_quick-riposte.ogg", 1.0, 0.0],
+	"swing_3": ["melee/sh_fantasy_heavy-cleave_longsword.ogg", 1.0, 0.0],
+	"enemy_attack": ["projectiles/sh_fantasy_throwing-knife_close-pass.ogg", 0.9, 0.0],
+	"power_slash": ["melee/sh_fantasy_heavy-cleave_longsword.ogg", 0.88, 1.0],
+	"whirlwind": ["melee/sh_fantasy_twin-blade-combo_quick-riposte.ogg", 0.92, 1.0],
+	"draw_blade": ["melee/sh_fantasy_draw-blade_long-draw.ogg", 1.0, 0.0],
+	"sheathe_blade": ["melee/sh_fantasy_sheathe-blade_metal-mouth.ogg", 1.0, 0.0],
+	"hit_flesh": ["hits/sh_fantasy_blunt-hit_leather.ogg", 1.0, 0.0],
+	"hit_armor": ["hits/sh_fantasy_blade-hit_heavy-hit.ogg", 1.0, 0.0],
+	"crit_hit": ["hits/sh_fantasy_critical-hit_steel-burst.ogg", 1.0, 0.0],
+	"block_clang": ["melee/sh_fantasy_steel-parry_thin-blade.ogg", 1.0, 0.0],
+	"shield_bash": ["hits/sh_fantasy_armor-ricochet_brass.ogg", 0.85, 1.0],
+	"boss_slam": ["hits/sh_fantasy_knockdown_stone.ogg", 0.8, 2.0],
+	"dwarf_slam": ["hits/sh_fantasy_knockdown_stone.ogg", 0.95, 1.0],
+	"stagger": ["hits/sh_fantasy_stagger_armor-stumble.ogg", 1.0, 0.0],
+	"arrow_hit": ["projectiles/sh_fantasy_arrow-impact_wooden-shield.ogg", 1.0, 0.0],
+	"bow_shoot": ["projectiles/sh_fantasy_arrow-release_heavy-shaft.ogg", 1.0, 0.0],
+	"bow_draw": ["projectiles/sh_fantasy_bow-draw_yew-longbow.ogg", 1.0, 0.0],
+	"bolt_deflect": ["projectiles/sh_fantasy_bolt-deflect_plate.ogg", 1.0, 0.0],
+	"sling_stone": ["projectiles/sh_fantasy_sling-stone_low-orbit.ogg", 1.0, 0.0],
+	# Creatures / voices
+	"demon_roar": ["creatures/sh_fantasy_boss-roar_frost-wyrm.ogg", 1.0, 1.0],
+	"boss_telegraph": ["creatures/sh_fantasy_boss-roar_frost-wyrm.ogg", 0.72, 0.0],
+	"brute_growl": ["creatures/sh_fantasy_boss-roar_frost-wyrm.ogg", 0.62, -2.0],
+	"goblin_growl": ["creatures/sh_fantasy_goblin-hurt_short-grunt.ogg", 0.78, 0.0],
+	"imp_growl": ["creatures/sh_fantasy_goblin-hurt_short-grunt.ogg", 1.35, 0.0],
+	"player_hurt": ["creatures/sh_fantasy_goblin-hurt_short-grunt.ogg", 0.92, 0.0],
+	"enemy_hurt": ["creatures/sh_fantasy_goblin-hurt_short-grunt.ogg", 1.05, 0.0],
+	"imp_hurt": ["creatures/sh_fantasy_slime-bounce_fresh.ogg", 1.2, 0.0],
+	"enemy_death": ["creatures/sh_fantasy_creature-fall_husk.ogg", 1.0, 0.0],
+	"imp_death": ["creatures/sh_fantasy_slime-burst_caustic-burst.ogg", 1.1, 0.0],
+	"skeleton_rattle": ["creatures/sh_fantasy_skeleton-break_fingers.ogg", 1.15, -2.0],
+	"skeleton_death": ["creatures/sh_fantasy_skeleton-break_fingers.ogg", 0.9, 1.0],
+	"slime_bounce": ["creatures/sh_fantasy_slime-bounce_fresh.ogg", 1.0, 0.0],
+	# Movement
+	"step_grass": ["movement/sh_fantasy_grass-step_tall-grass.ogg", 1.0, -2.0],
+	"step_stone": ["movement/sh_fantasy_stone-step_rock-shelf.ogg", 1.0, -2.0],
+	"step_wood": ["movement/sh_fantasy_wood-step_bridge.ogg", 1.0, -2.0],
+	"step_snow": ["movement/sh_fantasy_snow-step_wet-snow.ogg", 1.0, -2.0],
+	"step_water": ["movement/sh_fantasy_puddle-step_shallow.ogg", 1.0, -2.0],
+	"jump": ["movement/sh_fantasy_move-or-land_sidestep.ogg", 1.15, -3.0],
+	"land": ["movement/sh_fantasy_move-or-land_sidestep.ogg", 0.85, 0.0],
+	"dash": ["movement/sh_fantasy_move-or-land_sidestep.ogg", 1.3, -1.0],
+	# Spells / wards
+	"fire_blade": ["elements/sh_fantasy_fire-charge_torch.ogg", 1.0, 0.0],
+	"fireball_cast": ["elements/sh_fantasy_fire-charge_torch.ogg", 0.9, 0.0],
+	"fireball_hit": ["elements/sh_fantasy_fireball-burst_molten-core.ogg", 1.0, 1.0],
+	"arcane_pulse": ["elements/sh_fantasy_arcane-pulse_wisp.ogg", 1.0, 0.0],
+	"ice_cast": ["elements/sh_fantasy_ice-gather_glacier.ogg", 1.0, 0.0],
+	"ice_hit": ["elements/sh_fantasy_ice-fracture_chips.ogg", 1.0, 0.0],
+	"lightning": ["elements/sh_fantasy_lightning-strike_storm-rod.ogg", 1.0, 1.0],
+	"heal_light": ["wards/sh_fantasy_heal_herbal-glow.ogg", 1.0, 0.0],
+	"class_heal": ["wards/sh_fantasy_revive_spirit-call.ogg", 1.0, 0.0],
+	"rest_chime": ["wards/sh_fantasy_blessing_agility.ogg", 0.95, 0.0],
+	"blessing": ["wards/sh_fantasy_blessing_agility.ogg", 1.0, 0.0],
+	"curse": ["wards/sh_fantasy_curse_hex.ogg", 1.0, 0.0],
+	"shield_raise": ["wards/sh_fantasy_shield-raise_sanctuary.ogg", 1.0, 0.0],
+	"shield_shatter": ["wards/sh_fantasy_shield-shatter_bronze-dome.ogg", 1.0, 0.0],
+	# UI / quests / loot
+	"ui_click": ["dungeon/sh_fantasy_iron-latch_barred-lid.ogg", 1.25, -7.0],
+	"ui_hover": ["dungeon/sh_fantasy_key-turn_iron-key.ogg", 1.3, -9.0],
+	"dialogue_blip": ["loot/sh_fantasy_item-drop_wooden-item.ogg", 1.45, -7.0],
+	"settings_tick": ["dungeon/sh_fantasy_iron-latch_barred-lid.ogg", 1.5, -9.0],
+	"board_open": ["dungeon/sh_fantasy_wood-chest_pine.ogg", 1.0, -2.0],
+	"shop_error": ["wards/sh_fantasy_curse_hex.ogg", 1.1, -6.0],
+	"quest_accept": ["loot/sh_fantasy_discover-area_quiet-glade.ogg", 1.0, 0.0],
+	"quest_complete": ["loot/sh_fantasy_secret-revealed_puzzle-solved.ogg", 1.0, 0.0],
+	"level_up": ["loot/sh_fantasy_legendary-reward_ancient-crown.ogg", 1.0, 0.0],
+	"discover": ["loot/sh_fantasy_discover-area_quiet-glade.ogg", 1.08, 0.0],
+	"secret_revealed": ["loot/sh_fantasy_secret-revealed_puzzle-solved.ogg", 1.0, 0.0],
+	"name_confirm": ["loot/sh_fantasy_rare-reward_emerald-arc.ogg", 1.0, 0.0],
+	"class_select": ["wards/sh_fantasy_blessing_agility.ogg", 1.05, 0.0],
+	"intro_whoosh": ["loot/sh_fantasy_portal-open_crystal-arch.ogg", 1.0, 0.0],
+	"portal_open": ["loot/sh_fantasy_portal-open_crystal-arch.ogg", 1.0, 0.0],
+	"coin": ["loot/sh_fantasy_item-drop_wooden-item.ogg", 1.3, -3.0],
+	"coin_pickup": ["loot/sh_fantasy_rare-reward_emerald-arc.ogg", 1.15, -3.0],
+	"buy": ["loot/sh_fantasy_item-drop_wooden-item.ogg", 1.1, -2.0],
+	"sell": ["loot/sh_fantasy_item-drop_wooden-item.ogg", 0.95, -2.0],
+	"loot": ["loot/sh_fantasy_item-drop_wooden-item.ogg", 1.15, -2.0],
+	"loot_pickup": ["dungeon/sh_fantasy_wood-chest_pine.ogg", 1.1, -2.0],
+	"chest_open": ["dungeon/sh_fantasy_wood-chest_pine.ogg", 1.0, 0.0],
+	# World / dungeon / gathering
+	"door_creak": ["dungeon/sh_fantasy_iron-gate_opening.ogg", 1.0, -1.0],
+	"cell_unlock": ["dungeon/sh_fantasy_key-turn_iron-key.ogg", 1.0, 0.0],
+	"trap_trigger": ["dungeon/sh_fantasy_trap-trigger_spring-blade.ogg", 1.0, 0.0],
+	"pressure_plate": ["dungeon/sh_fantasy_pressure-plate_chain-release.ogg", 1.0, 0.0],
+	"campfire_flare": ["gathering/sh_fantasy_campfire_bark-flare.ogg", 1.0, 0.0],
+	"chop_tree": ["gathering/sh_fantasy_chop-tree_ancient-trunk.ogg", 1.0, 0.0],
+	"mine_ore": ["gathering/sh_fantasy_mine-ore_slate.ogg", 1.0, 0.0],
+	"smith_hit": ["gathering/sh_fantasy_smith-work_anvil-hit.ogg", 1.0, 0.0],
+	"cast_line": ["gathering/sh_fantasy_cast-line_reed-bank.ogg", 1.0, 0.0],
+	"hook_fish": ["gathering/sh_fantasy_hook-fish_minnow.ogg", 1.0, 0.0],
+	"potion_gulp": ["wards/sh_fantasy_heal_herbal-glow.ogg", 1.1, -2.0],
+	"drink_gulp": ["wards/sh_fantasy_heal_herbal-glow.ogg", 0.9, -3.0],
+	"mug_clink": ["hits/sh_fantasy_armor-ricochet_brass.ogg", 1.55, -7.0],
+}
+# Positional loops that use a file (looped); the rest stay synth.
+const FILE_LOOPS: Dictionary = {
+	"campfire_loop": "gathering/sh_fantasy_campfire_bark-flare.ogg",
+	"fire_loop": "gathering/sh_fantasy_campfire_bark-flare.ogg",
+}
+var _file_stream_cache: Dictionary = {}
+
 
 var music_mode: int = MusicMode.NONE
 
@@ -154,16 +272,46 @@ func has_intro_theme() -> bool:
 # SFX playback
 # ------------------------------------------------------------------
 
-## Play a synthesized sound with slight pitch/volume variation so
+
+## Stream for a play_sfx name: bundled file when mapped + present,
+## otherwise the SfxSynth fallback. Returns [stream, pitch, gain_db].
+func _stream_for(sound_name: String) -> Array:
+	if FILE_SFX.has(sound_name):
+		var spec: Array = FILE_SFX[sound_name]
+		var path: String = SFX_DIR + String(spec[0])
+		if not _file_stream_cache.has(path):
+			_file_stream_cache[path] = load(path) \
+				if ResourceLoader.exists(path) else null
+		var stream: AudioStream = _file_stream_cache[path]
+		if stream != null:
+			return [stream, float(spec[1]), float(spec[2])]
+	return [SfxSynth.stream(sound_name), 1.0, 0.0]
+
+
+## Probe helpers (tests / credits): is this name file-backed, and
+## where does it live? Empty path = synth fallback.
+func file_sfx_path(sound_name: String) -> String:
+	if FILE_SFX.has(sound_name):
+		return SFX_DIR + String(FILE_SFX[sound_name][0])
+	return ""
+
+
+func file_sfx_names() -> Array:
+	return FILE_SFX.keys()
+
+## Play a sound (file or synth) with slight pitch/volume variation so
 ## repeats never sound identical.
 func play_sfx(sound_name: String, volume_db: float = 0.0,
 		pitch_variation: float = 0.07) -> void:
 	var player := _sfx_pool[_sfx_pool_index]
 	_sfx_pool_index = (_sfx_pool_index + 1) % _sfx_pool.size()
 	player.bus = "SFX"
-	player.stream = SfxSynth.stream(sound_name)
-	player.volume_db = volume_db + _rng.randf_range(-1.2, 1.2)
-	player.pitch_scale = 1.0 + _rng.randf_range(-pitch_variation, pitch_variation)
+	var spec := _stream_for(sound_name)
+	player.stream = spec[0]
+	player.volume_db = volume_db + float(spec[2]) \
+		+ _rng.randf_range(-1.2, 1.2)
+	player.pitch_scale = float(spec[1]) \
+		* (1.0 + _rng.randf_range(-pitch_variation, pitch_variation))
 	player.play()
 
 
@@ -171,10 +319,13 @@ func play_sfx_3d(sound_name: String, world_position: Vector3,
 		volume_db: float = 0.0, pitch_variation: float = 0.07) -> void:
 	var player := _sfx_3d_pool[_sfx_3d_index]
 	_sfx_3d_index = (_sfx_3d_index + 1) % _sfx_3d_pool.size()
-	player.stream = SfxSynth.stream(sound_name)
-	player.global_position = world_position
-	player.volume_db = volume_db + _rng.randf_range(-1.2, 1.2)
-	player.pitch_scale = 1.0 + _rng.randf_range(-pitch_variation, pitch_variation)
+	var spec := _stream_for(sound_name)
+	player.stream = spec[0]
+	player.position = world_position
+	player.volume_db = volume_db + float(spec[2]) \
+		+ _rng.randf_range(-1.2, 1.2)
+	player.pitch_scale = float(spec[1]) \
+		* (1.0 + _rng.randf_range(-pitch_variation, pitch_variation))
 	player.play()
 
 
@@ -187,8 +338,8 @@ func add_positional_loop(loop_id: String, stream_name: String,
 	var player := AudioStreamPlayer3D.new()
 	player.name = "Loop_" + loop_id
 	player.bus = "Ambience"
-	player.stream = SfxSynth.stream(stream_name)
-	player.global_position = world_position
+	player.stream = _loop_stream_for(stream_name)
+	player.position = world_position
 	player.volume_db = volume_db
 	player.unit_size = 2.4
 	player.max_distance = max_distance
@@ -197,6 +348,28 @@ func add_positional_loop(loop_id: String, stream_name: String,
 	player.play()
 	_positional_loops[loop_id] = player
 
+
+
+## Looping stream: campfire/fire use the bundled recording looped
+## (duplicated so the one-shot cache stays unlooped); water, wind
+## and tavern murmur keep their seamless synth loops.
+func _loop_stream_for(stream_name: String) -> AudioStream:
+	if FILE_LOOPS.has(stream_name):
+		var path: String = SFX_DIR + String(FILE_LOOPS[stream_name])
+		var key := path + "#loop"
+		if not _file_stream_cache.has(key):
+			var base: AudioStream = load(path) \
+				if ResourceLoader.exists(path) else null
+			if base is AudioStreamOggVorbis:
+				var looped := (base as AudioStreamOggVorbis).duplicate() \
+					as AudioStreamOggVorbis
+				looped.loop = true
+				_file_stream_cache[key] = looped
+			else:
+				_file_stream_cache[key] = base
+		if _file_stream_cache[key] != null:
+			return _file_stream_cache[key]
+	return SfxSynth.stream(stream_name)
 
 func positional_loop_count() -> int:
 	return _positional_loops.size()

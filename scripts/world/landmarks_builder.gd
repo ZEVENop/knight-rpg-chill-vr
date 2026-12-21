@@ -73,6 +73,12 @@ func _ready() -> void:
 		_apply_quality())
 	_apply_quality()
 	_clear_road_stones()
+	# Atmosphere: mushroom spores + fortress ash wisps (cheap,
+	# tier-scaled inside CombatVFX, perf-culled by distance).
+	CombatVFX.spores(self, Vector3(53, 1.0, 96), 30, 14.0)
+	CombatVFX.spores(self, Vector3(46, 1.0, 112), 22, 10.0)
+	CombatVFX.wisps(self, Vector3(0, 1.4, -96), Color(0.62, 0.6, 0.7, 0.45), 26, 16.0)
+	CombatVFX.wisps(self, Vector3(0, 2.0, -112), Color(0.55, 0.5, 0.65, 0.4), 22, 13.0)
 
 
 ## Existing road-edge stones read as giant white spheres ON the

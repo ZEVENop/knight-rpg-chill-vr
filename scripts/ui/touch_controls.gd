@@ -220,6 +220,41 @@ func _refresh_context() -> void:
 			(_player as Node3D).global_position) < 7.0
 
 
+## PUBG-style FPP/TPP segmented toggle above the left joystick.
+## Returns the segment rect; left half FPP, right half TPP.
+func _camera_segment_rect() -> Rect2:
+	var s := _view_size()
+	var unit := minf(s.x / 1280.0, s.y / 720.0)
+	var width := 184.0 * unit
+	var height := 46.0 * unit
+	# Centred over the joystick home (150, bottom-140, r=100).
+	return Rect2(150.0 * unit - width * 0.5,
+		s.y - 140.0 * unit - 100.0 * unit - height - 14.0 * unit,
+		width, height)
+
+
+func _camera_segment_at(point: Vector2) -> String:
+	var rect := _camera_segment_rect()
+	if not rect.has_point(point):
+		return ""
+	return "fpp" if point.x < rect.position.x + rect.size.x * 0.5 else "tpp"
+
+
+## Switch through the existing player camera API, so movement,
+## aim and the unified melee hitbox are untouched; VR stays in
+## the CAM button / Settings (player.toggle_camera guards VR,
+## and the segment is inert while vr_active).
+func _set_camera_segment(mode: String) -> void:
+	if _player == null or not is_instance_valid(_player):
+		_find_player()
+	if _player == null or bool(_player.get("vr_active")):
+		return
+	if _player.has_method("set_camera_mode_by_name"):
+		_player.set_camera_mode_by_name(mode)
+	Settings.set_value("camera_mode", mode)
+	queue_redraw()
+
+
 func _button_at(point: Vector2) -> String:
 	for id in _cached_buttons():
 		if _button_hidden(id):
@@ -254,6 +289,10 @@ func _on_touch_pressed(index: int, point: Vector2) -> void:
 	# tap as emulated mouse. Overlay buttons must not also fire
 	# (e.g. tapping a shop row near II must not unpause the game).
 	if get_tree().paused:
+		return
+	var segment := _camera_segment_at(point)
+	if segment != "":
+		_set_camera_segment(segment)
 		return
 	if button != "":
 		_button_touches[index] = button
@@ -425,6 +464,58 @@ func _process(delta: float) -> void:
 		queue_redraw()
 
 
+static var _vignette_texture: GradientTexture2D
+
+
+## Cheap vignette: one radial-gradient rect drawn under the
+## touch buttons (same _draw, buttons paint after it). Touch
+## layer only; desktop/VR get none. Max alpha 0.20 at corners.
+func _draw_vignette(s: Vector2) -> void:
+	if _vignette_texture == null:
+		var gradient := Gradient.new()
+		gradient.offsets = PackedFloat32Array([0.55, 1.0])
+		gradient.colors = PackedColorArray([
+			Color(0, 0, 0, 0), Color(0.01, 0.01, 0.03, 0.20)])
+		_vignette_texture = GradientTexture2D.new()
+		_vignette_texture.gradient = gradient
+		_vignette_texture.fill = GradientTexture2D.FILL_RADIAL
+		_vignette_texture.fill_from = Vector2(0.5, 0.5)
+		_vignette_texture.fill_to = Vector2(1.0, 1.0)
+		_vignette_texture.width = 256
+		_vignette_texture.height = 256
+	draw_texture_rect(_vignette_texture, Rect2(Vector2.ZERO, s), false)
+
+
+func _draw_camera_segment(font: Font, gold: Color, dark: Color,
+		unit: float) -> void:
+	var rect := _camera_segment_rect()
+	var active := "fpp"
+	if _player != null and is_instance_valid(_player) \
+			and _player.has_method("get_camera_mode_name"):
+		active = String(_player.get_camera_mode_name())
+	draw_rect(rect, dark)
+	draw_rect(rect, gold, false, 2.0)
+	var half := rect.size.x * 0.5
+	for i in 2:
+		var mode := "fpp" if i == 0 else "tpp"
+		var seg := Rect2(rect.position + Vector2(half * i, 0),
+			Vector2(half, rect.size.y))
+		if mode == active:
+			draw_rect(seg.grow(-2.0), Color(0.85, 0.68, 0.38, 0.85))
+		var label := mode.to_upper()
+		var font_size := int(24.0 * unit)
+		var text_size := font.get_string_size(label,
+			HORIZONTAL_ALIGNMENT_LEFT, -1, font_size)
+		draw_string(font, seg.get_center()
+			- Vector2(text_size.x, -text_size.y * 0.35) * 0.5,
+			label, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size,
+			Color(0.08, 0.06, 0.03, 0.95) if mode == active
+			else Color(0.92, 0.88, 0.78, 0.95))
+	draw_line(rect.position + Vector2(half, 4.0 * unit),
+		rect.position + Vector2(half, rect.size.y - 4.0 * unit),
+		gold, 2.0)
+
+
 func _draw() -> void:
 	if not visible:
 		return
@@ -433,6 +524,8 @@ func _draw() -> void:
 	var font := get_theme_default_font()
 	var gold := Color(0.78, 0.62, 0.34, 0.9)
 	var dark := Color(0.05, 0.05, 0.08, 0.55)
+	_draw_vignette(s)
+	_draw_camera_segment(font, gold, dark, unit)
 	# Slim ornate top bar behind the menu icons.
 	var bar := Rect2(s.x - 366.0 * unit, 8.0 * unit,
 		358.0 * unit, 64.0 * unit) # clear of CREW button

@@ -70,6 +70,7 @@ var _dash_direction: Vector3 = Vector3.ZERO
 var _spin_timer: float = 0.0
 var _shake_timer: float = 0.0
 var _shake_strength: float = 0.0
+var _shake_duration: float = 0.28
 
 @onready var xr_origin: XROrigin3D = $XROrigin3D
 @onready var camera: XRCamera3D = $XROrigin3D/XRCamera3D
@@ -106,8 +107,8 @@ func _ready() -> void:
 	interactor.setup(self)
 	combat.died.connect(_on_died)
 	combat.damaged.connect(func(amount: float, blocked: bool) -> void:
-		_shake_timer = 0.28
-		_shake_strength = 0.012 if blocked else clampf(amount * 0.0016, 0.015, 0.05))
+		add_camera_shake(0.012 if blocked
+			else clampf(amount * 0.0016, 0.015, 0.05), 0.28))
 	# Visible knight for TPP; hidden in FPP where hands are shown.
 	_knight_model = CharacterVisuals.build_knight(self, {
 		"cape": true, "reference": true,
@@ -510,7 +511,8 @@ func _process(delta: float) -> void:
 	_apply_physics_interpolation()
 	if _shake_timer > 0.0 and not vr_active:
 		_shake_timer -= delta
-		var shake := _shake_strength * clampf(_shake_timer / 0.28, 0.0, 1.0)
+		var shake := _shake_strength * clampf(
+			_shake_timer / maxf(_shake_duration, 0.01), 0.0, 1.0)
 		camera.h_offset = randf_range(-shake, shake)
 		camera.v_offset = randf_range(-shake, shake)
 		if _shake_timer <= 0.0:
@@ -1014,21 +1016,18 @@ func _spawn_vfx(color: Color, amount: int, ring_radius: float) -> void:
 		ring.queue_free()
 		particles.queue_free())
 
-## Cheap blob shadow (real-time shadows are off for mobile perf).
+## Cheap soft contact shadow (real-time shadows are High/Ultra
+## Dynamic only; the disc grounds the actor on every tier and
+## hides when Settings Shadows = Off).
 func _add_blob_shadow(radius: float) -> void:
-	if get_node_or_null("BlobShadow") != null:
-		return
-	var mi := MeshInstance3D.new()
-	mi.name = "BlobShadow"
-	var quad := PlaneMesh.new()
-	quad.size = Vector2(radius * 2.0, radius * 2.0)
-	var mat := StandardMaterial3D.new()
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.albedo_color = Color(0, 0, 0, 0.34)
-	mat.no_depth_test = false
-	quad.material = mat
-	mi.mesh = quad
-	mi.position.y = 0.03
-	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(mi)
+	CombatVFX.contact_shadow(self, radius, radius)
+
+
+## Tiny decaying camera shake (combat hits, boss slam via
+## CombatVFX.shake). Stronger/longer shakes win; VR is exempt
+## in _process so the headset view never judders.
+func add_camera_shake(strength: float, duration: float = 0.25) -> void:
+	if strength >= _shake_strength or _shake_timer <= 0.0:
+		_shake_strength = strength
+	_shake_duration = maxf(duration, 0.05)
+	_shake_timer = maxf(_shake_timer, _shake_duration)

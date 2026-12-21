@@ -72,6 +72,13 @@ func _ready() -> void:
 		_apply_quality())
 
 
+## Viewpoint gust: ash/leaf wisps swirl at the viewpoint
+## (replaces legacy weather.gd gust; discovery_manager calls this).
+func gust_at(at_pos: Vector3) -> void:
+	CombatVFX.wisps(self, to_local(at_pos) + Vector3(0, 1.2, 0),
+		Color(0.75, 0.78, 0.85, 0.5), 26, 5.0)
+
+
 func _process(delta: float) -> void:
 	_time += delta
 	_check_timer -= delta

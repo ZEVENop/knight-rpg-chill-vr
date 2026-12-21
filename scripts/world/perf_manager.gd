@@ -23,16 +23,24 @@ extends Node
 ## Created and owned by main.gd; talks to Settings for tier values.
 
 ## Effective-tier tables, indexed 0 Low / 1 Medium / 2 High / 3 Ultra.
-const LIGHT_CAP: Array[int] = [2, 3, 4, 6]
-const LIGHT_RANGE: Array[float] = [20.0, 28.0, 38.0, 55.0]
-const ACTOR_SLEEP_RANGE: Array[float] = [30.0, 42.0, 56.0, 80.0]
-const BIG_MESH_RANGE: Array[float] = [36.0, 50.0, 68.0, 100.0]
+## v0.3.9: light cap 2/3/5/8, big-mesh range 32/48/70/105,
+## actor sleep 28/42/56/80 (resolution scale/MSAA/shadows in
+## Settings: 0.65/0.80/0.95/1.0, MSAA off/off/2x/4x, dynamic
+## sun shadow High 45 m / Ultra 90 m, blob discs all tiers).
+const LIGHT_CAP: Array[int] = [2, 3, 5, 8]
+const LIGHT_RANGE: Array[float] = [20.0, 28.0, 42.0, 60.0]
+const ACTOR_SLEEP_RANGE: Array[float] = [28.0, 42.0, 56.0, 80.0]
+const BIG_MESH_RANGE: Array[float] = [32.0, 48.0, 70.0, 105.0]
 const LABEL_RANGE: Array[float] = [18.0, 24.0, 32.0, 45.0]
 ## Smallest mesh (max dimension, metres) that still casts a shadow.
-## 5.5k casters were submitting to the shadow pass every frame.
-const SHADOW_MIN_SIZE: Array[float] = [999.0, 999.0, 999.0, 1.2] # casters only on Ultra
+## 5.5k casters were submitting to the shadow pass every frame;
+## High keeps only >=1.6 m casters inside its tight cascade,
+## Ultra >=1.0 m. Low/Medium/blob/off: no casters at all.
+const SHADOW_MIN_SIZE: Array[float] = [999.0, 999.0, 1.6, 1.0]
 const SWEEP_SECONDS: float = 0.25
-const REGISTRY_SECONDS: float = 10.0 # was 2s: full 13k-node walk = CPU spike
+## Registry is spawn-driven (SceneTree.node_added + tree_exiting,
+## one initial registration at setup). The old periodic full
+## 13k-node registry walk is gone for good.
 ## Auto governor: evaluate over a window, then cool down so tier
 ## changes never oscillate frame to frame.
 const AUTO_WINDOW: float = 0.8
@@ -44,13 +52,13 @@ var _title_mode: bool = false
 var _hidden_for_title: Array = [] # [Node3D, was_visible]
 var _menu_render_cut: bool = false
 var _sweep_timer: float = 0.0
-var _registry_timer: float = 0.0
 var _lights: Array = [] # OmniLight3D in "quality_lights"
 var _light_base_energy: Dictionary = {}
 var _actors: Array = [] # enemies + NPCs that may sleep when far
 var _actor_sleeping: Dictionary = {}
 var _labels: Array = [] # Label3D nameplates
 var _particles: Array = [] # GPUParticles3D, off when far
+var _registered: Dictionary = {} # node -> true, spawn registry set
 var _auto_window_time: float = 0.0
 var _auto_window_frames: int = 0
 var _auto_cooldown: float = 0.0
@@ -70,10 +78,15 @@ func setup(world: Node3D) -> void:
 	# Enforce tier rendering (scale/MSAA/sun shadow off below
 	# Ultra) now that the day/night sun actually exists.
 	Settings.apply_quality()
-	_refresh_registry()
+	_register_initial()
 	_apply_big_mesh_ranges()
 	_clamp_camera_far()
 	Settings.settings_changed.connect(_on_settings_changed)
+	# Spawn-driven registry from here on: every future light /
+	# actor / label / particle / mesh registers itself as it
+	# enters the tree and unregisters on tree_exiting.
+	if not get_tree().node_added.is_connected(_on_node_added):
+		get_tree().node_added.connect(_on_node_added)
 
 
 ## The tier actually in force: the fixed choice, or the governor's
@@ -124,7 +137,7 @@ func exit_title_mode() -> void:
 	get_tree().paused = false
 	_menu_render_cut = false
 	Settings.apply_quality()
-	_refresh_registry()
+	# Registry persists across title mode (same nodes); no walk.
 
 
 # ------------------------------------------------------------------
@@ -140,10 +153,6 @@ func _process(delta: float) -> void:
 	if _sweep_timer <= 0.0:
 		_sweep_timer = SWEEP_SECONDS
 		_culling_sweep()
-	_registry_timer -= delta
-	if _registry_timer <= 0.0:
-		_registry_timer = REGISTRY_SECONDS
-		_refresh_registry()
 
 
 ## In-game menus pause the tree but the world still rendered at full
@@ -172,16 +181,21 @@ func _set_sun_shadow(enabled: bool) -> void:
 		return
 	var sun := cycle.get_node_or_null("Sun") as DirectionalLight3D
 	if sun != null:
-		sun.shadow_enabled = enabled and effective_tier() >= 3
+		sun.shadow_enabled = enabled and Settings.dynamic_shadows_enabled()
 
 
 func _on_settings_changed(key: String) -> void:
-	if key != "quality":
+	if key == "quality":
+		_auto_cooldown = AUTO_COOLDOWN
+		_auto_window_time = 0.0
+		_auto_window_frames = 0
+		_apply_particle_tier()
+	if key not in ["quality", "shadow_mode"]:
 		return
-	_auto_cooldown = AUTO_COOLDOWN
-	_auto_window_time = 0.0
-	_auto_window_frames = 0
 	if not _title_mode and not get_tree().paused:
+		# Shadow mode changes which meshes may cast; quality
+		# changes ranges. This full walk runs on user action /
+		# governor tier change only, never periodically.
 		_apply_big_mesh_ranges()
 		_culling_sweep()
 
@@ -190,38 +204,167 @@ func _on_settings_changed(key: String) -> void:
 # Culling sweep
 # ------------------------------------------------------------------
 
-func _refresh_registry() -> void:
-	_lights.clear()
+## One-time registration of everything already in the world at
+## setup: group queries for lights/actors plus a single walk for
+## labels/particles (they carry no group). After this, spawns
+## register through _on_node_added; nothing walks periodically.
+func _register_initial() -> void:
 	for node in get_tree().get_nodes_in_group("quality_lights"):
-		if node is OmniLight3D:
-			(node as OmniLight3D).shadow_enabled = false
-			_lights.append(node)
-			if not _light_base_energy.has(node):
-				_light_base_energy[node] = (node as OmniLight3D).light_energy
-	_actors.clear()
+		_register_node(node)
 	for node in get_tree().get_nodes_in_group("enemies"):
-		_actors.append(node)
+		_register_node(node)
+	for node in get_tree().get_nodes_in_group("npcs"):
+		_register_node(node)
+	for node in get_tree().get_nodes_in_group("boss"):
+		_ensure_boss_contact_shadow(node)
+	for node in get_tree().get_nodes_in_group("companions"):
+		_ensure_companion_contact_shadow(node)
 	if _world != null:
-		_collect_actors_and_labels(_world)
+		var stack: Array = [_world]
+		while not stack.is_empty():
+			var current: Node = stack.pop_back()
+			if current is Label3D or current is GPUParticles3D:
+				_register_node(current)
+			for child in current.get_children():
+				stack.append(child)
+	_apply_particle_tier()
 
 
-func _collect_actors_and_labels(node: Node) -> void:
-	_labels.clear()
-	_particles.clear()
-	var stack: Array = [node]
-	while not stack.is_empty():
-		var current: Node = stack.pop_back()
-		if current is Label3D:
-			_labels.append(current)
-		elif current is GPUParticles3D:
-			_particles.append(current)
-		elif current.get_script() != null \
-				and String(current.get_script().resource_path) \
-					.ends_with("npc.gd"):
-			if current not in _actors:
-				_actors.append(current)
-		for child in current.get_children():
-			stack.append(child)
+## Spawn hook: cheap type checks only (this fires for every node,
+## including UI). Group membership and script identity are often
+## set in _ready, AFTER node_added, so candidate lights/actors
+## get one deferred re-check instead of a periodic walk.
+func _on_node_added(node: Node) -> void:
+	if node is Label3D or node is GPUParticles3D:
+		_register_node(node)
+	elif node is OmniLight3D or node is CharacterBody3D:
+		_register_node(node)
+		if not _registered.has(node):
+			_register_node_deferred.call_deferred(node)
+	elif node is MeshInstance3D:
+		_apply_spawned_mesh_range(node as MeshInstance3D)
+
+
+func _register_node_deferred(node: Node) -> void:
+	if is_instance_valid(node) and node.is_inside_tree():
+		_register_node(node)
+		if node.is_in_group("boss"):
+			_ensure_boss_contact_shadow(node)
+		elif node.is_in_group("companions"):
+			_ensure_companion_contact_shadow(node)
+
+
+## Demon King / companions live in parallel-owned files, so their
+## contact discs are attached here (player/horse/NPC/enemy add
+## their own). Idempotent via CombatVFX.contact_shadow.
+func _ensure_boss_contact_shadow(node: Node) -> void:
+	if node is Node3D:
+		CombatVFX.contact_shadow(node as Node3D, 1.15, 1.15, 0.42)
+
+
+func _ensure_companion_contact_shadow(node: Node) -> void:
+	if node is Node3D:
+		CombatVFX.contact_shadow(node as Node3D, 0.5, 0.5)
+
+
+func _is_actor(node: Node) -> bool:
+	if node.is_in_group("enemies") or node.is_in_group("npcs"):
+		return true
+	var script: Script = node.get_script()
+	if script == null:
+		return false
+	var path := String(script.resource_path)
+	return path.ends_with("enemy_ai.gd") or path.ends_with("npc.gd")
+
+
+func _register_node(node: Node) -> void:
+	if _registered.has(node):
+		return
+	var kind := ""
+	if node is OmniLight3D and node.is_in_group("quality_lights"):
+		kind = "light"
+		(node as OmniLight3D).shadow_enabled = false
+		_lights.append(node)
+		if not _light_base_energy.has(node):
+			_light_base_energy[node] = (node as OmniLight3D).light_energy
+	elif node is Label3D:
+		kind = "label"
+		_labels.append(node)
+	elif node is GPUParticles3D:
+		kind = "particles"
+		_particles.append(node)
+		_apply_particle_amount(node as GPUParticles3D)
+	elif node is CharacterBody3D and _is_actor(node):
+		kind = "actor"
+		_actors.append(node)
+	if kind == "":
+		return
+	_registered[node] = kind
+	if not node.tree_exiting.is_connected(_on_registered_exiting):
+		node.tree_exiting.connect(_on_registered_exiting.bind(node))
+
+
+func _on_registered_exiting(node: Node) -> void:
+	var kind := String(_registered.get(node, ""))
+	_registered.erase(node)
+	match kind:
+		"light":
+			_lights.erase(node)
+			_light_base_energy.erase(node)
+		"label":
+			_labels.erase(node)
+		"particles":
+			_particles.erase(node)
+		"actor":
+			_actors.erase(node)
+			_actor_sleeping.erase(node)
+
+
+## Tier particle counts for continuous emitters (campfire/brazier
+## embers, rain, mist...). One-shot bursts are already scaled at
+## spawn by CombatVFX and must not be resized mid-flight.
+func _apply_particle_tier() -> void:
+	for node in _particles:
+		if is_instance_valid(node):
+			_apply_particle_amount(node as GPUParticles3D)
+
+
+func _apply_particle_amount(particles: GPUParticles3D) -> void:
+	if particles.one_shot or particles.has_meta("perf_no_scale"):
+		return
+	if not particles.has_meta("perf_base_amount"):
+		particles.set_meta("perf_base_amount", particles.amount)
+	var base := int(particles.get_meta("perf_base_amount"))
+	particles.amount = maxi(int(round(base
+		* CombatVFX.particle_scale())), 2)
+
+
+## Incremental visibility range for a mesh spawned after setup,
+## mirroring _apply_big_mesh_ranges state rules via its ancestors.
+func _apply_spawned_mesh_range(mi: MeshInstance3D) -> void:
+	if _title_mode or mi.name in ["BlobShadow", "SlashArc",
+			"CombatRing", "DemonMoon", "MoonHalo",
+			"SlamTelegraph", "DemonFireball"]:
+		return
+	var ancestor := mi.get_parent()
+	var under_body := false
+	while ancestor != null:
+		if ancestor.name == "DayNightCycle":
+			return # sky/moon/stars exempt
+		if ancestor is CharacterBody3D:
+			under_body = true
+			break
+		ancestor = ancestor.get_parent()
+	if under_body:
+		if not mi.has_meta("perf_range_applied"):
+			mi.set_meta("perf_range_applied", true)
+			mi.set_meta("perf_range_original", mi.visibility_range_end)
+			mi.set_meta("perf_cast_original", int(mi.cast_shadow))
+		_apply_shadow_tier(mi)
+		mi.visibility_range_end = ACTOR_SLEEP_RANGE[effective_tier()] + 4.0
+		mi.visibility_range_end_margin = 10.0
+	else:
+		_apply_mesh_range(mi, effective_tier())
 
 
 ## Nearest-N OmniLights stay on, the rest go dark; energy fades out
@@ -417,9 +560,11 @@ func _apply_shadow_tier(mi: MeshInstance3D) -> void:
 	var scaled := Vector3(size.x * absf(mi.scale.x),
 		size.y * absf(mi.scale.y), size.z * absf(mi.scale.z))
 	var max_dim := maxf(scaled.x, maxf(scaled.y, scaled.z))
-	# Ground/road slabs never need to cast.
+	# Ground/road slabs never need to cast. Blob/Off shadow modes
+	# and Low/Medium tiers cast nothing at all.
 	var is_slab := scaled.y < 0.4 and maxf(scaled.x, scaled.z) > 4.0
-	if is_slab or max_dim < SHADOW_MIN_SIZE[effective_tier()]:
+	if is_slab or not Settings.dynamic_shadows_enabled() \
+			or max_dim < SHADOW_MIN_SIZE[effective_tier()]:
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	else:
 		mi.cast_shadow = original as GeometryInstance3D.ShadowCastingSetting
@@ -441,13 +586,23 @@ func _clamp_camera_far() -> void:
 # Auto quality governor
 # ------------------------------------------------------------------
 
-## Sustained FPS under target steps the tier down; clear headroom
-## steps it up (never above High automatically — Ultra is a manual
-## choice). Target follows the FPS limit (30 limit => 30 target).
+## Auto governor (v0.3.9 dynamic resolution):
+##  * Resolution first: Settings.auto_scale moves in 0.05 steps
+##    inside 0.60..1.00 (capped by the user render_scale slider).
+##    It steps DOWN as soon as a window falls under 28 FPS at a
+##    60 target (24 at a 30 Battery target), before the frame
+##    rate collapses; bigger step under 22 FPS.
+##  * Tier second: only when resolution is already at the 0.60
+##    floor and FPS is still under 25 does the tier drop (lights/
+##    culling get cheaper); only near the top of the scale range
+##    with sustained headroom does the tier rise (never above
+##    Medium on mobile, High on desktop; Ultra is manual).
+##  * Hysteresis: down-steps cool down 0.8 s, up-steps need two
+##    consecutive good windows plus a 2.5 s cooldown, tier rises
+##    keep the long 12 s cooldown. No frame-to-frame oscillation.
+## Manual tiers are never overridden, except the emergency
+## resolution rescue on a collapse under 25 FPS (smoothness #1).
 func _update_auto_governor(delta: float) -> void:
-	# Manual tiers are respected for tier choice, but a collapse
-	# to single-digit FPS (user screenshot: FPS 2) triggers an
-	# emergency resolution rescue regardless of tier.
 	var manual := Settings.quality >= 0
 	if _auto_cooldown > 0.0:
 		_auto_cooldown -= delta
@@ -463,12 +618,61 @@ func _update_auto_governor(delta: float) -> void:
 	_auto_window_frames = 0
 	var target := 60.0
 	if Settings.fps_limit > 0:
-		target = float(Settings.fps_limit)
+		target = clampf(float(Settings.fps_limit), 30.0, 60.0)
 	var auto_max := 1 if OS.has_feature("mobile") else 2
-	if fps < 25.0 and (manual or Settings.auto_tier == 0):
-		# Already at the floor tier (or manual): cut resolution
-		# in steps until frames recover. Smoothness is #1.
-		# v0.3.8: rescue starts at 25 FPS (user saw 12 in village).
+	if manual:
+		_update_emergency_rescue(fps)
+		return
+	var down_threshold := 28.0 if target >= 60.0 else target * 0.8
+	if fps < down_threshold:
+		_auto_good_windows = 0
+		if Settings.auto_scale > 0.605:
+			var step := 0.08 if fps < 22.0 else 0.05
+			Settings.auto_scale = clampf(
+				Settings.auto_scale - step, 0.6, 1.0)
+			_auto_cooldown = 0.8
+			Settings.apply_quality()
+		elif fps < 25.0 and Settings.auto_tier > 0:
+			Settings.auto_tier = maxi(0, Settings.auto_tier
+				- (2 if fps < 15.0 else 1))
+			_auto_cooldown = AUTO_COOLDOWN
+			Settings.apply_quality()
+			_apply_big_mesh_ranges()
+			_apply_particle_tier()
+			_culling_sweep()
+		elif fps < 15.0:
+			# Floor tier + floor scale and still collapsing:
+			# emergency rescue below the dynamic range.
+			_update_emergency_rescue(fps)
+		return
+	if fps >= 45.0 and Settings.emergency_scale < 1.0:
+		Settings.emergency_scale = 1.0
+		Settings.apply_quality()
+	if fps >= target - 2.0 and Engine.max_fps != 0:
+		_auto_good_windows += 1
+		if _auto_good_windows < 2:
+			return
+		_auto_good_windows = 0
+		if Settings.auto_scale < 0.995:
+			Settings.auto_scale = clampf(
+				Settings.auto_scale + 0.05, 0.6, 1.0)
+			_auto_cooldown = 2.5
+			Settings.apply_quality()
+		elif Settings.auto_tier < auto_max:
+			Settings.auto_tier += 1
+			_auto_cooldown = AUTO_UP_COOLDOWN
+			Settings.apply_quality()
+			_apply_big_mesh_ranges()
+			_apply_particle_tier()
+			_culling_sweep()
+	else:
+		_auto_good_windows = 0
+
+
+## Manual-tier (or Auto floor) collapse rescue: cut resolution in
+## steps under 25 FPS, restore once 45+ FPS is proven again.
+func _update_emergency_rescue(fps: float) -> void:
+	if fps < 25.0:
 		var next_scale := 0.75 if Settings.emergency_scale > 0.8 else 0.62
 		if fps < 15.0:
 			next_scale = 0.55
@@ -481,27 +685,3 @@ func _update_auto_governor(delta: float) -> void:
 	elif fps >= 45.0 and Settings.emergency_scale < 1.0:
 		Settings.emergency_scale = 1.0
 		Settings.apply_quality()
-	if not manual and fps < target * 0.88 and Settings.auto_tier > 0:
-		# Very slow (the 5-17 FPS phone report): drop two tiers
-		# at once instead of crawling down one window at a time.
-		Settings.auto_tier = maxi(0, Settings.auto_tier
-			- (2 if fps < 25.0 else 1))
-		_auto_good_windows = 0
-		_auto_cooldown = AUTO_COOLDOWN
-		Settings.apply_quality()
-		_apply_big_mesh_ranges()
-		_culling_sweep()
-	elif not manual and fps >= target - 1.0 and Settings.auto_tier < auto_max \
-			and Engine.max_fps != 0:
-		# Step up only on sustained, cap-proven headroom: two
-		# consecutive full-FPS windows, then a long cooldown.
-		_auto_good_windows += 1
-		if _auto_good_windows >= 2:
-			_auto_good_windows = 0
-			Settings.auto_tier += 1
-			_auto_cooldown = AUTO_UP_COOLDOWN
-			Settings.apply_quality()
-			_apply_big_mesh_ranges()
-			_culling_sweep()
-	else:
-		_auto_good_windows = 0

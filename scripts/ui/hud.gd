@@ -32,6 +32,7 @@ var _status_label: Label
 var _vignette: ColorRect
 var _vignette_alpha: float = 0.0
 var _world_map: CanvasLayer
+var _credits_panel: PanelContainer
 var _zone_label: Label
 var _zone_displayed_id: String = ""
 var _zone_pending_id: String = ""
@@ -288,8 +289,8 @@ func _build_pause() -> void:
 	_pause_panel = PanelContainer.new()
 	_pause_panel.add_theme_stylebox_override("panel", MenuStyle.panel())
 	_pause_panel.set_anchors_preset(Control.PRESET_CENTER)
-	_pause_panel.position = Vector2(-280, -320)
-	_pause_panel.size = Vector2(560, 640)
+	_pause_panel.position = Vector2(-280, -356)
+	_pause_panel.size = Vector2(560, 712)
 	_pause_panel.visible = false
 	add_child(_pause_panel)
 	var vbox := VBoxContainer.new()
@@ -320,6 +321,11 @@ func _build_pause() -> void:
 		SaveSystem.load_game()
 		_set_paused(false))
 	vbox.add_child(load_button)
+	var credits_button := MenuStyle.make_button("Credits", 26, 62)
+	credits_button.pressed.connect(func() -> void:
+		_build_credits()
+		_credits_panel.visible = true)
+	vbox.add_child(credits_button)
 	var hint := MenuStyle.make_label(
 		"Tap CHILL / CAM / QUEST / BAG / MAP above" \
 			if TouchControls.is_touch_platform() else
@@ -327,6 +333,58 @@ func _build_pause() -> void:
 		19, Color(1, 1, 1, 0.65))
 	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	vbox.add_child(hint)
+
+
+## Credits panel (v0.4.0): CC-BY attributions for the imported
+## 3D models, read from assets/models/CREDITS_AND_LICENSES.txt
+## with an embedded fallback so the text survives any packaging.
+func _build_credits() -> void:
+	if _credits_panel != null:
+		return
+	_credits_panel = PanelContainer.new()
+	_credits_panel.add_theme_stylebox_override("panel", MenuStyle.panel())
+	_credits_panel.set_anchors_preset(Control.PRESET_CENTER)
+	_credits_panel.position = Vector2(-440, -330)
+	_credits_panel.size = Vector2(880, 660)
+	_credits_panel.visible = false
+	add_child(_credits_panel)
+	var vbox := VBoxContainer.new()
+	vbox.add_theme_constant_override("separation", 10)
+	_credits_panel.add_child(vbox)
+	vbox.add_child(MenuStyle.make_title_label("Credits", 42))
+	var scroll := ScrollContainer.new()
+	scroll.custom_minimum_size = Vector2(820, 470)
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	vbox.add_child(scroll)
+	var label := MenuStyle.make_label(credits_text(), 23,
+		MenuStyle.PARCHMENT)
+	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(label)
+	var close_button := MenuStyle.make_button("Close", 26, 58)
+	close_button.pressed.connect(func() -> void:
+		_credits_panel.visible = false)
+	vbox.add_child(close_button)
+
+
+static func credits_text() -> String:
+	var path := "res://assets/models/CREDITS_AND_LICENSES.txt"
+	if FileAccess.file_exists(path):
+		var file := FileAccess.open(path, FileAccess.READ)
+		if file != null:
+			var text := file.get_as_text()
+			file.close()
+			if text.strip_edges() != "":
+				return text
+	return "KNIGHTBOUND 3D MODELS — CREDITS & LICENSES\n\n" \
+		+ "- Ultimate Monsters (Quaternius) — CC0 Public Domain\n" \
+		+ "- Medieval Castle / Manor (unForastero, OpenGameArt) — CC0\n" \
+		+ "- Low-poly Retro PSX Skeleton (LonesomeDucky, OpenGameArt) — CC-BY 4.0\n" \
+		+ "- Bone Golem (Mophs, OpenGameArt) — CC-BY 3.0\n" \
+		+ "- Undead Male (TiZiana, OpenGameArt) — CC-BY 3.0\n" \
+		+ "- Wolf Mutant 3D (Prjsj8guge, OpenGameArt) — CC-BY\n" \
+		+ "- Low-poly Swords (Lamoot, OpenGameArt) — CC-BY\n" \
+		+ "- Low-Poly Mushrooms (Clint Bellanger, OpenGameArt) — CC-BY"
 
 
 func _set_paused(paused: bool) -> void:

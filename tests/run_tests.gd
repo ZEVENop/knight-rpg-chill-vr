@@ -1619,8 +1619,8 @@ func _initialize() -> void:
 	print("EMBERFORD_NPC_FEET_WORST_M=", snappedf(worst_feet, 0.001),
 		" npcs=", npc_count)
 	_check("Emberford NPC feet on ground", feet_ok and npc_count >= 3)
-	_check("moon quad <= 84m (v0.3.7 smaller)", moon036 != null \
-		and (moon036.mesh as QuadMesh).size.x <= 84.0)
+	_check("main moon massive <= 90m (v0.4.0 alignment)", moon036 != null \
+		and (moon036.mesh as QuadMesh).size.x <= 90.0)
 
 	# --- v0.3.8 settlement-flatness audit ---------------------------
 	# ROOT CAUSE of chest-deep sinking: giant decorative mountain
@@ -1689,6 +1689,36 @@ func _initialize() -> void:
 				hill_bodies038 += 1
 	print("HILL_TRIMESH_BODIES=", hill_bodies038)
 	_check("hills have layer-1 heightmap collision", hill_bodies038 >= 10)
+
+	# --- v0.3.9/v0.4.0 fortress + living world + assets -----------
+	var boss040 := main_scene.find_child("DemonKing", true, false) as Node3D
+	print("BOSS040_POS=", boss040.global_position if boss040 != null else "freed-after-defeat")
+	_check("demon king on floor3 dais (y>=10, defeat sink ok)", boss040 == null or boss040.global_position.y >= 8.0)
+	_check("demon king not in courtyard", boss040 == null or boss040.global_position.z < -118.0)
+	var guards040 := 0
+	for e040 in get_nodes_in_group("enemies"):
+		if String(e040.name).begins_with("FortressGuard"):
+			guards040 += 1
+	_check("fortress guards both floors >=6", guards040 >= 6)
+	_check("settings render scale + shadow mode", ST.get_value("render_scale") != null and ST.get_value("shadow_mode") != null)
+	_check("guild hq present", get_first_node_in_group("guild_hq") != null)
+	_check("dragon cavern present", get_first_node_in_group("dragon_cavern") != null)
+	_check("dragon present", get_first_node_in_group("dragon") != null)
+	_check("merchant caravans present", get_nodes_in_group("merchant_caravans").size() >= 1)
+	_check("adventurers present", get_nodes_in_group("adventurers").size() >= 2)
+	_check("minimap present", get_first_node_in_group("minimap") != null)
+	_check("app icon bundled", ResourceLoader.exists("res://assets/icon/app_icon.png"))
+	_check("splash bundled", ResourceLoader.exists("res://assets/icon/splash.png"))
+	_check("credits file bundled", FileAccess.file_exists("res://CREDITS_AND_LICENSES.txt") or FileAccess.file_exists("res://assets/models/CREDITS_AND_LICENSES.txt"))
+	var moons040 := 0
+	var stack040: Array = [main_scene]
+	while not stack040.is_empty():
+		var n040: Node = stack040.pop_back()
+		for c040 in n040.get_children():
+			stack040.append(c040)
+		if String(n040.name).begins_with("DemonMoon") or String(n040.name).begins_with("LesserMoon"):
+			moons040 += 1
+	_check("moon alignment 3-4 moons", moons040 >= 3)
 
 	print("RESULT: %d passed, %d failed" % [_passed, _failed])
 	quit(1 if _failed > 0 else 0)

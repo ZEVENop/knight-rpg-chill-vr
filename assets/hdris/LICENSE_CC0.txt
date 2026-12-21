@@ -1,0 +1,2 @@
+KNIGHTBOUND Dark Fantasy 2K HDRI Sky Environments for Godot 4 PanoramaSkyMaterial
+Source: Poly Haven (https://polyhaven.com/hdris) — CC0 1.0 Public Domain.

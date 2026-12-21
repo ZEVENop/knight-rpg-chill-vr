@@ -98,6 +98,7 @@ func _on_dialogue_ended() -> void:
 
 func _ready() -> void:
 	add_to_group("npcs")
+	CombatVFX.contact_shadow(self, 0.5, 0.5)
 	_home = global_position
 	_last_pos = global_position
 	_home_yaw = rotation.y

@@ -2,7 +2,9 @@ extends Node3D
 ## SecretsBuilder — SECRET/BONUS world features (v0.3.1).
 ##
 ## Built at runtime from one hook node in main.gd; creates the
-## DiscoveryManager (state/save/menu) and Weather as children.
+## DiscoveryManager (state/save/menu) as a child. Weather is
+## owned solely by LandmarksBuilder's WeatherSystem (v0.3.9:
+## the legacy duplicate Weather node was removed).
 ## Nothing here edits the existing builders: the waterfall cave
 ## hides behind the existing waterfall cliff (43,-52), beacons /
 ## waystones / viewpoints sit clear of settlements and roads, and
@@ -19,10 +21,8 @@ extends Node3D
 
 const DiscoveryManagerScript := preload(
 	"res://scripts/systems/discovery_manager.gd")
-const WeatherScript := preload("res://scripts/world/weather.gd")
 
 var manager: Node  # DiscoveryManager
-var weather: Node3D
 
 var _rng := RandomNumberGenerator.new()
 var _chest_lid: MeshInstance3D
@@ -51,10 +51,6 @@ func _ready() -> void:
 	manager.name = "DiscoveryManager"
 	manager.set_script(DiscoveryManagerScript)
 	add_child(manager)
-	weather = Node3D.new()
-	weather.name = "Weather"
-	weather.set_script(WeatherScript)
-	add_child(weather)
 	_build_waterfall_cave()
 	_build_beacons()
 	_build_waystones()
@@ -748,7 +744,7 @@ func _build_gorge() -> void:
 		cliff, true, Vector3.ZERO, true)
 	_box(gorge, "SouthRimGrass", Vector3(0, 4.06, 212),
 		Vector3(104, 0.14, 24), grass, true)
-	# Chasm floor far below (dark, mist-covered by Weather fog).
+	# Chasm floor far below (dark, mist-covered by WeatherSystem).
 	_box(gorge, "ChasmFloor", Vector3(0, 0.06, 194),
 		Vector3(104, 0.12, 12),
 		_mat("rock", Vector3(16, 3, 1), Color(0.3, 0.32, 0.4)))

@@ -12,7 +12,19 @@ const CONFIG_PATH: String = "user://settings.cfg"
 const GRIPS: Array[String] = ["one_hand", "two_hand", "reverse"]
 const QUALITY_NAMES: Array[String] = ["Low", "Medium", "High", "Ultra"]
 ## Resolution scale per effective tier (Low/Medium/High/Ultra).
-const QUALITY_SCALE: Array[float] = [0.5, 0.62, 0.8, 1.0]
+## v0.3.9 tier table: Low 0.65 / Medium 0.80 / High 0.95 / Ultra 1.0.
+## Auto instead runs a dynamic resolution (auto_scale, 0.60..1.00)
+## governed by PerfManager; the tier then only drives lights,
+## culling, MSAA and shadows.
+const QUALITY_SCALE: Array[float] = [0.65, 0.80, 0.95, 1.0]
+const SHADOW_MODES: Array[String] = ["off", "blob", "dynamic"]
+## MSAA per tier: off / off / 2x / 4x (4x is a manual-Ultra choice).
+const QUALITY_MSAA: Array = [Viewport.MSAA_DISABLED,
+	Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_4X]
+## Sun shadow distance per tier when dynamic shadows are on.
+## Low/Medium stay blob-only (phone FPS is priority #1); High is a
+## tight 45 m cascade, Ultra the full 90 m.
+const SHADOW_DISTANCE: Array[float] = [0.0, 0.0, 45.0, 90.0]
 
 ## -1 = Auto (FPS governor in PerfManager), 0 = Low, 1 = Medium,
 ## 2 = High, 3 = Ultra. Old saves (0/1/2) keep their meaning;
@@ -23,6 +35,19 @@ var quality: int = -1
 ## frame; PerfManager's governor only steps UP on proven FPS.
 var auto_tier: int = 0
 var emergency_scale: float = 1.0 # governor rescue, <1 when FPS collapses
+## Auto dynamic resolution, 0.60..1.00 (PerfManager governor owns
+## it; starts at the Low tier scale so weak phones start smooth).
+var auto_scale: float = 0.65
+## User render-scale CAP, 0.60..1.00 (Settings slider 60-100%).
+## It caps, never multiplies: final scale is
+## min(tier-or-auto scale, render_scale), so 80% on Low (0.65)
+## changes nothing and 60% pins every tier/Auto to 60%.
+var render_scale: float = 1.0
+## "off" = no dynamic sun shadow and no blob/contact discs,
+## "blob" = contact discs only, "dynamic" = contact discs plus
+## the real sun shadow on High/Ultra (Low/Medium stay blob-only
+## even in Dynamic mode, to protect phone FPS).
+var shadow_mode: String = "dynamic"
 ## 0 = unlimited, otherwise 30 / 60 / 120.
 var fps_limit: int = 60
 ## "fpp" or "tpp" — preferred camera, applied on spawn/load.
@@ -83,6 +108,12 @@ func load_settings() -> void:
 	ambience_enabled = bool(config.get_value(
 		"settings", "ambience_enabled", ambience_enabled))
 	fps_counter = bool(config.get_value("settings", "fps_counter", fps_counter))
+	render_scale = clampf(float(config.get_value(
+		"settings", "render_scale", render_scale)), 0.6, 1.0)
+	shadow_mode = String(config.get_value(
+		"settings", "shadow_mode", shadow_mode))
+	if shadow_mode not in SHADOW_MODES:
+		shadow_mode = "dynamic"
 	_loading = false
 
 
@@ -102,6 +133,8 @@ func save_settings() -> void:
 	config.set_value("settings", "sfx_muted", sfx_muted)
 	config.set_value("settings", "ambience_enabled", ambience_enabled)
 	config.set_value("settings", "fps_counter", fps_counter)
+	config.set_value("settings", "render_scale", render_scale)
+	config.set_value("settings", "shadow_mode", shadow_mode)
 	config.save(CONFIG_PATH)
 
 
@@ -110,6 +143,18 @@ func set_value(key: String, value: Variant) -> void:
 	match key:
 		"quality":
 			quality = clampi(int(value), -1, 3)
+			if quality < 0:
+				# Re-entering Auto restarts dynamic resolution at
+				# the current governor tier's scale; it climbs on
+				# proven FPS from there.
+				auto_scale = QUALITY_SCALE[effective_tier()]
+			apply_quality()
+		"render_scale":
+			render_scale = clampf(float(value), 0.6, 1.0)
+			apply_quality()
+		"shadow_mode":
+			shadow_mode = String(value) if String(value) in SHADOW_MODES \
+				else "dynamic"
 			apply_quality()
 		"fps_limit":
 			fps_limit = int(value)
@@ -159,6 +204,8 @@ func get_value(key: String) -> Variant:
 		"sfx_muted": return sfx_muted
 		"ambience_enabled": return ambience_enabled
 		"fps_counter": return fps_counter
+		"render_scale": return render_scale
+		"shadow_mode": return shadow_mode
 	return null
 
 
@@ -170,6 +217,7 @@ func export_dict() -> Dictionary:
 		"music_volume": music_volume, "music_muted": music_muted,
 		"sfx_volume": sfx_volume, "sfx_muted": sfx_muted,
 		"ambience_enabled": ambience_enabled, "fps_counter": fps_counter,
+		"render_scale": render_scale, "shadow_mode": shadow_mode,
 	}
 
 
@@ -219,6 +267,27 @@ func quality_name() -> String:
 	return QUALITY_NAMES[effective_tier()]
 
 
+## True when the real sun shadow should render this frame:
+## Dynamic mode on High/Ultra only (see SHADOW_DISTANCE).
+func dynamic_shadows_enabled() -> bool:
+	return shadow_mode == "dynamic" and effective_tier() >= 2
+
+
+## True when blob/contact shadow discs should show (all tiers
+## except Shadows = Off).
+func blob_shadows_enabled() -> bool:
+	return shadow_mode != "off"
+
+
+## Final 3D resolution scale: tier scale (manual) or the Auto
+## dynamic scale, capped by the user render_scale slider, times
+## the emergency rescue factor when FPS has collapsed.
+func effective_render_scale() -> float:
+	var base := clampf(auto_scale, 0.6, 1.0) if quality < 0 \
+		else QUALITY_SCALE[effective_tier()]
+	return clampf(minf(base, render_scale) * emergency_scale, 0.35, 1.0)
+
+
 ## Resolution scale + MSAA + shadows + light/decor tiers. The scene
 ## registers lights in group "quality_lights" (meta "tier": 0 always,
 ## 1 medium+, 2 high only) and small decor in "decor_density"
@@ -230,26 +299,32 @@ func apply_quality() -> void:
 	var tier := effective_tier()
 	var viewport := get_viewport()
 	if viewport != null:
-		viewport.scaling_3d_scale = QUALITY_SCALE[tier] * emergency_scale
-		# MSAA is a phone killer in Compatibility; only the manual
-		# Ultra (desktop) tier pays for it.
-		viewport.msaa_3d = Viewport.MSAA_2X if tier >= 3 \
-			else Viewport.MSAA_DISABLED
+		viewport.scaling_3d_scale = effective_render_scale()
+		viewport.msaa_3d = QUALITY_MSAA[tier]
 	# Directional shadow atlas: the single biggest fixed GPU cost
-	# after resolution. Low keeps a small atlas but no sun shadow.
+	# after resolution. Low/Medium keep a small atlas, no sun shadow.
 	RenderingServer.directional_shadow_atlas_set_size(
 		[512, 512, 1024, 2048][tier], true)
+	# Procedural normal/roughness detail maps are Medium+; Low
+	# unbinds them (one less texture fetch per fragment).
+	PixelMaterials.set_detail_maps_enabled(tier >= 1)
 	if not is_inside_tree():
 		return
 	var cycle := get_tree().get_first_node_in_group("day_night")
 	if cycle != null:
 		var sun := cycle.get_node_or_null("Sun") as DirectionalLight3D
 		if sun != null:
-			# Real-time sun shadows OFF on every mobile tier
-			# (blob shadows ground the actors); Ultra only.
-			sun.shadow_enabled = tier >= 3 and not get_tree().paused
-			sun.directional_shadow_max_distance = \
-				[0.0, 0.0, 0.0, 90.0][tier]
+			sun.shadow_enabled = dynamic_shadows_enabled() \
+				and not get_tree().paused
+			sun.directional_shadow_max_distance = SHADOW_DISTANCE[tier]
+			sun.shadow_opacity = 0.85
+		# Glow/bloom tier (High subtle, Ultra full) lives with the
+		# Environment owner; HDR threshold > 1 keeps white UI safe.
+		if cycle.has_method("refresh_glow"):
+			cycle.refresh_glow()
+	# Contact discs follow the Shadows setting live.
+	for disc in get_tree().get_nodes_in_group("contact_shadows"):
+		(disc as Node3D).visible = blob_shadows_enabled()
 	var perf_owns_lights := get_tree().get_first_node_in_group(
 		"perf_manager") != null
 	for light in get_tree().get_nodes_in_group("quality_lights"):

@@ -106,6 +106,77 @@ var _pinch_dist: float = 0.0
 var _pinch_mid: Vector2 = Vector2.ZERO
 var _last_tap_msec: int = 0
 var _last_tap_pos: Vector2 = Vector2(-999, -999)
+var _live_tick: float = 0.0
+
+
+## Live map (v0.4.0): while open, redraw 4x/s so the player
+## arrow rotates/moves and merchant caravan icons travel.
+## Process mode is ALWAYS, so this runs while the tree is paused.
+func _process(delta: float) -> void:
+	if not _open or _canvas == null:
+		return
+	_live_tick -= delta
+	if _live_tick <= 0.0:
+		_live_tick = 0.25
+		_canvas.queue_redraw()
+
+
+## Screen position for a MapIcons icon. Far-east icons (Dragon
+## Cavern x=262) pin to the parchment's east edge.
+func _icon_screen_pos(icon: Dictionary, canvas_size: Vector2) -> Vector2:
+	var pos: Vector3 = icon["pos"]
+	if _map_texture != null:
+		var rect := _image_rect(canvas_size)
+		if pos.x > MAX_X + 20.0:
+			var uv := world_to_image_uv(Vector3(MAX_X, 0, pos.z))
+			return Vector2(rect.end.x - 26.0,
+				rect.position.y + uv.y * rect.size.y)
+		var uv2 := world_to_image_uv(pos)
+		return rect.position + uv2 * rect.size
+	var inner := Rect2(Vector2.ZERO, canvas_size).grow(-30)
+	return world_to_map(pos, inner)
+
+
+## Icons drawn on top of the settlement pins: golden HOME,
+## Guild, Dragon, Waystones, moving merchant caravans.
+## (Villages/Dungeon/Fortress/quest already have pins/markers.)
+func live_icons() -> Array:
+	var result: Array = []
+	for icon in MapIcons.collect(get_tree()):
+		if String(icon["kind"]) in ["home", "guild", "dragon",
+				"waystone", "merchant"]:
+			result.append(icon)
+	return result
+
+
+func _draw_live_icons(canvas: Control, font: Font) -> void:
+	var full := Rect2(Vector2.ZERO, canvas.size)
+	for icon in live_icons():
+		var point := _icon_screen_pos(icon, canvas.size)
+		if not full.grow(30).has_point(point):
+			continue
+		var kind := String(icon["kind"])
+		var discovered := bool(icon["discovered"])
+		var radius := 15.0 if kind == "home" else 11.0
+		canvas.draw_circle(point + Vector2(0, 2), radius + 3.0,
+			Color(0, 0, 0, 0.35))
+		canvas.draw_circle(point, radius + 3.0,
+			Color(1.0, 0.78, 0.18) if kind == "home"
+			else Color(GOLD, 0.9))
+		canvas.draw_circle(point, radius,
+			MapIcons.color(kind) if discovered
+			else Color(0.45, 0.42, 0.38, 0.85))
+		var glyph := MapIcons.glyph(kind) if discovered else "?"
+		var glyph_size := font.get_string_size(glyph,
+			HORIZONTAL_ALIGNMENT_LEFT, -1, 17)
+		canvas.draw_string(font,
+			point + Vector2(-glyph_size.x * 0.5, 6), glyph,
+			HORIZONTAL_ALIGNMENT_LEFT, -1, 17,
+			Color(0.12, 0.09, 0.05))
+		var label := String(icon["label"])
+		if kind == "dragon" and (icon["pos"] as Vector3).x > MAX_X + 20.0:
+			label += " →"
+		_draw_pin_label(canvas, font, point, radius, label, full)
 
 
 ## Convert a world position (Vector3, or Vector2 as x/z) into a
@@ -239,6 +310,21 @@ func _zoom_at(point: Vector2, factor: float, canvas_size: Vector2) -> void:
 
 
 func _handle_tap(point: Vector2, canvas: Control) -> void:
+	# Live icons first: tap discovered HOME / Waystone to travel.
+	var best_icon: Dictionary = {}
+	var best_icon_dist := CLICK_RADIUS
+	for icon in live_icons():
+		if String(icon["travel"]) == "" \
+				or not bool(icon["discovered"]):
+			continue
+		var dist := point.distance_to(
+			_icon_screen_pos(icon, canvas.size))
+		if dist < best_icon_dist:
+			best_icon_dist = dist
+			best_icon = icon
+	if not best_icon.is_empty() and MapIcons.travel(get_tree(), best_icon):
+		close()
+		return
 	var best_id := ""
 	var best_dist := CLICK_RADIUS
 	for location_id in ProgressManager.LOCATIONS:
@@ -488,6 +574,8 @@ func _draw_map(canvas: Control) -> void:
 			point + dir * 17.0, point - dir * 10.0 + side * 9.0,
 			point - dir * 4.0, point - dir * 10.0 - side * 9.0]),
 			Color(0.14, 0.36, 0.85))
+	# --- Live icons: HOME / Guild / Dragon / Waystones / merchants.
+	_draw_live_icons(canvas, font)
 	# --- Legend box, bottom-left inside the parchment.
 	_draw_legend(canvas, inner, font)
 
@@ -800,9 +888,11 @@ func _draw_textured_map(canvas: Control) -> void:
 				point + Vector2(-q_size.x * 0.5, 7), "?",
 				HORIZONTAL_ALIGNMENT_LEFT, -1, 20,
 				Color(1, 1, 1, 0.9))
+	# --- Live icons: HOME / Guild / Dragon / Waystones / merchants.
+	_draw_live_icons(canvas, font)
 	# --- Legend pill, bottom-left, readable over the artwork.
-	var legend := "● gold pin — fast travel    ? undiscovered" \
-		+ "    ◆ quest    blue arrow — you"
+	var legend := "⌂ HOME / ◆ Waystone / ● gold pin — tap to travel" \
+		+ "    ? undiscovered    blue arrow — you"
 	var legend_size := font.get_string_size(legend,
 		HORIZONTAL_ALIGNMENT_LEFT, -1, 18)
 	var box := Rect2(Vector2(12, canvas.size.y - 44),

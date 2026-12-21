@@ -1,0 +1,59 @@
+KNIGHTBOUND 3D MODELS BUNDLE — CREDITS & LICENSES
+Include this attribution in your game Credits screen before publishing to Google Play:
+
+- Ultimate Monsters (Quaternius) — CC0 Public Domain
+- Medieval Castle / Manor (unForastero, OpenGameArt) — CC0 Public Domain
+- Low-poly Retro PSX Skeleton (LonesomeDucky, OpenGameArt) — CC-BY 4.0
+- Bone Golem (Mophs, OpenGameArt) — CC-BY 3.0
+- Undead Male (TiZiana, OpenGameArt) — CC-BY 3.0
+- Wolf Mutant 3D (Prjsj8guge, OpenGameArt) — CC-BY
+- Low-poly Swords (Lamoot, OpenGameArt) — CC-BY
+- Low-Poly Mushrooms (Clint Bellanger, OpenGameArt) — CC-BY
+
+KNIGHTBOUND v0.4.0 MODEL BUNDLES (world/ + ruins/, curated subset)
+- Farm Animals: Cow/Pig/Sheep/Horse (Quaternius) — CC0 1.0
+- Medieval Town Base (Kenney) — CC0
+- Low Poly Camping Assets (Saraskau, OpenGameArt) — CC0
+- Weapon Models, knives only (Kenney / Casper Jorissen) — CC0
+- Low Poly Food Asset Pack (Kyle Fuji, Godot Asset Store) — CC0
+- Mini Forest (Kenney, OpenGameArt) — CC0
+- Ultimate Nature Pack, FBX subset (Quaternius-style pack; bundle
+  credits page returned 404, verify before Play Store release)
+- Modular Dungeon 2 (Keith a, OpenGameArt) — CC0 1.0
+- Elemental Golem (Grefuntor, OpenGameArt) — CC-BY 3.0
+- Swinging Blade Trap (Q2DENJINDREW, OpenGameArt) — CC0
+- Germanic Style Castle (_Creature_, OpenGameArt) — CC0
+- Desert Castle/Tower (unForastero, OpenGameArt) — CC0
+- Destroyed Walls (LFA, OpenGameArt) — CC-BY
+Unused / not shipped: RPG Character Animations FREE (Explosive LLC,
+MIT; skeleton does not match the procedural player rig), Ultimate
+Modular Ruins + Pine Tree (.blend only), modern firearms, duplicate
+FBX/OBJ/GLB format copies and snow/autumn nature variants (pruned
+for APK size).
+
+
+KNIGHTBOUND v0.4.0 AUDIO BUNDLE (assets/audio/sfx/, 60 OGG)
+- Fantasy RPG SFX pack (Small Hours / yaotao3000) — MIT License
+  Full license text also shipped at assets/audio/sfx/LICENSE_MIT.txt:
+
+MIT License
+
+Copyright (c) 2026 Small Hours / yaotao3000
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.

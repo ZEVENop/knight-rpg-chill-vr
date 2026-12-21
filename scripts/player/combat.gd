@@ -380,6 +380,7 @@ func _process(delta: float) -> void:
 		if progress >= 0.3 and not _whoosh_played:
 			_whoosh_played = true
 			AudioManager.play_sfx("swing_%d" % (combo_index % 3 + 1), -5.0)
+			_spawn_slash_arc()
 			hit_area.monitoring = true
 			perform_melee_hit()
 		if progress > 0.68 and hit_area.monitoring:
@@ -404,6 +405,21 @@ func _process(delta: float) -> void:
 	_regen_delay = maxf(0.0, _regen_delay - delta)
 	if _regen_delay <= 0.0 and stamina < max_stamina and not is_dead:
 		_set_stamina(stamina + stamina_regen_per_second * delta)
+
+
+## Bright slash trail synced to the forward slash phase. FPP/VR:
+## camera-space arc in front of the view; TPP: body-space arc so
+## it wraps the knight, not the orbit camera.
+func _spawn_slash_arc() -> void:
+	var color := Color(1.0, 0.55, 0.18) if fire_blade_timer > 0.0 \
+		else Color(0.75, 0.88, 1.0)
+	if _body != null and _body.has_method("get_camera_mode_name") \
+			and String(_body.get_camera_mode_name()) == "tpp":
+		CombatVFX.slash_arc(_body, combo_index, color, 1.5,
+			Vector3(0, 1.15, -0.55))
+	else:
+		CombatVFX.slash_arc(self, combo_index, color, 0.8,
+			Vector3(0, -0.05, -1.05))
 
 
 func try_attack() -> bool:
@@ -534,5 +550,21 @@ func _hit_body(body: Node3D) -> bool:
 			damage *= CRIT_MULTIPLIER
 			AudioManager.play_sfx("crit_hit", -4.0)
 		body.take_damage(damage, 0.0, crit)
+		# Juice: spark/ember impact on every connect (enemy/boss
+		# take_damage adds its own coloured burst), tiny shake,
+		# and a 0.04 s hit-stop on heavy connects only (crit,
+		# boss, two-hand chop, empowered swing) so normal combo
+		# flow never stutters.
+		var spark_color := Color(1.0, 0.62, 0.2) \
+			if fire_blade_timer > 0.0 or crit else Color(1.0, 0.9, 0.65)
+		CombatVFX.burst(body, Vector3(0, 1.25, 0), spark_color,
+			16 if crit else 8, 3.0 if crit else 2.2)
+		var heavy := crit or body.is_in_group("boss") \
+			or Settings.grip_style == "two_hand" \
+			or next_swing_multiplier > 1.2
+		CombatVFX.shake(self, 0.02 if heavy else 0.007,
+			0.22 if heavy else 0.12)
+		if heavy:
+			CombatVFX.hit_stop(self, 0.04)
 		return true
 	return false

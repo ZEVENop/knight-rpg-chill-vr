@@ -9,6 +9,8 @@ extends StaticBody3D
 ##   "bed"   sleep via RestController (rent gold if > 0)
 ##   "menu"  open the tavern menu
 ##   "toast" show `line` on the HUD
+##   "home_chest" / "home_rack"  Player Home storage / weapon rack
+##        (v0.4.0, delegated to group "player_home")
 
 var prompt: String = "Interact"
 var action: String = "toast"
@@ -41,6 +43,14 @@ func interact(player: Node3D) -> void:
 				"rest_controller")
 			if rest != null:
 				rest.sleep_in_bed(player, bed_id, rent)
+		"home_chest", "home_rack":
+			var home := get_tree().get_first_node_in_group("player_home")
+			if home != null:
+				if action == "home_chest" and home.has_method("open_chest"):
+					home.open_chest()
+				elif action == "home_rack" \
+						and home.has_method("inspect_rack"):
+					home.inspect_rack()
 		"menu":
 			var menu := get_tree().get_first_node_in_group(
 				"tavern_menu")
