@@ -15,10 +15,10 @@ var is_active: bool = false
 func start_dialogue(speaker: String, lines: Array) -> void:
 	if is_active or lines.is_empty():
 		return
-	_speaker = speaker
+	_speaker = GameState.format_text(speaker)
 	_lines.clear()
 	for line in lines:
-		_lines.append(String(line))
+		_lines.append(GameState.format_text(String(line)))
 	_index = 0
 	is_active = true
 	GameState.dialogue_active = true

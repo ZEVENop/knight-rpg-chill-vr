@@ -24,10 +24,10 @@ roughness = 0.95
 
 [sub_resource type="BoxMesh" id="BoxMesh_ssbvm"]
 material = SubResource("StandardMaterial3D_bfynd")
-size = Vector3(150, 1, 190)
+size = Vector3(260, 1, 400)
 
 [sub_resource type="BoxShape3D" id="BoxShape3D_3w722"]
-size = Vector3(150, 1, 190)
+size = Vector3(260, 1, 400)
 
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_mrnv1"]
 albedo_color = Color(0.72, 0.6, 0.44, 1)
@@ -35,7 +35,7 @@ roughness = 0.95
 
 [sub_resource type="BoxMesh" id="BoxMesh_035o0"]
 material = SubResource("StandardMaterial3D_mrnv1")
-size = Vector3(6, 0.08, 150)
+size = Vector3(6, 0.08, 300)
 
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_ua227"]
 albedo_color = Color(0.68, 0.64, 0.58, 1)
@@ -59,20 +59,20 @@ fog_density = 0.004
 script = ExtResource("1_3bh07")
 
 [node name="Ground" type="MeshInstance3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.5, -45)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.5, 25)
 mesh = SubResource("BoxMesh_ssbvm")
 metadata/pixel_base = Color(0.36, 0.62, 0.32, 1)
 metadata/pixel_accent = Color(0.2592, 0.4464, 0.2304, 1)
 metadata/pixel_pattern = "noise"
 
 [node name="GroundBody" type="StaticBody3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.5, -45)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.5, 25)
 
 [node name="@CollisionShape3D@198" type="CollisionShape3D" parent="GroundBody"]
 shape = SubResource("BoxShape3D_3w722")
 
 [node name="Road" type="MeshInstance3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.03, -42)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.03, 28)
 mesh = SubResource("BoxMesh_035o0")
 metadata/pixel_base = Color(0.72, 0.6, 0.44, 1)
 metadata/pixel_accent = Color(0.5184, 0.432, 0.3168, 1)
@@ -93,7 +93,7 @@ metadata/pixel_pattern = "checker"
 
 [node name="DayNightCycle" type="Node3D" parent="."]
 script = ExtResource("5_7q7qj")
-day_length_seconds = 600.0
+day_length_seconds = 480.0
 start_hour = 9.0
 sun_path = NodePath("Sun")
 environment_path = NodePath("WorldEnvironment")
@@ -105,7 +105,7 @@ shadow_enabled = true
 environment = SubResource("Environment_yox8l")
 
 [node name="ElderRowan" type="CharacterBody3D" parent="." instance=ExtResource("6_mi6io")]
-transform = Transform3D(-0.939693, 0, 0.34202, 0, 1, 0, -0.34202, 0, -0.939693, 6, 0.2, -8)
+transform = Transform3D(-0.939693, 0, 0.34202, 0, 1, 0, -0.34202, 0, -0.939693, 6, 0.2, 148)
 script = ExtResource("7_an6ot")
 npc_name = "Elder Rowan"
 lines = Array[String](["A fine day in the kingdom, knight."])
@@ -114,7 +114,7 @@ quest_to_complete = "talk_to_elder"
 face_player = true
 
 [node name="VillagerMira" type="CharacterBody3D" parent="." instance=ExtResource("6_mi6io")]
-transform = Transform3D(0.34202, 0, -0.939693, 0, 1, 0, 0.939693, 0, 0.34202, -7, 0.2, 2)
+transform = Transform3D(0.34202, 0, -0.939693, 0, 1, 0, 0.939693, 0, 0.34202, -8, 0.2, 141)
 script = ExtResource("7_an6ot")
 npc_name = "Mira the Baker"
 lines = Array[String](["A fine day in the kingdom, knight."])
@@ -123,11 +123,11 @@ quest_to_complete = ""
 face_player = true
 
 [node name="Campfire" type="StaticBody3D" parent="." instance=ExtResource("8_vp2bd")]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 4, 0.05, 8)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 5, 0.05, 154)
 script = ExtResource("9_kuxmh")
 
 [node name="Horse" type="CharacterBody3D" parent="." instance=ExtResource("10_5gudh")]
-transform = Transform3D(0.866025, 0, -0.5, 0, 1, 0, 0.5, 0, 0.866025, 10, 0.2, 12)
+transform = Transform3D(0.866025, 0, -0.5, 0, 1, 0, 0.5, 0, 0.866025, 9, 0.2, 160)
 script = ExtResource("11_o14rl")
 walk_speed = 2.2
 trot_speed = 5.5
@@ -156,7 +156,7 @@ attack_damage = 12.0
 attack_cooldown = 1.3
 
 [node name="Player" type="CharacterBody3D" parent="." instance=ExtResource("14_n0w8q")]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.2, 18)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.2, 162)
 script = ExtResource("15_0c5tl")
 walk_speed = 4.2
 sprint_speed = 7.0
@@ -165,7 +165,7 @@ mouse_sensitivity = 0.0022
 snap_turn_degrees = 30.0
 use_snap_turn = true
 smooth_turn_speed = 1.8
-respawn_point = Vector3(0, 1.2, 14)
+respawn_point = Vector3(0, 1.2, 162)
 
 [node name="HUD" type="CanvasLayer" parent="." instance=ExtResource("16_jig8a")]
 process_mode = 3

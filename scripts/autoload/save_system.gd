@@ -8,7 +8,7 @@ extends Node
 signal game_saved
 signal game_loaded
 
-const SAVE_VERSION: int = 2
+const SAVE_VERSION: int = 4
 const DEFAULT_PATH: String = "user://save.json"
 
 ## Tests can point this at a temp file.
@@ -25,6 +25,9 @@ func collect_data() -> Dictionary:
 		"player_hp": 100.0,
 		"camera_mode": "fpp",
 		"time_hours": 9.0,
+		"player_name": GameState.player_name,
+		"settings": Settings.export_dict(),
+		"progress": ProgressManager.export_state(),
 	}
 	var player := get_tree().get_first_node_in_group("player")
 	if player != null:
@@ -69,6 +72,10 @@ func load_data() -> Dictionary:
 	return parsed
 
 
+func has_save() -> bool:
+	return FileAccess.file_exists(save_path) and not load_data().is_empty()
+
+
 func load_game() -> bool:
 	var data := load_data()
 	if data.is_empty():
@@ -80,6 +87,11 @@ func load_game() -> bool:
 
 func apply_data(data: Dictionary) -> void:
 	GameState.set_mode(int(data.get("play_mode", GameState.PlayMode.MISSION)))
+	GameState.set_player_name(String(data.get("player_name", "Knight")))
+	if data.has("settings"):
+		Settings.import_dict(data["settings"])
+	# Old saves have no progress block: defaults migrate gracefully.
+	ProgressManager.import_state(data.get("progress", {}))
 	var saved_flags: Dictionary = data.get("flags", {})
 	for flag_name in saved_flags:
 		GameState.set_flag(flag_name, bool(saved_flags[flag_name]))

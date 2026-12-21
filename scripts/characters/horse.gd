@@ -19,6 +19,7 @@ signal dismounted
 var rider: Node3D = null
 var _recall_target: Vector3 = Vector3.INF
 var _bob_time: float = 0.0
+var _hoof_distance: float = 0.0
 
 @onready var saddle: Marker3D = $Saddle
 @onready var body_mesh: Node3D = $Body
@@ -40,6 +41,8 @@ func interact(player: Node3D) -> void:
 
 
 func mount(player: Node3D) -> void:
+	AudioManager.play_sfx_3d("neigh", global_position, -6.0)
+	AudioManager.play_sfx_3d("saddle", global_position, -9.0)
 	rider = player
 	_recall_target = Vector3.INF
 	if player.has_method("mount_horse"):
@@ -57,6 +60,7 @@ func force_dismount() -> void:
 func recall_to(target: Vector3) -> void:
 	if rider == null:
 		_recall_target = target
+		AudioManager.play_sfx_3d("neigh", global_position, -8.0)
 
 
 func _physics_process(delta: float) -> void:
@@ -95,6 +99,16 @@ func _physics_process(delta: float) -> void:
 	velocity.z = desired.z
 	move_and_slide()
 
+	# Hoofbeats by stride distance + leg gait animation.
+	var gait_speed := Vector2(velocity.x, velocity.z).length()
+	if gait_speed > 0.4 and is_on_floor():
+		_hoof_distance += gait_speed * delta
+		var stride := 3.4 if gait_speed > 7.5 else 2.6 if gait_speed > 3.5 else 1.9
+		if _hoof_distance >= stride:
+			_hoof_distance = 0.0
+			AudioManager.play_sfx_3d("hoof", global_position,
+				-11.0 if gait_speed <= 3.5 else -8.0)
+	_animate_legs(delta, gait_speed)
 	# Gentle body bob and roll; the player's horizon lock cancels the
 	# roll in VR so the horizon stays level while riding.
 	var ground_speed := Vector2(velocity.x, velocity.z).length()
@@ -105,3 +119,17 @@ func _physics_process(delta: float) -> void:
 	else:
 		body_mesh.position.y = lerpf(body_mesh.position.y, 0.0, delta * 6.0)
 		rotation.z = lerpf(rotation.z, 0.0, delta * 6.0)
+
+
+func _animate_legs(delta: float, gait_speed: float) -> void:
+	if body_mesh == null:
+		return
+	var phase := _bob_time * 2.2
+	var amount := clampf(gait_speed / gallop_speed, 0.0, 1.0) * 0.62
+	var blend := 1.0 - exp(-16.0 * delta)
+	var offsets := {"LegFL": 0.0, "LegBR": 0.4, "LegFR": PI, "LegBL": PI + 0.4}
+	for leg_name in offsets:
+		var leg := body_mesh.get_node_or_null(leg_name) as Node3D
+		if leg != null:
+			leg.rotation.x = lerpf(leg.rotation.x,
+				sin(phase + offsets[leg_name]) * amount, blend)

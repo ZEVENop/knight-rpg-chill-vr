@@ -18,6 +18,21 @@ var _gold_label: Label
 var _board_panel: PanelContainer
 var _board_rows: VBoxContainer
 var _toast_timer: float = 0.0
+var _name_label: Label
+var _clock_label: Label
+var _fps_label: Label
+var _fps_timer: float = 0.0
+var _settings_menu: SettingsMenu
+var _shop_menu: ShopMenu
+var _adventure_menu: AdventureMenu
+var _compass_label: Label
+var _level_label: Label
+var _xp_bar: ProgressBar
+var _status_label: Label
+var _vignette: ColorRect
+var _vignette_alpha: float = 0.0
+var _world_map: CanvasLayer
+var _zone_label: Label
 
 
 func _ready() -> void:
@@ -32,12 +47,65 @@ func _ready() -> void:
 	_build_toast()
 	_build_pause()
 	_build_gold_label()
+	_build_nameplate()
+	_build_clock_and_fps()
+	_build_compass_and_level()
 	_build_mission_board()
+	_shop_menu = ShopMenu.new()
+	_shop_menu.name = "ShopMenu"
+	add_child(_shop_menu)
+	_adventure_menu = AdventureMenu.new()
+	_adventure_menu.name = "AdventureMenu"
+	add_child(_adventure_menu)
+	_world_map = WorldMap.new()
+	_world_map.name = "WorldMap"
+	add_child(_world_map)
+	_build_vignette()
+	_settings_menu = SettingsMenu.new()
+	_settings_menu.name = "SettingsMenu"
+	add_child(_settings_menu)
+	_settings_menu.replay_intro_requested.connect(func() -> void:
+		var main := get_parent()
+		if main != null and main.has_method("replay_intro"):
+			main.replay_intro())
 	_connect_signals()
 	_on_mode_changed(GameState.play_mode)
 
 
+func _build_vignette() -> void:
+	_vignette = ColorRect.new()
+	_vignette.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_vignette.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var shader := Shader.new()
+	shader.code = """
+shader_type canvas_item;
+uniform float alpha : hint_range(0.0, 1.0) = 0.0;
+void fragment() {
+	vec2 uv = UV - vec2(0.5);
+	float dist = length(uv * vec2(1.15, 1.45));
+	float edge = smoothstep(0.32, 0.72, dist);
+	COLOR = vec4(0.72, 0.05, 0.05, edge * alpha);
+}
+"""
+	var material := ShaderMaterial.new()
+	material.shader = shader
+	_vignette.material = material
+	add_child(_vignette)
+	move_child(_vignette, 0)
+
+
+func flash_damage_vignette(strength: float = 0.55) -> void:
+	_vignette_alpha = maxf(_vignette_alpha, strength)
+
+
 func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed("open_map"):
+		if _world_map != null and _world_map.has_method("open"):
+			if _world_map.is_open():
+				_world_map.close()
+			else:
+				_world_map.open()
+		return
 	if event.is_action_pressed("toggle_missions"):
 		if _board_panel.visible:
 			close_mission_board()
@@ -45,11 +113,10 @@ func _unhandled_input(event: InputEvent) -> void:
 			open_mission_board()
 		return
 	if event.is_action_pressed("pause") and not _board_panel.visible:
-		var paused := not get_tree().paused
-		get_tree().paused = paused
-		set_pause_visible(paused)
-		if not TouchControls.is_touch_platform():
-			Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if paused else Input.MOUSE_MODE_CAPTURED
+		if _settings_menu != null and _settings_menu.is_open():
+			_settings_menu.close()
+			return
+		_set_paused(not get_tree().paused)
 
 
 func _process(delta: float) -> void:
@@ -57,6 +124,21 @@ func _process(delta: float) -> void:
 		_toast_timer -= delta
 		if _toast_timer <= 0.0:
 			_toast_label.visible = false
+	_fps_timer -= delta
+	if _fps_timer <= 0.0:
+		_fps_timer = 0.5
+		_fps_label.visible = Settings.fps_counter
+		if Settings.fps_counter:
+			_fps_label.text = "FPS %d" % Engine.get_frames_per_second()
+		var cycle := get_tree().get_first_node_in_group("day_night")
+		if cycle != null and cycle.has_method("clock_text"):
+			_clock_label.text = cycle.clock_text()
+		_update_compass_and_status()
+		_update_boss_bar_visibility()
+	if _vignette_alpha > 0.0:
+		_vignette_alpha = maxf(0.0, _vignette_alpha - delta * 1.7)
+		(_vignette.material as ShaderMaterial).set_shader_parameter(
+			"alpha", _vignette_alpha)
 
 
 func show_toast(text: String) -> void:
@@ -106,7 +188,7 @@ func _build_mode_label() -> void:
 
 func _build_quest_tracker() -> void:
 	var tracker := QuestTracker.new()
-	tracker.position = Vector2(24, 124)
+	tracker.position = Vector2(24, 244)
 	tracker.custom_minimum_size = Vector2(340, 0)
 	add_child(tracker)
 
@@ -185,17 +267,77 @@ func _build_toast() -> void:
 
 func _build_pause() -> void:
 	_pause_panel = PanelContainer.new()
+	_pause_panel.add_theme_stylebox_override("panel", MenuStyle.panel())
 	_pause_panel.set_anchors_preset(Control.PRESET_CENTER)
-	_pause_panel.position = Vector2(-260, -170)
-	_pause_panel.size = Vector2(520, 340)
+	_pause_panel.position = Vector2(-280, -320)
+	_pause_panel.size = Vector2(560, 640)
 	_pause_panel.visible = false
 	add_child(_pause_panel)
-	var label := Label.new()
-	label.text = "Paused\n\nEsc — resume\nC — Mission / Chill Mode\nT — FPP / TPP camera\nM — mission board\nF5 — save    F9 — load\nV — FPP / VR toggle"
-	label.add_theme_font_size_override("font_size", 26)
-	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	_pause_panel.add_child(label)
+	var vbox := VBoxContainer.new()
+	vbox.add_theme_constant_override("separation", 12)
+	_pause_panel.add_child(vbox)
+	vbox.add_child(MenuStyle.make_title_label("Paused", 44))
+	var resume := MenuStyle.make_button("Resume", 26, 62)
+	resume.pressed.connect(func() -> void: _set_paused(false))
+	vbox.add_child(resume)
+	var settings_button := MenuStyle.make_button("Settings", 26, 62)
+	settings_button.pressed.connect(func() -> void: _settings_menu.open())
+	vbox.add_child(settings_button)
+	var bag := MenuStyle.make_button("Bag · Powers · Travel", 26, 62)
+	bag.pressed.connect(func() -> void:
+		_set_paused(false)
+		_adventure_menu.open())
+	vbox.add_child(bag)
+	var board := MenuStyle.make_button("Mission Board", 26, 62)
+	board.pressed.connect(func() -> void:
+		_set_paused(false)
+		open_mission_board())
+	vbox.add_child(board)
+	var save_button := MenuStyle.make_button("Save Game", 26, 62)
+	save_button.pressed.connect(func() -> void: SaveSystem.save_game())
+	vbox.add_child(save_button)
+	var load_button := MenuStyle.make_button("Load Game", 26, 62)
+	load_button.pressed.connect(func() -> void:
+		SaveSystem.load_game()
+		_set_paused(false))
+	vbox.add_child(load_button)
+	var hint := MenuStyle.make_label(
+		"C — Mission/Chill · T — FPP/TPP · M — missions · I — bag\nQ — potion · G / 1-6 — powers · F5 save · F9 load",
+		19, Color(1, 1, 1, 0.65))
+	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	vbox.add_child(hint)
+
+
+func _set_paused(paused: bool) -> void:
+	get_tree().paused = paused
+	set_pause_visible(paused)
+	if not TouchControls.is_touch_platform():
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if paused \
+			else Input.MOUSE_MODE_CAPTURED
+
+
+func _build_nameplate() -> void:
+	_name_label = MenuStyle.make_label("", 26, MenuStyle.GOLD)
+	_name_label.position = Vector2(24, 118)
+	add_child(_name_label)
+	_refresh_nameplate()
+	GameState.player_name_changed.connect(func(_n: String) -> void:
+		_refresh_nameplate())
+
+
+func _refresh_nameplate() -> void:
+	_name_label.text = "⚔ " + GameState.player_name
+
+
+func _build_clock_and_fps() -> void:
+	_clock_label = MenuStyle.make_label("", 24)
+	_clock_label.position = Vector2(170, 146)
+	_clock_label.size = Vector2(180, 36)
+	add_child(_clock_label)
+	_fps_label = MenuStyle.make_label("", 22, Color(0.6, 1.0, 0.6))
+	_fps_label.position = Vector2(24, 330)
+	_fps_label.visible = false
+	add_child(_fps_label)
 
 
 func _connect_signals() -> void:
@@ -217,6 +359,10 @@ func _connect_signals() -> void:
 		_gold_label.text = "Gold: %d" % gold)
 	SaveSystem.game_saved.connect(func() -> void: show_toast("Game saved"))
 	SaveSystem.game_loaded.connect(func() -> void: show_toast("Game loaded"))
+	ProgressManager.toast_requested.connect(show_toast)
+	ProgressManager.level_changed.connect(func(_l: int, _x: int, _n: int) -> void:
+		_refresh_level())
+	_refresh_level()
 	# Player and boss may not exist yet on the first frame; defer wiring.
 	call_deferred("_connect_world_signals")
 
@@ -234,6 +380,9 @@ func _connect_world_signals() -> void:
 				_stamina_bar.value = current)
 			_hp_bar.value = combat.hp
 			_stamina_bar.value = combat.stamina
+			combat.damaged.connect(func(amount: float, blocked: bool) -> void:
+				flash_damage_vignette(0.22 if blocked
+					else clampf(0.3 + amount * 0.012, 0.35, 0.75)))
 		var interactor: Node = player.get_node_or_null("XROrigin3D/XRCamera3D/Interactor")
 		if interactor != null:
 			interactor.prompt_changed.connect(func(prompt: String) -> void:
@@ -256,6 +405,7 @@ func _on_mode_changed(new_mode: int) -> void:
 
 
 func _on_dialogue_line(speaker: String, line: String, _index: int, _total: int) -> void:
+	AudioManager.play_sfx("dialogue_blip", -9.0)
 	_dialogue_panel.visible = true
 	_dialogue_speaker.text = speaker
 	_dialogue_line.text = line
@@ -269,10 +419,8 @@ func _build_gold_label() -> void:
 	_gold_label = Label.new()
 	_gold_label.add_theme_font_size_override("font_size", 24)
 	_gold_label.add_theme_color_override("font_color", Color(1.0, 0.85, 0.4))
-	_gold_label.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-	_gold_label.position = Vector2(-240, 24)
-	_gold_label.size = Vector2(216, 36)
-	_gold_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_gold_label.position = Vector2(24, 146)
+	_gold_label.size = Vector2(200, 36)
 	_gold_label.text = "Gold: %d" % QuestManager.gold
 	add_child(_gold_label)
 
@@ -315,6 +463,7 @@ func _build_mission_board() -> void:
 
 
 func open_mission_board() -> void:
+	AudioManager.play_sfx("board_open", -7.0)
 	_refresh_board()
 	_board_panel.visible = true
 	get_tree().paused = true
@@ -382,3 +531,109 @@ func _add_board_row(quest_id: String, is_main: bool) -> void:
 			QuestManager.accept_mission(quest_id)
 			_refresh_board())
 	row.add_child(button)
+
+
+func _build_compass_and_level() -> void:
+	_compass_label = MenuStyle.make_label("", 24, Color(1, 0.94, 0.8))
+	_compass_label.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	_compass_label.position = Vector2(-360, 18)
+	_compass_label.size = Vector2(720, 38)
+	_compass_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	add_child(_compass_label)
+	_level_label = MenuStyle.make_label("", 22, MenuStyle.GOLD)
+	_level_label.position = Vector2(24, 186)
+	add_child(_level_label)
+	_xp_bar = _bar(Color(0.62, 0.42, 0.95))
+	_xp_bar.position = Vector2(24, 218)
+	_xp_bar.custom_minimum_size = Vector2(280, 12)
+	_xp_bar.size = Vector2(280, 12)
+	add_child(_xp_bar)
+	_status_label = MenuStyle.make_label("", 22)
+	_status_label.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	_status_label.position = Vector2(-420, -64)
+	_status_label.size = Vector2(840, 36)
+	_status_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	add_child(_status_label)
+	_zone_label = MenuStyle.make_label("", 21, Color(0.75, 1.0, 0.8))
+	_zone_label.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	_zone_label.position = Vector2(-360, 52)
+	_zone_label.size = Vector2(720, 32)
+	_zone_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	add_child(_zone_label)
+
+
+func _refresh_level() -> void:
+	if _level_label == null:
+		return
+	_level_label.text = "Level %d" % ProgressManager.level
+	_xp_bar.max_value = ProgressManager.xp_for_next_level()
+	_xp_bar.value = ProgressManager.xp
+
+
+## Compass strip + objective direction/distance. Hidden objective
+## part in Chill Mode (no mission UI while chilling).
+func _update_compass_and_status() -> void:
+	var player := get_tree().get_first_node_in_group("player")
+	if player == null:
+		return
+	var yaw: float = player.rotation.y
+	if player.has_method("is_tpp") and player.is_tpp():
+		yaw = player.get("_cam_yaw")
+	# Facing -Z is north (toward capital/fortress).
+	var heading := fposmod(rad_to_deg(-yaw), 360.0)
+	var points := ["N", "NE", "E", "SE", "S", "SW", "W", "NW"]
+	var point: String = points[int(round(heading / 45.0)) % 8]
+	var text := "◆ %s" % point
+	var quest_id := QuestManager.tracked_quest_id
+	if not GameState.is_chill() and quest_id != "" \
+			and QuestManager.is_active(quest_id):
+		var target := QuestManager.get_marker_position(quest_id)
+		if target != Vector3.ZERO:
+			var to_target: Vector3 = target - player.global_position
+			to_target.y = 0.0
+			var distance := to_target.length()
+			var bearing := fposmod(rad_to_deg(atan2(to_target.x, -to_target.z)), 360.0)
+			var relative := fposmod(bearing - heading + 540.0, 360.0) - 180.0
+			var arrow := "⬆"
+			if relative > 22.5 and relative <= 67.5:
+				arrow = "⬈"
+			elif relative > 67.5 and relative <= 112.5:
+				arrow = "➡"
+			elif relative > 112.5:
+				arrow = "⬇"
+			elif relative < -22.5 and relative >= -67.5:
+				arrow = "⬉"
+			elif relative < -67.5 and relative >= -112.5:
+				arrow = "⬅"
+			elif relative < -112.5:
+				arrow = "⬇"
+			text += "    %s %s · %dm" % [arrow,
+				QuestManager.get_title(quest_id), int(round(distance))]
+	_compass_label.text = text
+	var zone := ProgressManager.safe_zone_at(player.global_position)
+	_zone_label.text = ("🛡 " + String(zone["name"])) if not zone.is_empty() \
+		else "🌲 The Wilds — Danger"
+	var power_id := String(player.get("selected_power"))
+	var power_text := "No power yet — level up / explore"
+	if ProgressManager.is_power_unlocked(power_id):
+		var cooldown: float = player.power_cooldown_left(power_id)
+		power_text = "%s %s%s" % [ProgressManager.POWERS[power_id]["icon"],
+			ProgressManager.POWERS[power_id]["name"],
+			"" if cooldown <= 0.0 else " (%ds)" % int(ceil(cooldown))]
+	_status_label.text = "🧪×%d    %s    %s" % [
+		ProgressManager.item_count("health_potion"), power_text,
+		ProgressManager.weapon()["name"]]
+
+
+## Boss bar only while actually in the arena (bug fix): leaving or
+## respawning in the village hides/reset it.
+func _update_boss_bar_visibility() -> void:
+	if not _boss_panel.visible:
+		return
+	var boss := get_tree().get_first_node_in_group("boss")
+	var player := get_tree().get_first_node_in_group("player")
+	if boss == null or player == null or boss.get("is_defeated"):
+		_boss_panel.visible = false
+		return
+	if player.global_position.distance_to(boss.global_position) > 34.0:
+		_boss_panel.visible = false

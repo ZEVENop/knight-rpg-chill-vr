@@ -7,10 +7,22 @@ extends Node
 
 signal mode_changed(new_mode: int)
 signal flag_changed(flag_name: String, value: bool)
+signal player_name_changed(new_name: String)
 
 enum PlayMode { MISSION, CHILL }
 
 var play_mode: int = PlayMode.MISSION
+
+## The knight's chosen name (name entry on New Game). Used in the
+## intro narration, NPC dialogue ({name}), quest text and the HUD.
+var player_name: String = "Knight"
+
+## True while the title screen / intro cinematic owns the game:
+## player input is locked and gameplay HUD/touch controls hide.
+var controls_locked: bool = false
+## Set once the player leaves the title screen this session, so
+## scene reloads (respawn etc.) never bounce back to the title.
+var session_started: bool = false
 
 ## World progression flags. Saved by SaveSystem.
 var flags: Dictionary = {
@@ -67,3 +79,28 @@ func get_flag(flag_name: String) -> bool:
 
 func mode_name() -> String:
 	return "Chill Mode" if is_chill() else "Mission Mode"
+
+
+## Validate + store the chosen knight name. Returns the stored name.
+func set_player_name(raw_name: String) -> String:
+	var cleaned := raw_name.strip_edges()
+	# Keep letters, digits, spaces, hyphens and apostrophes only.
+	var kept := ""
+	for i in cleaned.length():
+		var ch := cleaned[i]
+		if ch.is_valid_identifier() or ch in [" ", "-", "'", "0", "1", "2",
+				"3", "4", "5", "6", "7", "8", "9"]:
+			kept += ch
+	cleaned = kept.strip_edges()
+	if cleaned.length() > 16:
+		cleaned = cleaned.substr(0, 16).strip_edges()
+	if cleaned == "":
+		cleaned = "Knight"
+	player_name = cleaned
+	player_name_changed.emit(player_name)
+	return player_name
+
+
+## Substitute {name} placeholders in dialogue / quest / intro text.
+func format_text(text: String) -> String:
+	return text.replace("{name}", player_name)

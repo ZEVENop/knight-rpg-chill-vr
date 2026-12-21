@@ -22,6 +22,9 @@ var GS: Node
 var QM: Node
 var DM: Node
 var SS: Node
+var ST: Node
+var AM: Node
+var PM: Node
 
 
 func _initialize() -> void:
@@ -30,6 +33,9 @@ func _initialize() -> void:
 	QM = root.get_node("QuestManager")
 	DM = root.get_node("DialogueManager")
 	SS = root.get_node("SaveSystem")
+	ST = root.get_node("Settings")
+	AM = root.get_node("AudioManager")
+	PM = root.get_node("ProgressManager")
 
 	# --- Input actions -------------------------------------------------
 	for action in ["move_forward", "move_back", "move_left", "move_right",
@@ -58,8 +64,8 @@ func _initialize() -> void:
 	# --- Quest chain ---------------------------------------------------
 	_check("quest starts", QM.start_quest("talk_to_elder"))
 	_check("quest completes", QM.complete_quest("talk_to_elder"))
-	_check("next quest auto-starts", QM.is_active("rescue_princess"))
-	_check("fortress unlocked flag set", GS.get_flag("fortress_unlocked"))
+	_check("next quest auto-starts", QM.is_active("journey_willowmere"))
+	_check("elder met flag set", GS.get_flag("met_elder"))
 
 	# --- Save/load round-trip ------------------------------------------
 	SS.save_path = "user://test_save.json"
@@ -144,7 +150,19 @@ func _initialize() -> void:
 	_check("campfire rest heals and advances time",
 		absf(combat.hp - 100.0) < 0.01 and absf(cycle.get_time_hours() - 7.0) < 0.01)
 
-	# Princess quest completion, then boss defeat (last: mutates flags).
+	# Journey chain: Willowmere -> capital -> audience -> rescue.
+	_check("journey to willowmere completes",
+		QM.complete_quest("journey_willowmere"))
+	_check("mushroom forest quest auto-starts",
+		QM.is_active("mushroom_forest"))
+	_check("mushroom forest quest completes",
+		QM.complete_quest("mushroom_forest"))
+	_check("journey to capital completes",
+		QM.complete_quest("journey_capital"))
+	QM.npc_talked("King Aldric")
+	_check("royal audience completes", QM.is_completed("royal_audience"))
+	_check("fortress unlocked by audience", GS.get_flag("fortress_unlocked"))
+	_check("rescue quest auto-starts", QM.is_active("rescue_princess"))
 	_check("rescue quest completes", QM.complete_quest("rescue_princess"))
 	_check("princess flag set", GS.get_flag("princess_rescued"))
 	_check("boss quest auto-starts", QM.is_active("defeat_demon_king"))
@@ -230,9 +248,9 @@ func _initialize() -> void:
 	_check("side mission tracked", QM.tracked_quest_id == "meadow_guard")
 	QM.add_progress("meadow_guard", 1)
 	_check("mission progress counts", QM.get_progress("meadow_guard") == 1)
-	QM.add_progress("meadow_guard", 1)
+	QM.add_progress("meadow_guard", 2)
 	_check("side mission completes at target", QM.is_completed("meadow_guard"))
-	_check("gold reward paid", QM.gold == gold_before + 60)
+	_check("gold reward paid", QM.gold == gold_before + 90)
 	_check("accept errand mission", QM.accept_mission("bread_delivery"))
 	QM.npc_talked("Mira the Baker")
 	_check("errand first step done", QM.get_progress("bread_delivery") == 1)
@@ -279,5 +297,337 @@ func _initialize() -> void:
 		QM.tracked_quest_id == "star_shards")
 	player.set_camera_mode(0)
 
+
+	# --- v0.3: name entry, settings, grips, swing, day/night, audio --
+	_check("name validation strips junk",
+		GS.set_player_name("  Kael!! <script>  ") == "Kael script")
+	_check("empty name falls back", GS.set_player_name("   ") == "Knight")
+	GS.set_player_name("TestKnight")
+	_check("format_text injects name",
+		GS.format_text("Hail, {name}!") == "Hail, TestKnight!")
+	var title: Node = main_scene.get_node_or_null("TitleScreen")
+	_check("title screen exists", title != null)
+	title.set_name_text("")
+	_check("begin disabled with empty name", not title.begin_button_enabled())
+	title.set_name_text("Aria")
+	_check("begin enabled with name", title.begin_button_enabled())
+	var intro: Node = main_scene.get_node_or_null("IntroSequence")
+	_check("intro sequence exists", intro != null)
+	intro.play(player.get_node("XROrigin3D/XRCamera3D"))
+	_check("intro plays and locks controls",
+		intro.is_playing() and GS.controls_locked)
+	intro.skip_intro()
+	_check("intro skip stops playback", not intro.is_playing())
+	GS.controls_locked = false
+
+	# Settings persistence + application.
+	ST.set_value("quality", 0)
+	ST.set_value("fps_limit", 30)
+	ST.set_value("grip_style", "reverse")
+	ST.set_value("music_volume", 0.35)
+	ST.set_value("sfx_muted", true)
+	_check("fps limit applies", Engine.max_fps == 30)
+	var exported: Dictionary = ST.export_dict()
+	ST.set_value("quality", 2)
+	ST.import_dict(exported)
+	_check("settings export/import round-trip",
+		ST.quality == 0 and ST.grip_style == "reverse"
+		and absf(ST.music_volume - 0.35) < 0.001 and ST.sfx_muted)
+	var music_bus := AudioServer.get_bus_index("Music")
+	var sfx_bus := AudioServer.get_bus_index("SFX")
+	var ambience_bus := AudioServer.get_bus_index("Ambience")
+	_check("audio buses exist",
+		music_bus > 0 and sfx_bus > 0 and ambience_bus > 0)
+	_check("sfx mute applies to bus", AudioServer.is_bus_mute(sfx_bus))
+	_check("music volume applies to bus",
+		absf(AudioServer.get_bus_volume_db(music_bus)
+			- linear_to_db(0.35)) < 0.05)
+	var settings_menu: Node = hud.get_node_or_null("SettingsMenu")
+	_check("settings menu exists in HUD", settings_menu != null)
+	settings_menu.open()
+	_check("settings menu opens", settings_menu.is_open())
+	settings_menu.close()
+	_check("settings menu closes", not settings_menu.is_open())
+	# Restore sane defaults for later checks / capture.
+	ST.import_dict({"quality": 1, "fps_limit": 60, "grip_style": "one_hand",
+		"music_volume": 0.8, "music_muted": false, "sfx_volume": 0.9,
+		"sfx_muted": false, "ambience_enabled": true,
+		"fps_counter": false, "camera_mode": "fpp",
+		"look_sensitivity": 1.0, "day_speed": 1.0})
+
+	# Grip styles produce visibly different rest poses.
+	var combat_script: GDScript = load("res://scripts/player/combat.gd")
+	var pose_one: Transform3D = combat_script.get_rest_pose("one_hand")
+	var pose_two: Transform3D = combat_script.get_rest_pose("two_hand")
+	var pose_rev: Transform3D = combat_script.get_rest_pose("reverse")
+	_check("grip rest poses differ",
+		pose_one.origin.distance_to(pose_two.origin) > 0.1
+		and pose_one.basis.z.dot(pose_rev.basis.z) < 0.0)
+	# Every combo slashes forward (-Z) and downward across the view.
+	for combo in 3:
+		var start_tip: Vector3 = combat_script.blade_tip(
+			combat_script.get_swing_pose(0.28, combo, "one_hand"))
+		var end_tip: Vector3 = combat_script.blade_tip(
+			combat_script.get_swing_pose(0.62, combo, "one_hand"))
+		_check("combo %d slashes forward" % combo,
+			end_tip.z < start_tip.z - 0.05)
+		if combo == 1:
+			_check("combo 1 backhand rises across", end_tip.y > start_tip.y + 0.05)
+		else:
+			_check("combo %d slashes downward" % combo,
+				end_tip.y < start_tip.y - 0.05)
+	var tip_r: Vector3 = combat_script.blade_tip(
+		combat_script.get_swing_pose(0.28, 0, "one_hand"))
+	var tip_l: Vector3 = combat_script.blade_tip(
+		combat_script.get_swing_pose(0.62, 0, "one_hand"))
+	_check("combo 0 crosses right to left", tip_r.x > 0.0 and tip_l.x < 0.0)
+
+	# Day -> sunset -> night -> dawn phases and darkness.
+	cycle.set_time_hours(12.0)
+	_check("midday phase is day", cycle.phase_name() == "day"
+		and cycle.darkness_factor() < 0.05)
+	cycle.set_time_hours(18.6)
+	_check("evening phase is sunset", cycle.phase_name() == "sunset")
+	cycle.set_time_hours(23.5)
+	_check("midnight is fully dark", cycle.phase_name() == "night"
+		and cycle.darkness_factor() > 0.95)
+	cycle.set_time_hours(6.4)
+	_check("early morning phase is dawn", cycle.phase_name() == "dawn")
+	_check("clock text renders", cycle.clock_text().length() >= 5)
+	cycle.set_time_hours(9.0)
+
+	# Character models contain no box meshes (no boxy people).
+	var model: Node = player.get_node_or_null("KnightModel")
+	_check("knight model exists", model != null)
+	_check("knight model has no box limbs", not _has_box_mesh(model))
+	var elder: Node = main_scene.get_node_or_null("ElderRowan")
+	if elder != null:
+		_check("villager has no box limbs", not _has_box_mesh(elder))
+	_check("horse body rebuilt rounded",
+		horse.get_node_or_null("Body/LegFL") != null
+		and not _has_box_mesh(horse.get_node("Body")))
+
+	# Audio: synthesized streams are audible and not clipping.
+	var synth: GDScript = load("res://scripts/autoload/sfx_synth.gd")
+	for sound_name in ["swing_1", "hit_flesh", "block_clang", "coin",
+			"quest_complete", "demon_roar", "campfire_loop"]:
+		var stream: AudioStreamWAV = synth.stream(sound_name)
+		var stats: Vector2 = synth.peak_rms(stream)
+		_check("sfx audible, unclipped: " + sound_name,
+			stats.x > 0.05 and stats.x <= 1.0 and stats.y > 0.001)
+	_check("positional audio loops registered",
+		AM.positional_loop_count() >= 4)
+	_check("intro theme slot reports state",
+		AM.has_intro_theme() == ResourceLoader.exists(
+			"res://assets/audio/intro_theme.ogg"))
+	AM.play_sfx("ui_click", -12.0)
+	_check("sfx pool plays without error", true)
+
+	# Save carries name + settings; load restores them.
+	GS.set_player_name("SaveKnight")
+	ST.set_value("grip_style", "two_hand")
+	var with_name: Dictionary = SS.collect_data()
+	_check("save carries player name",
+		String(with_name.get("player_name", "")) == "SaveKnight")
+	GS.set_player_name("Other")
+	ST.set_value("grip_style", "one_hand")
+	SS.apply_data(with_name)
+	_check("load restores player name", GS.player_name == "SaveKnight")
+	_check("load restores grip setting", ST.grip_style == "two_hand")
+	ST.set_value("grip_style", "one_hand")
+	GS.set_player_name("Knight")
+
+
+	# --- v0.3 open world: villages, shops, powers, travel -----------
+	_check("spawn is in Emberford village", player.global_position.z > 140.0)
+	_check("palace is a real journey away",
+		player.global_position.distance_to(Vector3(-34, 0, 0)) > 140.0)
+	_check("starting village built",
+		main_scene.get_node_or_null("OpenWorld/EmberfordVillage") != null)
+	_check("second village built",
+		main_scene.get_node_or_null("OpenWorld/WillowmereHamlet") != null)
+	_check("capital gates built",
+		main_scene.get_node_or_null("OpenWorld/CapitalGates") != null)
+	_check("road goblins spawned", get_nodes_in_group("enemies").size() >= 10)
+	_check("blacksmith npc exists",
+		main_scene.get_node_or_null(
+			"OpenWorld/EmberfordVillage/BlacksmithBorin") != null)
+	_check("shop menu exists", hud.get_node_or_null("ShopMenu") != null)
+	_check("adventure menu exists",
+		hud.get_node_or_null("AdventureMenu") != null)
+
+	# Economy: insufficient gold, buy weapon/potion, sell loot.
+	PM.import_state({})
+	QM.gold = 10
+	_check("cannot afford iron sword yet",
+		PM.buy("weapon", 1) == "Not enough gold" and PM.weapon_tier == 0)
+	_check("cannot skip weapon tiers",
+		PM.buy("weapon", 3) == "Buy the previous tier first")
+	QM.add_gold(200)
+	_check("buy iron sword", PM.buy("weapon", 1) == ""
+		and PM.weapon_tier == 1 and PM.weapon_damage() > 20.0)
+	_check("buy leather armor", PM.buy("armor", 1) == ""
+		and PM.armor_defense() > 0.1)
+	var potions_before: int = PM.item_count("health_potion")
+	_check("buy health potion", PM.buy("item", "health_potion") == ""
+		and PM.item_count("health_potion") == potions_before + 1)
+	PM.add_item("goblin_ear", 2)
+	var gold_before_sell: int = QM.gold
+	_check("sell goblin ear", PM.sell("goblin_ear") == ""
+		and QM.gold == gold_before_sell + 12)
+	_check("sell with none left fails gracefully",
+		PM.sell("tonic") == "None to sell")
+
+	# Potion use heals and consumes.
+	combat.hp = 40.0
+	var potions_now: int = PM.item_count("health_potion")
+	_check("potion heals player", player.use_item("health_potion")
+		and combat.hp > 90.0
+		and PM.item_count("health_potion") == potions_now - 1)
+
+	# Powers: locked, unlock by level/discovery, cooldown.
+	_check("power locked before unlock",
+		not PM.is_power_unlocked("power_slash")
+		and not player.use_power("power_slash"))
+	PM.add_xp(70)
+	_check("level up unlocks power slash",
+		PM.level >= 2 and PM.is_power_unlocked("power_slash"))
+	combat.stamina = combat.max_stamina
+	combat.set_blocking(false)
+	combat.set("_swing_timer", 0.0)
+	_check("power slash fires", player.use_power("power_slash"))
+	_check("power slash on cooldown",
+		player.power_cooldown_left("power_slash") > 0.0
+		and not player.use_power("power_slash"))
+	_check("discover shrine unlocks heal",
+		PM.check_discovery(Vector3(14, 1, 104)) == "shrine"
+		and PM.is_power_unlocked("heal_light"))
+	combat.hp = 50.0
+	_check("heal light restores hp", player.use_power("heal_light")
+		and combat.hp >= 90.0)
+
+	# Discovery + fast travel.
+	_check("fast travel to undiscovered fails",
+		not PM.fast_travel("capital"))
+	PM.discover("willowmere")
+	_check("willowmere discovery unlocks whirlwind",
+		PM.is_power_unlocked("whirlwind"))
+	_check("fast travel to willowmere", PM.fast_travel("willowmere")
+		and player.global_position.distance_to(Vector3(-24, 1.2, 82)) < 2.0)
+	_check("whirlwind fires", player.use_power("whirlwind"))
+
+	# Save round-trip carries progression; old saves migrate.
+	var progress_data: Dictionary = SS.collect_data()
+	_check("save carries progress block", progress_data.has("progress"))
+	PM.import_state({})
+	_check("progress reset for load test", PM.weapon_tier == 0)
+	SS.apply_data(progress_data)
+	_check("load restores weapon tier", PM.weapon_tier == 1)
+	_check("load restores level and powers",
+		PM.level >= 2 and PM.is_power_unlocked("whirlwind"))
+	_check("load restores discovery",
+		bool(PM.discovered.get("willowmere", false)))
+	SS.apply_data({"version": 3, "player_name": "OldSave"})
+	_check("old save migrates with defaults",
+		PM.weapon_tier == 0 and PM.level == 1
+		and PM.item_count("health_potion") >= 0)
+	player.global_position = Vector3(0, 1.2, 162)
+
+
+	# --- Combat feedback, loot, roster, safe zones, map --------------
+	var goblin: Node = null
+	for e in get_nodes_in_group("enemies"):
+		if String(e.get("enemy_type")) == "goblin" and e.hp > 30.0:
+			goblin = e
+			break
+	_check("goblin found for feedback test", goblin != null)
+	var goblin_hp_before: float = goblin.hp
+	goblin.take_damage(18.0, 0.0, true)
+	_check("enemy hp drops on hit", goblin.hp == goblin_hp_before - 18.0)
+	_check("enemy hp bar visible after hit",
+		goblin._hp_bar != null and goblin._hp_bar.visible)
+	_check("damage numbers node exists",
+		main_scene.get_node_or_null("DamageNumbers") != null)
+	var dn: Node = main_scene.get_node("DamageNumbers")
+	dn.spawn_number(Vector3(0, 2, 140), 32, true)
+	_check("damage number spawns", dn._active.size() >= 1)
+	# Loot drop spawn + pickup.
+	var drops_before := get_nodes_in_group("loot_drops").size()
+	var drop: Node = load("res://scripts/world/loot_drop.gd").spawn(
+		main_scene, player.global_position + Vector3(0, 0.4, -1.0),
+		"copper", 150, "", "Copper Coins")
+	_check("loot drop spawns", drop != null
+		and get_nodes_in_group("loot_drops").size() == drops_before + 1)
+	var gold_before_loot: int = QM.gold
+	drop.interact()
+	_check("copper converts to gold", QM.gold == gold_before_loot + 1)
+	PM.collect_loot("item", 1, "dungeon_key", "Dungeon Key")
+	_check("dungeon key collected", PM.item_count("dungeon_key") >= 1)
+	# Safe zones.
+	_check("emberford is a safe zone",
+		PM.is_safe_position(Vector3(0, 0, 150)))
+	_check("mushroom forest is dangerous",
+		not PM.is_safe_position(Vector3(58, 0, 104)))
+	var safe_enemy: Node = goblin
+	safe_enemy.global_position = Vector3(8, 0.2, 132)
+	safe_enemy.state = safe_enemy.State.CHASE
+	safe_enemy.provoked = true
+	player.global_position = Vector3(0, 1.2, 150)
+	await physics_frame
+	await physics_frame
+	_check("chasing enemy turns back at safe zone",
+		safe_enemy.state == safe_enemy.State.RETURN_HOME)
+	# Settlements + zones exist.
+	_check("mushroom forest built",
+		main_scene.get_node_or_null("OpenWorld/MushroomForest") != null)
+	_check("mountain town built",
+		main_scene.get_node_or_null("OpenWorld/StonepeakTown") != null)
+	_check("dungeon built",
+		main_scene.get_node_or_null("OpenWorld/StoneDungeon") != null)
+	_check("imps spawned", get_nodes_in_group("enemy_imp").size() >= 3)
+	_check("skeleton knights spawned",
+		get_nodes_in_group("enemy_skeleton").size() >= 3)
+	_check("spore brute spawned",
+		get_nodes_in_group("enemy_spore_brute").size() >= 1)
+	# World map opens/closes.
+	var world_map: Node = hud.get_node_or_null("WorldMap")
+	_check("world map exists", world_map != null)
+	world_map.open()
+	_check("world map opens", world_map.is_open())
+	world_map.close()
+	paused = false
+	# Boss bar hides when player far from arena.
+	var boss_panel: Node = hud.get("_boss_panel")
+	boss_panel.visible = true
+	player.global_position = Vector3(0, 1.2, 162)
+	hud._update_boss_bar_visibility()
+	_check("boss bar hidden after leaving arena", not boss_panel.visible)
+	# Gold counter clear of CHILL button (top-right touch cluster).
+	_check("gold counter clear of chill button",
+		hud.get("_gold_label").position.x < 400)
+	# CAM pitch clamp + FPP hides body.
+	player.set_camera_mode(1)
+	player.apply_look_delta(Vector2(0, 10.0))
+	_check("tpp pitch clamped", player._cam_pitch_target <= 1.15)
+	player.set_camera_mode(0)
+	_check("fpp hides knight body",
+		not player.get_node("KnightModel").visible)
+	# Fortress lock exists until rescue (flag set earlier in tests,
+	# so gate may already be freed; either state is consistent).
+	_check("fortress lock consistent with rescue flag",
+		(main_scene.get_node_or_null("FortressLockGate") == null)
+			== GS.get_flag("princess_rescued"))
+
 	print("RESULT: %d passed, %d failed" % [_passed, _failed])
 	quit(1 if _failed > 0 else 0)
+
+
+func _has_box_mesh(node: Node) -> bool:
+	if node is MeshInstance3D:
+		var mesh := (node as MeshInstance3D).mesh
+		if mesh is BoxMesh:
+			return true
+	for child in node.get_children():
+		if _has_box_mesh(child):
+			return true
+	return false

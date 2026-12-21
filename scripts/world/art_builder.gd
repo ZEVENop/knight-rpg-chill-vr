@@ -19,11 +19,14 @@ var _water_material: StandardMaterial3D
 var _waterfall_material: StandardMaterial3D
 var _ring: MeshInstance3D
 var _time: float = 0.0
+var _glow_materials: Array = [] # [material, base_emission]
+var _night_glow: float = -1.0
 
 
 static func build(main: Node3D) -> ArtBuilder:
 	var builder := ArtBuilder.new()
 	builder.name = "ArtBuilder"
+	builder.add_to_group("art_builder")
 	main.add_child(builder)
 	builder._build_all(main)
 	return builder
@@ -34,6 +37,7 @@ func _build_all(main: Node3D) -> void:
 	_upgrade_environment(main)
 	_build_throne_hall(main)
 	_build_exterior(main)
+	OpenWorldBuilder.build(self, main)
 	_build_mission_props(main)
 	_upgrade_characters(main)
 	_upgrade_player_viewmodel(main)
@@ -75,7 +79,28 @@ func _process(delta: float) -> void:
 
 func _mat(tex: String, uv: Vector3 = Vector3.ONE, tint: Color = Color.WHITE,
 		emission: float = 0.0) -> Material:
-	return PixelMaterials.named(tex, uv, tint, emission)
+	var material := PixelMaterials.named(tex, uv, tint, emission)
+	if emission > 0.0 and tex in ["window_glow", "stained_glass"]:
+		var known := false
+		for entry in _glow_materials:
+			if entry[0] == material:
+				known = true
+		if not known:
+			_glow_materials.append([material, emission])
+	return material
+
+
+## Windows/lamps/stained glass glow harder at night (day/night cycle
+## calls this with darkness 0..1). Flicker lights also brighten.
+func set_night_glow(darkness: float) -> void:
+	if absf(darkness - _night_glow) < 0.02:
+		return
+	_night_glow = darkness
+	for entry in _glow_materials:
+		var material := entry[0] as StandardMaterial3D
+		material.emission_enabled = true
+		material.emission_energy_multiplier = float(entry[1]) \
+			* (0.55 + darkness * 2.1)
 
 
 func _flat(color: Color, emission: float = 0.0) -> Material:
@@ -93,8 +118,7 @@ func _box(parent: Node, node_name: String, pos: Vector3, size: Vector3,
 	mi.mesh = mesh
 	mi.position = pos
 	mi.rotation = rot
-	if not shadow:
-		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_apply_perf(mi, maxf(size.x, maxf(size.y, size.z)), shadow)
 	parent.add_child(mi)
 	if solid:
 		var body := StaticBody3D.new()
@@ -125,8 +149,7 @@ func _cyl(parent: Node, node_name: String, pos: Vector3, radius: float,
 	mi.mesh = mesh
 	mi.position = pos
 	mi.rotation = rot
-	if not shadow:
-		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_apply_perf(mi, maxf(height, radius * 2.0), shadow)
 	parent.add_child(mi)
 	if solid:
 		var body := StaticBody3D.new()
@@ -156,10 +179,50 @@ func _sphere(parent: Node, node_name: String, pos: Vector3, radius: float,
 	mi.mesh = mesh
 	mi.position = pos
 	mi.scale = scale_vec
-	if not shadow:
-		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_apply_perf(mi, radius * 2.0 * maxf(scale_vec.x,
+		maxf(scale_vec.y, scale_vec.z)), shadow)
 	parent.add_child(mi)
 	return mi
+
+
+## Phone performance: small decor stops drawing beyond a range and
+## never casts shadows; only buildings/characters pay shadow cost.
+func _apply_perf(mi: MeshInstance3D, max_dim: float, shadow: bool) -> void:
+	if not shadow or max_dim < 0.85:
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	if max_dim < 1.4:
+		mi.visibility_range_end = 58.0
+		mi.visibility_range_end_margin = 6.0
+	elif max_dim < 4.0:
+		mi.visibility_range_end = 95.0
+		mi.visibility_range_end_margin = 10.0
+
+
+## One draw call for many scattered instances (grass, flowers...).
+## tier feeds Settings quality: 1 = medium+, 2 = high only.
+func _scatter(parent: Node, node_name: String, mesh: Mesh,
+		transforms: Array, tier: int, colors: Array = []) -> void:
+	if transforms.is_empty():
+		return
+	var multimesh := MultiMesh.new()
+	multimesh.transform_format = MultiMesh.TRANSFORM_3D
+	if not colors.is_empty():
+		multimesh.use_colors = true
+	multimesh.mesh = mesh
+	multimesh.instance_count = transforms.size()
+	for i in transforms.size():
+		multimesh.set_instance_transform(i, transforms[i])
+		if not colors.is_empty():
+			multimesh.set_instance_color(i, colors[i])
+	var instance := MultiMeshInstance3D.new()
+	instance.name = node_name
+	instance.multimesh = multimesh
+	instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	instance.visibility_range_end = 70.0
+	instance.visibility_range_end_margin = 8.0
+	instance.add_to_group("decor_density")
+	instance.set_meta("tier", tier)
+	parent.add_child(instance)
 
 
 func _label(parent: Node, text: String, pos: Vector3, color: Color,
@@ -178,7 +241,7 @@ func _label(parent: Node, text: String, pos: Vector3, color: Color,
 
 
 func _torch_light(parent: Node, pos: Vector3, color: Color, energy: float,
-		range_m: float) -> OmniLight3D:
+		range_m: float, tier: int = 1) -> OmniLight3D:
 	var light := OmniLight3D.new()
 	light.name = "FlickerLight"
 	light.position = pos
@@ -186,6 +249,8 @@ func _torch_light(parent: Node, pos: Vector3, color: Color, energy: float,
 	light.light_energy = energy
 	light.omni_range = range_m
 	light.shadow_enabled = false
+	light.add_to_group("quality_lights")
+	light.set_meta("tier", tier)
 	parent.add_child(light)
 	_flicker_lights.append([light, energy, randf() * TAU])
 	return light
@@ -258,9 +323,9 @@ func _retexture_walk(node: Node) -> void:
 			original = (mi.mesh.material as StandardMaterial3D).albedo_color
 		match mi.name:
 			"Ground":
-				mi.set_surface_override_material(0, _mat("grass", Vector3(40, 50, 1), Color(0.8, 0.88, 0.8)))
+				mi.set_surface_override_material(0, _mat("grass", Vector3(70, 100, 1), Color(0.8, 0.88, 0.8)))
 			"Road":
-				mi.set_surface_override_material(0, _mat("dirt_road", Vector3(2, 40, 1)))
+				mi.set_surface_override_material(0, _mat("dirt_road", Vector3(2, 80, 1)))
 			"HubPlaza":
 				mi.set_surface_override_material(0, _mat("cobble", Vector3(20, 20, 1), Color(0.56, 0.56, 0.63)))
 			"Walls":
@@ -479,6 +544,8 @@ func _build_throne_hall(main: Node3D) -> void:
 	fill.light_color = Color(1.0, 0.85, 0.65)
 	fill.light_energy = 0.85
 	fill.omni_range = 34.0
+	fill.add_to_group("quality_lights")
+	fill.set_meta("tier", 0)
 	hall.add_child(fill)
 
 	# Throne platform, steps, throne, king and guards.
@@ -493,14 +560,14 @@ func _build_throne_hall(main: Node3D) -> void:
 	_build_throne(hall, Vector3(-46.2, 0.9, 0))
 	_make_npc(hall, "KingAldric", Vector3(-46.0, 0.95, 0), deg_to_rad(-90),
 		"King Aldric",
-		["Welcome to my hall, brave knight. The stained glass has watched over this kingdom for three hundred years.",
+		["Welcome to my hall, {name}. The stained glass has watched over this kingdom for three hundred years.",
 			"My daughter Elia is held in the dark fortress. Rescue her, and this kingdom is in your debt.",
 			"Or rest a while. Even kings take a quiet day now and then."],
 		"king")
 	for side in [-1.0, 1.0]:
 		_make_npc(hall, "ThroneGuard", Vector3(-42.2, 0.1, side * 3.4),
 			deg_to_rad(-90), "Royal Guard",
-			["The King is expecting you, knight.", "Mind the carpet. It is older than both of us."],
+			["The King is expecting you, {name}.", "Mind the carpet. It is older than both of us."],
 			"guard")
 	# Candelabra near the throne.
 	for side in [-1.0, 1.0]:
@@ -511,7 +578,7 @@ func _build_throne_hall(main: Node3D) -> void:
 			_cyl(hall, "Candle", pos + Vector3(0, 1.95, cx), 0.05, 0.34,
 				_flat(Color(0.95, 0.92, 0.85)), -1.0, Vector3.ZERO, 6, false, false)
 			_flame(hall, pos + Vector3(0, 2.28, cx), 0.32)
-		_torch_light(hall, pos + Vector3(0, 2.5, 0), Color(1.0, 0.72, 0.4), 1.1, 9.0)
+		_torch_light(hall, pos + Vector3(0, 2.5, 0), Color(1.0, 0.72, 0.4), 1.1, 9.0, 2)
 
 
 func _build_throne(hall: Node3D, base: Vector3) -> void:
@@ -566,6 +633,28 @@ func _make_npc(parent: Node, node_name: String, pos: Vector3, yaw: float,
 		"guard":
 			CharacterVisuals.build_knight(npc,
 				{"spear": true, "cape": true, "plume": Color(0.16, 0.3, 0.75)})
+		"blacksmith":
+			CharacterVisuals.build_villager(npc, {
+				"tunic": Color(0.32, 0.3, 0.34), "hair": Color(0.16, 0.12, 0.1),
+				"apron": true, "beard": true})
+		"alchemist":
+			CharacterVisuals.build_villager(npc, {
+				"tunic": Color(0.42, 0.3, 0.68), "hair": Color(0.75, 0.4, 0.85),
+				"robe": true, "staff": true})
+		"innkeeper":
+			CharacterVisuals.build_villager(npc, {
+				"tunic": Color(0.55, 0.36, 0.2), "hair": Color(0.4, 0.26, 0.14),
+				"apron": true})
+		"farmer":
+			CharacterVisuals.build_villager(npc, {
+				"tunic": Color(0.45, 0.55, 0.3), "hair": Color(0.55, 0.42, 0.2),
+				"hat": true, "basket": true})
+		"fisher":
+			CharacterVisuals.build_villager(npc, {
+				"tunic": Color(0.25, 0.45, 0.62), "hair": Color(0.25, 0.2, 0.16),
+				"hat": true})
+		_:
+			CharacterVisuals.build_villager(npc, {})
 	_label(npc, npc_name, Vector3(0, 2.55 if kind == "king" else 2.45, 0),
 		Color(1, 0.92, 0.7))
 	return npc
@@ -666,31 +755,78 @@ func _build_exterior(main: Node3D) -> void:
 				or pos.distance_to(Vector3(31, 0, -47)) < 13.0:
 			continue
 		_round_tree(world, pos, rng.randf_range(0.85, 1.35))
+	# Bushes / grass tufts / flowers as MultiMesh scatter: a handful
+	# of draw calls instead of ~190 individual meshes (phone perf).
+	var bush_transforms: Array = []
 	for i in 26:
 		var pos := Vector3(rng.randf_range(-44, 44), 0.45, rng.randf_range(-78, 24))
 		if absf(pos.x) < 5.5 or (pos.x < -17 and absf(pos.z) < 16):
 			continue
-		_sphere(world, "Bush", pos, rng.randf_range(0.55, 1.0),
-			_mat("leaves", Vector3(3, 3, 1)), Vector3(1.15, 0.75, 1.15))
-	var tuft_mats := [_flat(Color(0.3, 0.66, 0.28)), _flat(Color(0.42, 0.78, 0.32)),
-		_flat(Color(0.22, 0.55, 0.24))]
-	for i in 90:
+		var bush_scale := rng.randf_range(0.55, 1.0)
+		bush_transforms.append(Transform3D(
+			Basis(Vector3.UP, rng.randf_range(0, TAU)).scaled(
+				Vector3(1.15, 0.75, 1.15) * bush_scale), pos))
+	var bush_mesh := SphereMesh.new()
+	bush_mesh.radius = 1.0
+	bush_mesh.height = 2.0
+	bush_mesh.radial_segments = 10
+	bush_mesh.rings = 6
+	bush_mesh.material = _mat("leaves", Vector3(3, 3, 1))
+	_scatter(world, "Bushes", bush_mesh, bush_transforms, 1)
+	var tuft_colors := [Color(0.3, 0.66, 0.28), Color(0.42, 0.78, 0.32),
+		Color(0.22, 0.55, 0.24)]
+	var tuft_transforms: Array = []
+	var tuft_instance_colors: Array = []
+	for i in 110:
 		var pos := Vector3(rng.randf_range(-48, 48), 0.3, rng.randf_range(-84, 26))
 		if absf(pos.x) < 4.0 or (pos.x < -17 and absf(pos.z) < 16):
 			continue
-		_cyl(world, "GrassTuft", pos, 0.3, 0.62, tuft_mats[i % 3], 0.03,
-			Vector3(rng.randf_range(-0.14, 0.14), 0, rng.randf_range(-0.14, 0.14)),
-			6, false, false)
-	var flower_mats := [_flat(Color(0.97, 0.55, 0.7)), _flat(Color(0.98, 0.85, 0.3)),
-		_flat(Color(0.78, 0.62, 0.98)), _flat(Color(0.98, 0.45, 0.3))]
-	for i in 70:
-		var pos := Vector3(rng.randf_range(-42, 42), 0.22, rng.randf_range(-80, 24))
+		tuft_transforms.append(Transform3D(
+			Basis.from_euler(Vector3(rng.randf_range(-0.14, 0.14),
+				rng.randf_range(0, TAU), rng.randf_range(-0.14, 0.14)))
+				.scaled(Vector3.ONE * rng.randf_range(0.8, 1.35)), pos))
+		tuft_instance_colors.append(tuft_colors[i % 3])
+	var tuft_mesh := CylinderMesh.new()
+	tuft_mesh.top_radius = 0.03
+	tuft_mesh.bottom_radius = 0.3
+	tuft_mesh.height = 0.62
+	tuft_mesh.radial_segments = 6
+	var tuft_material := StandardMaterial3D.new()
+	tuft_material.vertex_color_use_as_albedo = true
+	tuft_material.roughness = 0.95
+	tuft_mesh.material = tuft_material
+	_scatter(world, "GrassTufts", tuft_mesh, tuft_transforms, 2,
+		tuft_instance_colors)
+	var flower_colors := [Color(0.97, 0.55, 0.7), Color(0.98, 0.85, 0.3),
+		Color(0.78, 0.62, 0.98), Color(0.98, 0.45, 0.3)]
+	var flower_transforms: Array = []
+	var flower_instance_colors: Array = []
+	var stem_transforms: Array = []
+	for i in 80:
+		var pos := Vector3(rng.randf_range(-42, 42), 0.24, rng.randf_range(-80, 24))
 		if absf(pos.x) < 4.0 or (pos.x < -17 and absf(pos.z) < 16):
 			continue
-		_sphere(world, "FlowerHead", pos, 0.14, flower_mats[i % 4],
-			Vector3.ONE, false)
-		_cyl(world, "FlowerStem", pos + Vector3(0, -0.14, 0), 0.025, 0.3,
-			tuft_mats[0], -1.0, Vector3.ZERO, 5, false, false)
+		flower_transforms.append(Transform3D(Basis(), pos))
+		flower_instance_colors.append(flower_colors[i % 4])
+		stem_transforms.append(Transform3D(Basis(), pos + Vector3(0, -0.14, 0)))
+	var flower_mesh := SphereMesh.new()
+	flower_mesh.radius = 0.14
+	flower_mesh.height = 0.28
+	flower_mesh.radial_segments = 8
+	flower_mesh.rings = 5
+	var flower_material := StandardMaterial3D.new()
+	flower_material.vertex_color_use_as_albedo = true
+	flower_material.roughness = 0.9
+	flower_mesh.material = flower_material
+	_scatter(world, "Flowers", flower_mesh, flower_transforms, 2,
+		flower_instance_colors)
+	var stem_mesh := CylinderMesh.new()
+	stem_mesh.top_radius = 0.025
+	stem_mesh.bottom_radius = 0.025
+	stem_mesh.height = 0.3
+	stem_mesh.radial_segments = 5
+	stem_mesh.material = _flat(tuft_colors[0])
+	_scatter(world, "FlowerStems", stem_mesh, stem_transforms, 2)
 
 	# Fences along the road.
 	for side in [-1.0, 1.0]:
@@ -755,6 +891,8 @@ func _build_exterior(main: Node3D) -> void:
 	_cyl(world, "WellBucket", Vector3(-4, 1.65, 4), 0.3, 0.42,
 		bridge_wood, 0.24, Vector3.ZERO, 10)
 
+	var flower_mats := [_flat(Color(0.97, 0.55, 0.7)), _flat(Color(0.98, 0.85, 0.3)),
+		_flat(Color(0.78, 0.62, 0.98)), _flat(Color(0.98, 0.45, 0.3))]
 	# House chimneys + flower boxes.
 	var hub := main.get_node_or_null("KingdomHub")
 	if hub != null:
@@ -840,8 +978,8 @@ func _build_mission_props(main: Node3D) -> void:
 	# Mission board near spawn, facing the player.
 	var board := StaticBody3D.new()
 	board.name = "MissionBoard"
-	board.position = Vector3(4.6, 0, 12.5)
-	board.rotation.y = deg_to_rad(168)
+	board.position = Vector3(5.2, 0, 143.5)
+	board.rotation.y = deg_to_rad(195)
 	board.set_script(load("res://scripts/world/mission_board.gd"))
 	props.add_child(board)
 	for side in [-1.0, 1.0]:
@@ -896,8 +1034,8 @@ func _build_mission_props(main: Node3D) -> void:
 
 	# Star shards (collect mission). Only collectible while the
 	# mission is active, so exploring early never breaks it.
-	var shard_positions := [Vector3(-4, 2.1, 4), Vector3(-34, 1.7, 9.5),
-		Vector3(35.5, 1.7, -44), Vector3(-21, 1.7, -64), Vector3(0, 2.0, -83)]
+	var shard_positions := [Vector3(-38, 1.8, 118), Vector3(14, 2.2, 104),
+		Vector3(34, 2.0, 66), Vector3(-34, 1.7, 9.5), Vector3(0, 2.0, -83)]
 	for i in shard_positions.size():
 		var shard := Area3D.new()
 		shard.name = "StarShard%d" % (i + 1)
@@ -943,23 +1081,47 @@ func _upgrade_characters(main: Node3D) -> void:
 				name_label.text = String(npc_node.get("npc_name"))
 	var elder := main.get_node_or_null("ElderRowan")
 	if elder != null:
+		elder.set("lines", [
+			"Ah, {name}! The kingdom has waited for a knight like you.",
+			"Princess Elia is held in the dark fortress, far north beyond the capital. Follow the road through Willowmere, {name}.",
+			"Gear up at Borin's forge and Sella's stall first. Or take your time — Chill Mode is always there."] as Array[String])
 		CharacterVisuals.strip_old_visuals(elder)
 		CharacterVisuals.build_villager(elder, {
 			"tunic": Color(0.32, 0.42, 0.62), "hair": Color(0.88, 0.88, 0.9),
 			"robe": true, "beard": true, "staff": true})
 	var mira := main.get_node_or_null("VillagerMira")
 	if mira != null:
+		mira.set("lines", [
+			"Fresh bread, {name}! Still warm from the oven.",
+			"If you are heading to the fortress, take a loaf for the road. And mind the goblins, dear."] as Array[String])
 		CharacterVisuals.strip_old_visuals(mira)
 		CharacterVisuals.build_villager(mira, {
 			"tunic": Color(0.72, 0.42, 0.3), "hair": Color(0.45, 0.26, 0.12),
 			"apron": true, "basket": true})
 	for enemy in get_tree().get_nodes_in_group("enemies"):
 		CharacterVisuals.strip_old_visuals(enemy)
-		CharacterVisuals.build_enemy(enemy)
+		var enemy_type := String(enemy.get("enemy_type"))
+		if enemy_type == "":
+			enemy_type = String(enemy.get_meta("enemy_type", "goblin"))
+			enemy.set("enemy_type", enemy_type)
+		CharacterVisuals.build_enemy_type(enemy, enemy_type)
+		var enemy_label := enemy.get_node_or_null("NameLabel") as Label3D
+		if enemy_label != null:
+			enemy_label.text = String(enemy.get("display_name"))
+	# Magic shop in Emberford (scrolls, mana/power potions).
+	var mage := _make_npc(main, "MageLyra", Vector3(-12.5, 0.2, 153),
+		deg_to_rad(-70), "Lyra the Mage",
+		["Mana, scrolls and starlight, {name}. Healing Glow and Fire Blade, bottled as parchment.",
+			"The Demon Moon makes monsters bold at night — but Emberford's walls keep you safe."],
+		"alchemist")
+	mage.set("shop_type", "magic")
 	var fortress := main.get_node_or_null("DarkFortress")
 	if fortress != null:
 		var princess := fortress.get_node_or_null("Princess")
 		if princess != null:
+			princess.set("lines", [
+				"{name}! You came for me — I knew the kingdom would send someone brave.",
+				"The Demon King keeps his throne just beyond. Please, be careful, {name}."] as Array[String])
 			princess.rotation.y = PI
 			CharacterVisuals.strip_old_visuals(princess)
 			CharacterVisuals.build_princess(princess)
@@ -971,37 +1133,18 @@ func _upgrade_characters(main: Node3D) -> void:
 			var boss_label := boss.get_node_or_null("NameLabel") as Label3D
 			if boss_label != null:
 				boss_label.position.y = 4.6
-	# Horse dressing: richer coat, saddle with gold trim, bridle.
+	# Horse: replace the boxy blockout body with the rounded horse.
 	var horse := get_tree().get_first_node_in_group("horse")
 	if horse != null:
-		var body := horse.get_node_or_null("Body")
-		if body != null:
-			for part_name in ["Torso", "Neck", "Head"]:
-				var part := body.get_node_or_null(part_name) as MeshInstance3D
-				if part != null:
-					part.set_surface_override_material(0,
-						_flat(Color(0.52, 0.34, 0.2)))
-			var blanket := body.get_node_or_null("SaddleBlanket") as MeshInstance3D
-			if blanket != null:
-				blanket.set_surface_override_material(0, _mat("tabard"))
-			_box(body, "Saddle", Vector3(0, 1.86, 0.05), Vector3(0.62, 0.16, 0.8),
-				_flat(Color(0.4, 0.24, 0.13)))
-			_box(body, "SaddleTrim", Vector3(0, 1.79, 0.05), Vector3(0.9, 0.05, 1.0),
-				_mat("gold"), false, Vector3.ZERO, false)
-			_box(body, "Bridle", Vector3(0, 2.16, -1.72), Vector3(0.42, 0.1, 0.5),
-				_flat(Color(0.72, 0.14, 0.18)), false, Vector3(deg_to_rad(18), 0, 0),
-				false)
-			for side in [-1.0, 1.0]:
-				_sphere(body, "HorseEye", Vector3(side * 0.19, 2.28, -1.62), 0.045,
-					_flat(Color(0.05, 0.04, 0.04)), Vector3.ONE, false)
-				_cyl(body, "HorseEar", Vector3(side * 0.14, 2.48, -1.28), 0.06,
-					0.26, _flat(Color(0.52, 0.34, 0.2)), 0.01,
-					Vector3(0, 0, side * deg_to_rad(-14)), 7)
-			_box(body, "ChestStrap", Vector3(0, 1.3, -0.92), Vector3(0.78, 0.5, 0.1),
-				_flat(Color(0.72, 0.14, 0.18)), false, Vector3.ZERO, false)
-			_sphere(body, "ChestMedallion", Vector3(0, 1.3, -0.99), 0.11,
-				_mat("gold"), Vector3.ONE, false)
-
+		var old_body := horse.get_node_or_null("Body")
+		if old_body != null:
+			horse.remove_child(old_body)
+			old_body.queue_free()
+		var new_body := CharacterVisuals.build_horse(horse)
+		horse.set("body_mesh", new_body)
+		var horse_label := horse.get_node_or_null("NameLabel") as Label3D
+		if horse_label != null:
+			horse_label.visible = false
 
 func _upgrade_player_viewmodel(main: Node3D) -> void:
 	var player := get_tree().get_first_node_in_group("player")
@@ -1012,31 +1155,26 @@ func _upgrade_player_viewmodel(main: Node3D) -> void:
 		return
 	var sword_pivot := combat.get_node_or_null("SwordPivot")
 	if sword_pivot != null:
-		var sword := sword_pivot.get_node_or_null("Sword")
-		if sword != null:
-			var blade := sword.get_node_or_null("Blade") as MeshInstance3D
-			if blade != null:
-				blade.set_surface_override_material(0, _mat("armor"))
-			var guard := sword.get_node_or_null("Guard") as MeshInstance3D
-			if guard != null:
-				guard.set_surface_override_material(0, _mat("gold"))
-		var sword_node := sword_pivot.get_node_or_null("Sword") as Node3D
-		if sword_node != null:
-			sword_node.scale = Vector3(0.72, 0.92, 0.72)
-		CharacterVisuals.build_hand(sword_pivot, 1.0)
+		var old_sword := sword_pivot.get_node_or_null("Sword")
+		if old_sword != null:
+			sword_pivot.remove_child(old_sword)
+			old_sword.queue_free()
+		var sword := CharacterVisuals.build_sword_tier(
+			sword_pivot, Vector3.ZERO, Vector3.ZERO,
+			ProgressManager.weapon_tier)
+		sword.scale = Vector3.ONE * 1.05
+		var sword_hand := CharacterVisuals.build_hand(sword_pivot, 1.0)
+		sword_hand.scale = Vector3.ONE * 0.58
 	var shield_pivot := combat.get_node_or_null("ShieldPivot")
 	if shield_pivot != null:
-		var shield := shield_pivot.get_node_or_null("Shield")
-		if shield != null:
-			var board := shield.get_node_or_null("Board") as MeshInstance3D
-			if board != null:
-				board.set_surface_override_material(0, _mat("shield_face"))
-			var boss := shield.get_node_or_null("Boss") as MeshInstance3D
-			if boss != null:
-				boss.set_surface_override_material(0, _mat("gold"))
-		var shield_node := shield_pivot.get_node_or_null("Shield") as Node3D
-		if shield_node != null:
-			shield_node.scale = Vector3.ONE * 0.72
+		var old_shield := shield_pivot.get_node_or_null("Shield")
+		if old_shield != null:
+			shield_pivot.remove_child(old_shield)
+			old_shield.queue_free()
+		var shield := CharacterVisuals.build_shield(
+			shield_pivot, Vector3.ZERO, Vector3.ZERO)
+		shield.scale = Vector3.ONE * 0.56
 		var hand := CharacterVisuals.build_hand(shield_pivot, -1.0)
-		hand.position = Vector3(0, -0.05, 0.14)
+		hand.scale = Vector3.ONE * 0.52
+		hand.position = Vector3(0, -0.04, 0.1)
 		hand.rotation.y = deg_to_rad(180)

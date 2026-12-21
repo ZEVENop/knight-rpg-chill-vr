@@ -16,6 +16,9 @@ func _ready() -> void:
 	add_to_group("campfires")
 	_flame = get_node_or_null("Flame") as MeshInstance3D
 	_light = get_node_or_null("FireLight") as OmniLight3D
+	if _light != null:
+		_light.add_to_group("quality_lights")
+		_light.set_meta("tier", 1)
 
 
 func get_interact_prompt() -> String:
@@ -31,6 +34,7 @@ func interact(player: Node3D) -> void:
 		var combat: Node = player.get_node_or_null("XROrigin3D/XRCamera3D/Combat")
 		if combat != null and combat.has_method("heal"):
 			combat.heal(1000.0)
+	AudioManager.play_sfx("rest_chime", -6.0)
 	rested.emit(slept)
 	QuestManager.add_progress("campfire_rest", 1)
 

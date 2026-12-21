@@ -13,3 +13,8 @@ exports/
 .DS_Store
 .vscode/
 .idea/
+
+# Generated audio (recreate with tools/generate_intro_theme.py)
+assets/audio/*.ogg
+assets/audio/*.wav
+assets/audio/*.mp3

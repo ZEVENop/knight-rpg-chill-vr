@@ -24,52 +24,71 @@ enum QuestState { NOT_STARTED, ACTIVE, COMPLETED }
 const QUESTS: Dictionary = {
 	"talk_to_elder": {
 		"title": "Speak with Elder Rowan",
-		"objective": "Find Elder Rowan in the kingdom hub",
-		"marker": Vector3(6, 2, -8),
+		"objective": "Find Elder Rowan in Emberford Village, {name}",
+		"marker": Vector3(6, 2, 148),
+		"next": "journey_willowmere",
+		"reward_gold": 40,
+	},
+	"journey_willowmere": {
+		"title": "The Road North",
+		"objective": "Follow the road north to Willowmere Hamlet",
+		"marker": Vector3(-24, 3, 82),
+		"next": "mushroom_forest",
+		"reward_gold": 50,
+	},
+	"mushroom_forest": {
+		"title": "Glowing Mushroom Forest",
+		"objective": "Hunt monsters in the Glowing Mushroom Forest east of the road, {name}",
+		"marker": Vector3(48, 3, 88),
+		"next": "journey_capital",
+		"reward_gold": 70,
+	},
+	"journey_capital": {
+		"title": "To the Capital",
+		"objective": "Cross the river bridge and reach the capital gates",
+		"marker": Vector3(0, 4, 16),
+		"next": "royal_audience",
+		"reward_gold": 60,
+	},
+	"royal_audience": {
+		"title": "Royal Audience",
+		"objective": "Enter the throne hall west of the plaza and greet King Aldric, {name}",
+		"marker": Vector3(-43, 3, 0),
 		"next": "rescue_princess",
-		"reward_gold": 30,
+		"reward_gold": 100,
 	},
 	"rescue_princess": {
 		"title": "Rescue the Princess",
-		"objective": "Reach the dark fortress and free Princess Elia",
-		"marker": Vector3(0, 3, -95),
+		"objective": "Defeat a Skeleton Knight for the Dungeon Key, then free Princess Elia in the Torchlit Dungeon",
+		"marker": Vector3(38, 3, -92),
 		"next": "defeat_demon_king",
-		"reward_gold": 150,
+		"reward_gold": 200,
 	},
 	"defeat_demon_king": {
 		"title": "Defeat the Demon King",
 		"objective": "Face the Demon King in the fortress arena",
 		"marker": Vector3(8, 3, -104),
 		"next": "",
-		"reward_gold": 300,
+		"reward_gold": 400,
 	},
-	# --- Side missions (optional, from the mission board) ----------
+	# --- Side missions (optional, from mission boards) -------------
 	"meadow_guard": {
-		"title": "Meadow Guard",
-		"objective": "Defeat goblins in the Whispering Meadow",
-		"marker": Vector3(0, 3, -50),
+		"title": "Road Guard",
+		"objective": "Defeat goblins troubling the roads and meadow",
+		"marker": Vector3(0, 3, 112),
 		"next": "",
 		"side": true,
-		"target": 2,
-		"reward_gold": 60,
+		"target": 3,
+		"reward_gold": 90,
 	},
 	"bread_delivery": {
 		"title": "Fresh Bread Delivery",
-		"objective": "Ask Mira the Baker for a loaf for Elder Rowan",
-		"marker": Vector3(-7, 2, 2),
+		"objective": "Ask Mira the Baker in Emberford for a loaf for Elder Rowan",
+		"marker": Vector3(-8, 2, 146),
 		"next": "",
 		"side": true,
 		"target": 2,
 		"reward_gold": 40,
-	},
-	"royal_audience": {
-		"title": "Royal Audience",
-		"objective": "Enter the throne hall (west of the plaza) and greet the King",
-		"marker": Vector3(-43, 3, 0),
-		"next": "",
-		"side": true,
-		"target": 1,
-		"reward_gold": 50,
 	},
 	"meadow_ride": {
 		"title": "Meadow Ride",
@@ -87,16 +106,61 @@ const QUESTS: Dictionary = {
 		"next": "",
 		"side": true,
 		"target": 5,
-		"reward_gold": 80,
+		"reward_gold": 120,
 	},
 	"campfire_rest": {
 		"title": "A Quiet Rest",
 		"objective": "Rest at a campfire and watch the sky change",
-		"marker": Vector3(4, 2, 8),
+		"marker": Vector3(5, 2, 154),
 		"next": "",
 		"side": true,
 		"target": 1,
 		"reward_gold": 30,
+	},
+	"willowmere_fish": {
+		"title": "River Supper",
+		"objective": "Talk to Fisher Bram in Willowmere, then bring word to Innkeeper Rosa",
+		"marker": Vector3(-31, 2, 76),
+		"next": "",
+		"side": true,
+		"target": 2,
+		"reward_gold": 55,
+	},
+	"bounty_imps": {
+		"title": "Bounty: Red Imps",
+		"objective": "Defeat Red Imps in the Glowing Mushroom Forest",
+		"marker": Vector3(52, 3, 96),
+		"next": "",
+		"side": true,
+		"target": 3,
+		"reward_gold": 110,
+	},
+	"bounty_brute": {
+		"title": "Bounty: Spore Brute",
+		"objective": "Defeat a Spore Brute deep in the Mushroom Forest",
+		"marker": Vector3(60, 3, 104),
+		"next": "",
+		"side": true,
+		"target": 1,
+		"reward_gold": 150,
+	},
+	"bounty_skeletons": {
+		"title": "Bounty: Skeleton Knights",
+		"objective": "Defeat Skeleton Knights in the Torchlit Dungeon",
+		"marker": Vector3(38, 3, -92),
+		"next": "",
+		"side": true,
+		"target": 2,
+		"reward_gold": 180,
+	},
+	"shrine_pilgrim": {
+		"title": "Shrine Pilgrim",
+		"objective": "Visit the roadside shrine east of the north road",
+		"marker": Vector3(14, 3, 104),
+		"next": "",
+		"side": true,
+		"target": 1,
+		"reward_gold": 45,
 	},
 }
 
@@ -227,13 +291,19 @@ func npc_talked(npc_name: String) -> void:
 		elif get_progress("bread_delivery") == 1 and npc_name == "Elder Rowan":
 			add_progress("bread_delivery", 1)
 	if is_active("royal_audience") and npc_name == "King Aldric":
-		add_progress("royal_audience", 1)
+		complete_quest("royal_audience")
+	if is_active("willowmere_fish"):
+		if get_progress("willowmere_fish") == 0 and npc_name == "Fisher Bram":
+			add_progress("willowmere_fish", 1)
+		elif get_progress("willowmere_fish") == 1 and npc_name == "Innkeeper Rosa":
+			add_progress("willowmere_fish", 1)
 
 
 func _apply_completion_flags(quest_id: String) -> void:
 	match quest_id:
 		"talk_to_elder":
 			GameState.set_flag("met_elder", true)
+		"royal_audience":
 			GameState.set_flag("fortress_unlocked", true)
 		"rescue_princess":
 			GameState.set_flag("princess_rescued", true)
@@ -242,11 +312,11 @@ func _apply_completion_flags(quest_id: String) -> void:
 
 
 func get_title(quest_id: String) -> String:
-	return String(QUESTS.get(quest_id, {}).get("title", quest_id))
+	return GameState.format_text(String(QUESTS.get(quest_id, {}).get("title", quest_id)))
 
 
 func get_objective(quest_id: String) -> String:
-	var objective := String(QUESTS.get(quest_id, {}).get("objective", ""))
+	var objective := GameState.format_text(String(QUESTS.get(quest_id, {}).get("objective", "")))
 	if quest_id == "bread_delivery" and get_progress(quest_id) >= 1 \
 			and not is_completed(quest_id):
 		objective = "Take the warm loaf to Elder Rowan"
@@ -258,8 +328,21 @@ func get_objective(quest_id: String) -> String:
 
 func get_marker_position(quest_id: String) -> Vector3:
 	if quest_id == "bread_delivery" and get_progress(quest_id) >= 1:
-		return Vector3(6, 2, -8)
+		return Vector3(6, 2, 148)
 	return QUESTS.get(quest_id, {}).get("marker", Vector3.ZERO)
+
+
+func add_gold(amount: int) -> void:
+	gold = maxi(0, gold + amount)
+	gold_changed.emit(gold)
+
+
+func spend_gold(amount: int) -> bool:
+	if amount < 0 or gold < amount:
+		return false
+	gold -= amount
+	gold_changed.emit(gold)
+	return true
 
 
 ## Save/load support: states, progress, tracked quest and gold.

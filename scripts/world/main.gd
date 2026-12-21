@@ -9,6 +9,14 @@ extends Node3D
 var _art: ArtBuilder
 var _marker: Node3D
 var _marker_time: float = 0.0
+var _title: TitleScreen
+var _intro: IntroSequence
+var _touch_layer: CanvasLayer
+var _was_inside_hall: bool = false
+var _night_wave_spawned: bool = false
+var _night_check_timer: float = 0.0
+var _fortress_gate: Node3D
+var _was_safe: bool = true
 
 
 func _ready() -> void:
@@ -22,6 +30,7 @@ func _ready() -> void:
 	touch_layer.layer = 20
 	touch_layer.process_mode = Node.PROCESS_MODE_ALWAYS
 	add_child(touch_layer)
+	_touch_layer = touch_layer
 	var touch_controls := TouchControls.new()
 	touch_controls.name = "TouchControls"
 	touch_layer.add_child(touch_controls)
@@ -35,14 +44,32 @@ func _ready() -> void:
 		arena.body_entered.connect(_on_boss_arena_entered)
 	# Mission feedback: goblin defeats count toward Meadow Guard,
 	# side-mission rewards include a heal, shards refresh on load.
+	var damage_numbers := DamageNumbers.new()
+	damage_numbers.name = "DamageNumbers"
+	add_child(damage_numbers)
 	for enemy in get_tree().get_nodes_in_group("enemies"):
-		enemy.died.connect(func(_e: Node) -> void:
-			QuestManager.add_progress("meadow_guard", 1))
+		enemy.died.connect(_on_enemy_died)
+		enemy.damaged.connect(func(e: Node, amount: float, crit: bool) -> void:
+			damage_numbers.spawn_number(
+				e.global_position + Vector3(0, 2.15, 0),
+				int(round(amount)), crit))
+	var boss_node := get_tree().get_first_node_in_group("boss")
+	if boss_node != null and boss_node.has_signal("damaged"):
+		boss_node.damaged.connect(func(amount: float, crit: bool) -> void:
+			damage_numbers.spawn_number(
+				boss_node.global_position + Vector3(0, 3.9, 0),
+				int(round(amount)), crit))
+		boss_node.boss_defeated.connect(_on_boss_defeated)
+	ProgressManager.location_discovered.connect(_on_location_discovered)
 	QuestManager.quest_completed.connect(_on_quest_completed)
 	SaveSystem.game_loaded.connect(func() -> void:
 		if _art != null:
 			_art.refresh_shards())
 	_build_objective_marker()
+	_setup_positional_audio()
+	_build_fortress_lock()
+	Settings.apply_quality()
+	_setup_title_flow()
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -50,6 +77,86 @@ func _unhandled_input(event: InputEvent) -> void:
 		SaveSystem.save_game()
 	elif event.is_action_pressed("load_game"):
 		SaveSystem.load_game()
+
+
+func _on_enemy_died(enemy: Node) -> void:
+	var enemy_type := String(enemy.get("enemy_type"))
+	var pos: Vector3 = enemy.global_position
+	QuestManager.add_progress("meadow_guard", 1)
+	match enemy_type:
+		"imp":
+			QuestManager.add_progress("bounty_imps", 1)
+			ProgressManager.add_xp(30)
+			LootDrop.spawn(self, pos, "silver", randi_range(6, 14),
+				"", "Silver Coins")
+			LootDrop.spawn(self, pos, "item", 1, "glowing_mushroom",
+				"Glowing Mushroom")
+			if randf() < 0.4:
+				LootDrop.spawn(self, pos, "potion", 1, "mana_potion",
+					"Mana Potion")
+		"spore_brute", "cursed_tree":
+			QuestManager.add_progress("bounty_brute", 1)
+			ProgressManager.add_xp(70)
+			LootDrop.spawn(self, pos, "silver", randi_range(25, 45),
+				"", "Silver Coins")
+			LootDrop.spawn(self, pos, "gold_coin", randi_range(1, 3),
+				"", "Gold Coins")
+			LootDrop.spawn(self, pos, "potion", 1, "power_potion",
+				"Power Potion")
+			LootDrop.spawn(self, pos, "item", 2, "glowing_mushroom",
+				"Glowing Mushroom")
+		"skeleton":
+			QuestManager.add_progress("bounty_skeletons", 1)
+			ProgressManager.add_xp(55)
+			LootDrop.spawn(self, pos, "gold_coin", randi_range(3, 7),
+				"", "Gold Coins")
+			if ProgressManager.item_count("dungeon_key") <= 0 \
+					and not GameState.get_flag("princess_rescued"):
+				LootDrop.spawn(self, pos, "key", 1, "dungeon_key",
+					"Dungeon Key")
+			if randf() < 0.45:
+				LootDrop.spawn(self, pos, "weapon",
+					mini(ProgressManager.weapon_tier + 1, 4), "",
+					"Weapon Drop")
+			elif randf() < 0.5:
+				LootDrop.spawn(self, pos, "shield",
+					mini(ProgressManager.shield_tier + 1, 3), "",
+					"Shield Drop")
+		_:
+			ProgressManager.add_xp(20)
+			LootDrop.spawn(self, pos, "copper", randi_range(8, 22),
+				"", "Copper Coins")
+			LootDrop.spawn(self, pos, "item", 1, "goblin_tooth",
+				"Goblin Tooth")
+			if randf() < 0.35:
+				LootDrop.spawn(self, pos, "potion", 1, "health_potion",
+					"Health Potion")
+
+
+func _on_boss_defeated() -> void:
+	var boss := get_tree().get_first_node_in_group("boss")
+	var pos := Vector3(8, 0.4, -104)
+	if boss != null:
+		pos = boss.global_position
+	for i in 6:
+		LootDrop.spawn(self, pos, "item", 1, "gold_bar", "Gold Bar")
+	LootDrop.spawn(self, pos, "crown", 1, "demon_crown", "Demon Crown")
+	LootDrop.spawn(self, pos, "weapon", 5, "", "Legendary Sword")
+
+
+func _on_location_discovered(location_id: String, _display_name: String) -> void:
+	match location_id:
+		"willowmere":
+			if QuestManager.is_active("journey_willowmere"):
+				QuestManager.complete_quest("journey_willowmere")
+		"mushroom_outpost":
+			if QuestManager.is_active("mushroom_forest"):
+				QuestManager.complete_quest("mushroom_forest")
+		"capital":
+			if QuestManager.is_active("journey_capital"):
+				QuestManager.complete_quest("journey_capital")
+		"shrine":
+			QuestManager.add_progress("shrine_pilgrim", 1)
 
 
 func _on_quest_completed(quest_id: String) -> void:
@@ -99,6 +206,12 @@ func _build_objective_marker() -> void:
 
 
 func _process(delta: float) -> void:
+	_check_hall_door()
+	_night_check_timer -= delta
+	if _night_check_timer <= 0.0:
+		_night_check_timer = 1.0
+		_check_night_spawns()
+		_check_zone_crossing()
 	if _marker == null:
 		return
 	_marker_time += delta
@@ -147,6 +260,223 @@ func _on_boss_arena_entered(body: Node3D) -> void:
 		return
 	if not GameState.get_flag("fortress_unlocked"):
 		return
+	if not GameState.get_flag("princess_rescued"):
+		hud.show_toast("The fortress is sealed — rescue Princess Elia first!")
+		return
 	var boss := get_tree().get_first_node_in_group("boss")
 	if boss != null and boss.has_method("start_boss"):
 		boss.start_boss()
+
+
+# ------------------------------------------------------------------
+# Title -> name entry -> intro -> gameplay flow
+# ------------------------------------------------------------------
+
+func _setup_title_flow() -> void:
+	_title = TitleScreen.new()
+	_title.name = "TitleScreen"
+	add_child(_title)
+	_intro = IntroSequence.new()
+	_intro.name = "IntroSequence"
+	add_child(_intro)
+	_title.new_game_requested.connect(_on_new_game)
+	_title.continue_requested.connect(_on_continue)
+	_intro.finished.connect(_begin_gameplay)
+	# Tests/capture instantiate the world as a child scene; only the
+	# real game boot (main scene) goes through the title flow.
+	var is_boot_scene := get_tree().current_scene == self
+	if GameState.session_started or not is_boot_scene \
+			or "--skip-title" in OS.get_cmdline_user_args():
+		_title.hide_title()
+		_begin_gameplay()
+		return
+	# Title owns the game until the journey begins.
+	GameState.controls_locked = true
+	hud.visible = false
+	_touch_layer.visible = false
+	_title.show_title()
+	AudioManager.set_music_mode(AudioManager.MusicMode.TITLE)
+
+
+func _on_new_game(knight_name: String) -> void:
+	GameState.set_player_name(knight_name)
+	_title.hide_title()
+	hud.visible = false
+	_touch_layer.visible = false
+	var player := get_tree().get_first_node_in_group("player")
+	var player_camera: Camera3D = null
+	if player != null:
+		player_camera = player.get_node_or_null(
+			"XROrigin3D/XRCamera3D") as Camera3D
+	_intro.play(player_camera)
+
+
+func _on_continue() -> void:
+	_title.hide_title()
+	SaveSystem.load_game()
+	_begin_gameplay()
+
+
+func replay_intro() -> void:
+	if get_tree().paused:
+		get_tree().paused = false
+		hud.set_pause_visible(false)
+	hud.visible = false
+	_touch_layer.visible = false
+	var player := get_tree().get_first_node_in_group("player")
+	var player_camera: Camera3D = null
+	if player != null:
+		player_camera = player.get_node_or_null(
+			"XROrigin3D/XRCamera3D") as Camera3D
+	_intro.play(player_camera)
+
+
+func _begin_gameplay() -> void:
+	GameState.session_started = true
+	GameState.controls_locked = false
+	hud.visible = true
+	_touch_layer.visible = true
+	AudioManager.start_gameplay_music()
+	var player := get_tree().get_first_node_in_group("player")
+	if player != null and player.has_method("set_camera_mode_by_name"):
+		player.set_camera_mode_by_name(Settings.camera_mode)
+	if not TouchControls.is_touch_platform():
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+
+func _setup_positional_audio() -> void:
+	AudioManager.add_positional_loop("campfire", "campfire_loop",
+		Vector3(5, 0.8, 154), -7.0, 22.0)
+	AudioManager.add_positional_loop("willowmere_campfire", "campfire_loop",
+		Vector3(-24, 0.8, 86), -9.0, 20.0)
+	AudioManager.add_positional_loop("river", "water_loop",
+		Vector3(0, 0.6, 58), -10.0, 30.0)
+	AudioManager.add_positional_loop("forge", "fire_loop",
+		Vector3(13.2, 1.6, 144.6), -11.0, 18.0)
+	AudioManager.add_positional_loop("waterfall", "water_loop",
+		Vector3(37.5, 3.0, -50), -9.0, 34.0)
+	AudioManager.add_positional_loop("stream", "water_loop",
+		Vector3(0, 0.6, -34), -13.0, 24.0)
+	AudioManager.add_positional_loop("throne_braziers", "fire_loop",
+		Vector3(-34, 2.2, 0), -10.0, 30.0)
+	AudioManager.add_positional_loop("fortress_braziers", "fire_loop",
+		Vector3(0, 2.2, -86), -10.0, 28.0)
+
+
+## Throne-hall doors creak when the player crosses the threshold.
+func _check_hall_door() -> void:
+	var player := get_tree().get_first_node_in_group("player")
+	if player == null:
+		return
+	var pos: Vector3 = player.global_position
+	var inside := pos.x < -19.6 and absf(pos.z) < 13.0
+	if inside != _was_inside_hall:
+		_was_inside_hall = inside
+		if GameState.session_started and not GameState.controls_locked:
+			AudioManager.play_sfx_3d("door_creak", Vector3(-20, 2.5, 0), -4.0)
+
+
+## Capture/QA helper: show the title over the live world.
+func show_title_for_capture() -> void:
+	GameState.controls_locked = true
+	hud.visible = false
+	_touch_layer.visible = false
+	_title.show_title()
+	AudioManager.set_music_mode(AudioManager.MusicMode.TITLE)
+
+
+## Demon Moon hunting: extra monsters rise in the wilds at night in
+## Mission Mode only, never inside safe zones. Chill stays peaceful.
+func _check_night_spawns() -> void:
+	var cycle := get_tree().get_first_node_in_group("day_night")
+	if cycle == null:
+		return
+	var darkness: float = cycle.darkness_factor()
+	if darkness < 0.35:
+		_night_wave_spawned = false
+		return
+	if _night_wave_spawned or GameState.is_chill() \
+			or not GameState.session_started:
+		return
+	_night_wave_spawned = true
+	var enemy_scene := load("res://scenes/characters/enemy.tscn") as PackedScene
+	if enemy_scene == null:
+		return
+	var spawns := [
+		[Vector3(18, 0.2, 108), "goblin", 65.0, 12.0, 3.6, "Night Goblin"],
+		[Vector3(-16, 0.2, 96), "goblin", 65.0, 12.0, 3.6, "Night Goblin"],
+		[Vector3(44, 0.2, 102), "imp", 55.0, 13.0, 4.8, "Red Imp"],
+		[Vector3(58, 0.2, 84), "imp", 55.0, 13.0, 4.8, "Red Imp"],
+		[Vector3(24, 0.2, 40), "goblin", 80.0, 15.0, 3.8, "Night Goblin"],
+	]
+	for data in spawns:
+		if ProgressManager.is_safe_position(data[0]):
+			continue
+		var enemy := enemy_scene.instantiate() as CharacterBody3D
+		enemy.name = "NightSpawn"
+		enemy.position = data[0]
+		enemy.set("enemy_type", data[1])
+		enemy.set("max_hp", data[2])
+		enemy.set("attack_damage", data[3])
+		enemy.set("move_speed", data[4])
+		enemy.set("display_name", data[5])
+		add_child(enemy)
+		CharacterVisuals.strip_old_visuals(enemy)
+		CharacterVisuals.build_enemy_type(enemy, String(data[1]))
+		enemy.died.connect(_on_enemy_died)
+	hud.show_toast("🌕 The Demon Moon rises — monsters hunt the wilds!")
+
+
+func _check_zone_crossing() -> void:
+	var player := get_tree().get_first_node_in_group("player")
+	if player == null or not GameState.session_started:
+		return
+	var zone := ProgressManager.safe_zone_at(player.global_position)
+	var safe := not zone.is_empty()
+	if safe != _was_safe:
+		_was_safe = safe
+		hud.show_toast(("🛡 " + String(zone["name"])) if safe
+			else "🌲 Dark Forest — Danger")
+
+
+## Fortress sealed until Princess Elia is rescued.
+func _build_fortress_lock() -> void:
+	_fortress_gate = Node3D.new()
+	_fortress_gate.name = "FortressLockGate"
+	_fortress_gate.position = Vector3(0, 0, -84.5)
+	add_child(_fortress_gate)
+	var iron := PixelMaterials.flat(Color(0.16, 0.15, 0.22))
+	for i in 9:
+		var bar := MeshInstance3D.new()
+		var mesh := CylinderMesh.new()
+		mesh.top_radius = 0.09
+		mesh.bottom_radius = 0.09
+		mesh.height = 5.2
+		mesh.radial_segments = 8
+		mesh.material = iron
+		bar.mesh = mesh
+		bar.position = Vector3(-3.2 + i * 0.8, 2.6, 0)
+		_fortress_gate.add_child(bar)
+	var body := StaticBody3D.new()
+	body.name = "FortressLockBody"
+	var shape := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = Vector3(7.4, 5.4, 0.6)
+	shape.shape = box
+	shape.position = Vector3(0, 2.6, 0)
+	body.add_child(shape)
+	_fortress_gate.add_child(body)
+	var label := Label3D.new()
+	label.text = "Sealed — rescue Princess Elia first"
+	label.position = Vector3(0, 5.9, 0.6)
+	label.font_size = 72
+	label.pixel_size = 0.008
+	label.modulate = Color(1, 0.75, 0.6)
+	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	_fortress_gate.add_child(label)
+	GameState.flag_changed.connect(func(flag_name: String, value: bool) -> void:
+		if flag_name == "princess_rescued" and value \
+				and is_instance_valid(_fortress_gate):
+			_fortress_gate.queue_free())
+	if GameState.get_flag("princess_rescued"):
+		_fortress_gate.queue_free()

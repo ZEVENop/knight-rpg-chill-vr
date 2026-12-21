@@ -121,19 +121,35 @@ func _buttons() -> Dictionary:
 		"quests": [Vector2(s.x - 500.0 * unit, 86.0 * unit), 52.0 * unit, "QUEST"],
 		"mount": [Vector2(345.0 * unit, s.y - 105.0 * unit), 56.0 * unit, "HORSE"],
 		"whistle": [Vector2(345.0 * unit, s.y - 250.0 * unit), 50.0 * unit, "CALL"],
+		"potion": [Vector2(490.0 * unit, s.y - 105.0 * unit), 54.0 * unit, "POTION"],
+		"power": [Vector2(s.x - 470.0 * unit, s.y - 110.0 * unit), 58.0 * unit, "POW"],
+		"bag": [Vector2(s.x - 635.0 * unit, 86.0 * unit), 52.0 * unit, "BAG"],
+		"map": [Vector2(90.0 * unit, 86.0 * unit), 52.0 * unit, "MAP"],
 	}
 
 
+var _buttons_cache: Dictionary = {}
+var _buttons_cache_size: Vector2 = Vector2.ZERO
+
+
+func _cached_buttons() -> Dictionary:
+	var s := _view_size()
+	if s != _buttons_cache_size:
+		_buttons_cache_size = s
+		_buttons_cache = _buttons()
+	return _buttons_cache
+
+
 func _button_at(point: Vector2) -> String:
-	for id in _buttons():
-		var entry: Array = _buttons()[id]
+	for id in _cached_buttons():
+		var entry: Array = _cached_buttons()[id]
 		if point.distance_to(entry[0]) <= float(entry[1]) * 1.15:
 			return id
 	return ""
 
 
 func _input(event: InputEvent) -> void:
-	if not visible:
+	if not visible or GameState.controls_locked:
 		return
 	if event is InputEventScreenTouch:
 		var touch := event as InputEventScreenTouch
@@ -147,7 +163,7 @@ func _input(event: InputEvent) -> void:
 			_update_joystick(drag.position)
 		elif drag.index == _look_touch and _player != null \
 				and _player.has_method("apply_look_delta"):
-			_player.apply_look_delta(drag.relative * LOOK_SENSITIVITY)
+			_player.apply_look_delta(drag.relative * LOOK_SENSITIVITY * Settings.look_sensitivity)
 
 
 func _on_touch_pressed(index: int, point: Vector2) -> void:
@@ -247,6 +263,14 @@ func _press_button(button: String) -> void:
 			_send_action_event("toggle_camera", true)
 		"quests":
 			_send_action_event("toggle_missions", true)
+		"potion":
+			_send_action_event("use_potion", true)
+		"power":
+			_send_action_event("use_power", true)
+		"bag":
+			_send_action_event("open_bag", true)
+		"map":
+			_send_action_event("open_map", true)
 
 
 func _release_button(button: String) -> void:
@@ -272,6 +296,24 @@ func _release_button(button: String) -> void:
 			_send_action_event("toggle_camera", false)
 		"quests":
 			_send_action_event("toggle_missions", false)
+		"potion":
+			_send_action_event("use_potion", false)
+		"power":
+			_send_action_event("use_power", false)
+		"bag":
+			_send_action_event("open_bag", false)
+		"map":
+			_send_action_event("open_map", false)
+
+
+var _redraw_timer: float = 0.0
+
+
+func _process(delta: float) -> void:
+	_redraw_timer -= delta
+	if visible and _redraw_timer <= 0.0:
+		_redraw_timer = 0.25
+		queue_redraw()
 
 
 func _draw() -> void:
@@ -293,8 +335,8 @@ func _draw() -> void:
 		var move_size := font.get_string_size("MOVE", HORIZONTAL_ALIGNMENT_LEFT, -1, int(26.0 * unit))
 		draw_string(font, home - Vector2(move_size.x * 0.5, -move_size.y * 0.35),
 			"MOVE", HORIZONTAL_ALIGNMENT_LEFT, -1, int(26.0 * unit), Color(0, 0, 0, 0.85))
-	for id in _buttons():
-		var entry: Array = _buttons()[id]
+	for id in _cached_buttons():
+		var entry: Array = _cached_buttons()[id]
 		var center: Vector2 = entry[0]
 		var radius: float = entry[1]
 		var active := _pressed_buttons.has(id)
@@ -302,6 +344,18 @@ func _draw() -> void:
 			Color(1, 0.85, 0.4, 0.75) if active else Color(0, 0, 0, 0.55))
 		draw_arc(center, radius, 0, TAU, 48, Color(1, 1, 1, 0.9), 3.0)
 		var label: String = entry[2]
+		if id == "potion":
+			label = "🧪×%d" % ProgressManager.item_count("health_potion")
+		elif id == "power" and _player != null:
+			var power_id := String(_player.get("selected_power"))
+			var cooldown: float = _player.power_cooldown_left(power_id) \
+				if _player.has_method("power_cooldown_left") else 0.0
+			label = "POW" if cooldown <= 0.0 else "%ds" % int(ceil(cooldown))
+			if cooldown > 0.0:
+				var total := float(ProgressManager.POWERS[power_id]["cooldown"])
+				draw_arc(center, radius * 0.82, -PI / 2.0,
+					-PI / 2.0 + TAU * (1.0 - cooldown / total), 40,
+					Color(1, 0.85, 0.4, 0.95), 6.0)
 		var font_size := int(28.0 * unit)
 		var text_size := font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size)
 		draw_string(font, center - Vector2(text_size.x, -text_size.y * 0.35) * 0.5,
