@@ -24,6 +24,9 @@ func _ready() -> void:
 	QuestManager.quest_started.connect(_on_quest_changed)
 	QuestManager.quest_completed.connect(_on_quest_changed)
 	QuestManager.objective_changed.connect(_on_objective_changed)
+	QuestManager.tracked_changed.connect(_on_quest_changed)
+	QuestManager.progress_changed.connect(func(_id: String, _p: int, _t: int) -> void:
+		_refresh())
 	GameState.mode_changed.connect(_on_mode_changed)
 	_refresh()
 
@@ -41,9 +44,9 @@ func _on_mode_changed(_new_mode: int) -> void:
 
 
 func _refresh() -> void:
-	var quest_id := QuestManager.active_quest_id
+	var quest_id := QuestManager.tracked_quest_id
 	# The Chill Mode promise: no quest UI at all.
-	visible = not GameState.is_chill() and quest_id != ""
+	visible = not GameState.is_chill() and quest_id != "" and QuestManager.is_active(quest_id)
 	if quest_id == "":
 		return
 	_title_label.text = QuestManager.get_title(quest_id)

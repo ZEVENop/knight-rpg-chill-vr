@@ -1,4 +1,5 @@
 {
   "note": "Mirror of QuestManager.QUESTS for designers; the script is the source of truth in the MVP.",
-  "chain": ["talk_to_elder", "rescue_princess", "defeat_demon_king"]
+  "chain": ["talk_to_elder", "rescue_princess", "defeat_demon_king"],
+  "side_missions": ["meadow_guard", "bread_delivery", "royal_audience", "meadow_ride", "star_shards", "campfire_rest"]
 }

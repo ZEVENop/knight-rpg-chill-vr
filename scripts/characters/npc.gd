@@ -36,3 +36,5 @@ func _on_dialogue_ended() -> void:
 	elif quest_to_start != "" and not _talked:
 		QuestManager.start_quest(quest_to_start)
 	_talked = true
+	# Side-mission errands/audiences advance by talking.
+	QuestManager.npc_talked(npc_name)

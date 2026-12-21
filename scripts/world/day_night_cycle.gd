@@ -73,6 +73,15 @@ func _apply() -> void:
 		var sky := Color(0.03, 0.05, 0.12).lerp(Color(0.45, 0.68, 0.88), daylight)
 		sky = sky.lerp(Color(0.95, 0.55, 0.35), dusk * 0.45)
 		env.background_color = sky
+		if env.sky != null and env.sky.sky_material is ProceduralSkyMaterial:
+			var sky_mat := env.sky.sky_material as ProceduralSkyMaterial
+			sky_mat.sky_top_color = Color(0.02, 0.04, 0.14).lerp(
+				Color(0.16, 0.42, 0.85), daylight).lerp(
+				Color(0.85, 0.42, 0.3), dusk * 0.5)
+			sky_mat.sky_horizon_color = Color(0.05, 0.07, 0.18).lerp(
+				Color(0.72, 0.85, 0.98), daylight).lerp(
+				Color(0.98, 0.6, 0.38), dusk * 0.65)
+			sky_mat.ground_horizon_color = sky_mat.sky_horizon_color
 		env.ambient_light_color = sky.lerp(Color.WHITE, 0.35)
 		env.ambient_light_energy = lerpf(0.25, 0.75, daylight)
 		env.fog_light_color = sky

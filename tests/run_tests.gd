@@ -35,7 +35,7 @@ func _initialize() -> void:
 	for action in ["move_forward", "move_back", "move_left", "move_right",
 			"sprint", "jump", "interact", "attack", "block", "toggle_mode",
 			"whistle", "mount", "rest", "save_game", "load_game", "pause",
-			"toggle_vr", "dialogue_next"]:
+			"toggle_vr", "dialogue_next", "toggle_camera", "toggle_missions"]:
 		_check("input action exists: " + action, InputMap.has_action(action))
 
 	# --- Mode toggle ---------------------------------------------------
@@ -196,6 +196,88 @@ func _initialize() -> void:
 				or center.x + radius > view.x or center.y + radius > view.y:
 			buttons_on_screen = false
 	_check("all touch buttons fit on screen", buttons_on_screen)
+
+	# --- v0.2: art pass nodes -----------------------------------------
+	_check("throne hall built", main_scene.get_node_or_null("ThroneHall") != null)
+	_check("king npc in throne hall",
+		main_scene.get_node_or_null("ThroneHall/KingAldric") != null)
+	_check("mission board built",
+		main_scene.get_node_or_null("MissionProps/MissionBoard") != null)
+	_check("checkpoint ring built",
+		main_scene.get_node_or_null("MissionProps/CheckpointRing") != null)
+	_check("five star shards placed",
+		get_nodes_in_group("star_shards").size() == 5)
+	_check("objective marker exists",
+		main_scene.get_node_or_null("ObjectiveMarker") != null)
+
+	# --- v0.2: FPP/TPP camera toggle ----------------------------------
+	player.set_camera_mode(1) # TPP
+	_check("TPP mode active", player.is_tpp())
+	var knight_model: Node = player.get_node_or_null("KnightModel")
+	_check("knight model visible in TPP",
+		knight_model != null and knight_model.visible)
+	var sword_pivot: Node = combat.get_node_or_null("SwordPivot")
+	_check("hands view-model hidden in TPP",
+		sword_pivot != null and not sword_pivot.visible)
+	player.toggle_camera()
+	_check("toggle back to FPP", not player.is_tpp())
+	_check("knight model hidden in FPP", not knight_model.visible)
+	_check("hands view-model visible in FPP", sword_pivot.visible)
+
+	# --- v0.2: side missions (always optional) -------------------------
+	var gold_before: int = QM.gold
+	_check("accept side mission", QM.accept_mission("meadow_guard"))
+	_check("side mission tracked", QM.tracked_quest_id == "meadow_guard")
+	QM.add_progress("meadow_guard", 1)
+	_check("mission progress counts", QM.get_progress("meadow_guard") == 1)
+	QM.add_progress("meadow_guard", 1)
+	_check("side mission completes at target", QM.is_completed("meadow_guard"))
+	_check("gold reward paid", QM.gold == gold_before + 60)
+	_check("accept errand mission", QM.accept_mission("bread_delivery"))
+	QM.npc_talked("Mira the Baker")
+	_check("errand first step done", QM.get_progress("bread_delivery") == 1)
+	QM.npc_talked("Elder Rowan")
+	_check("errand completes", QM.is_completed("bread_delivery"))
+
+	# Chill Mode hides the objective marker; progress is preserved.
+	_check("accept rest mission", QM.accept_mission("campfire_rest"))
+	GS.set_mode(GS.PlayMode.MISSION)
+	await process_frame
+	await process_frame
+	var marker: Node = main_scene.get_node_or_null("ObjectiveMarker")
+	_check("marker visible in Mission Mode", marker.visible)
+	GS.set_mode(GS.PlayMode.CHILL)
+	await process_frame
+	await process_frame
+	_check("marker hidden in Chill Mode", not marker.visible)
+	_check("mission progress preserved in Chill",
+		QM.is_active("campfire_rest"))
+	GS.set_mode(GS.PlayMode.MISSION)
+	QM.add_progress("campfire_rest", 1)
+	_check("rest mission completes", QM.is_completed("campfire_rest"))
+
+	# Mission board UI opens/pauses and closes/resumes.
+	var hud: Node = main_scene.get_node_or_null("HUD")
+	hud.open_mission_board()
+	_check("mission board opens and pauses", hud.is_board_open() and paused)
+	hud.close_mission_board()
+	_check("mission board closes and resumes",
+		not hud.is_board_open() and not paused)
+
+	# Save round-trip carries camera mode + mission state.
+	_check("accept shard mission", QM.accept_mission("star_shards"))
+	QM.add_progress("star_shards", 2)
+	player.set_camera_mode(1)
+	var collected: Dictionary = SS.collect_data()
+	_check("save carries camera mode", String(collected.get("camera_mode", "")) == "tpp")
+	player.set_camera_mode(0)
+	SS.apply_data(collected)
+	_check("load restores TPP camera", player.is_tpp())
+	_check("load restores mission progress",
+		QM.get_progress("star_shards") == 2 and QM.is_active("star_shards"))
+	_check("load restores tracked mission",
+		QM.tracked_quest_id == "star_shards")
+	player.set_camera_mode(0)
 
 	print("RESULT: %d passed, %d failed" % [_passed, _failed])
 	quit(1 if _failed > 0 else 0)

@@ -59,7 +59,7 @@ func _process(delta: float) -> void:
 	# sit 0.35 m from the camera and filled a quarter of the phone
 	# screen — first playtest screenshot.)
 	shield_pivot.position = Vector3(-0.35, -0.3, -0.7) if is_blocking \
-		else Vector3(-0.62, -0.52, -0.8)
+		else Vector3(-0.5, -0.52, -0.92)
 	shield_pivot.rotation.y = 0.0 if is_blocking else 0.5
 	_regen_delay = maxf(0.0, _regen_delay - delta)
 	if _regen_delay <= 0.0 and stamina < max_stamina and not is_dead:
@@ -78,6 +78,16 @@ func try_attack() -> bool:
 	for body in hit_area.get_overlapping_bodies():
 		_hit_body(body)
 	return true
+
+
+func is_swinging() -> bool:
+	return _swing_timer > 0.0
+
+
+func swing_progress() -> float:
+	if _swing_timer <= 0.0:
+		return 0.0
+	return 1.0 - clampf(_swing_timer / swing_duration, 0.0, 1.0)
 
 
 func set_blocking(value: bool) -> void:

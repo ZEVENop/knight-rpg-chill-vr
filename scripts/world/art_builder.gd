@@ -1,0 +1,1042 @@
+class_name ArtBuilder
+extends Node3D
+## ArtBuilder — the v0.2 visual overhaul, built at runtime.
+##
+## The user asked for graphics like their references: a pixel-art
+## throne hall with stained glass, banners and a red carpet; a
+## castle with red-roofed towers; mountains, waterfall and clouds;
+## armoured characters instead of capsules. Everything here is
+## placeholder geometry + PixelMaterials runtime textures, so the
+## repo stays text-only and the APK needs no binary assets.
+## Gameplay nodes (quests, horse, combat) are untouched; this only
+## retextures, decorates and adds the throne hall + mission props.
+
+var _flicker_lights: Array = [] # [OmniLight3D, base_energy, phase]
+var _flags: Array = []
+var _clouds: Array = []
+var _shards: Array = []
+var _water_material: StandardMaterial3D
+var _waterfall_material: StandardMaterial3D
+var _ring: MeshInstance3D
+var _time: float = 0.0
+
+
+static func build(main: Node3D) -> ArtBuilder:
+	var builder := ArtBuilder.new()
+	builder.name = "ArtBuilder"
+	main.add_child(builder)
+	builder._build_all(main)
+	return builder
+
+
+func _build_all(main: Node3D) -> void:
+	_retexture_existing(main)
+	_upgrade_environment(main)
+	_build_throne_hall(main)
+	_build_exterior(main)
+	_build_mission_props(main)
+	_upgrade_characters(main)
+	_upgrade_player_viewmodel(main)
+
+
+func _process(delta: float) -> void:
+	_time += delta
+	for entry in _flicker_lights:
+		var light: OmniLight3D = entry[0]
+		if is_instance_valid(light):
+			light.light_energy = entry[1] * (0.9 + sin(_time * 9.0 + entry[2]) * 0.08
+				+ sin(_time * 23.0 + entry[2] * 2.0) * 0.05)
+	for i in _flags.size():
+		var flag: Node3D = _flags[i]
+		if is_instance_valid(flag):
+			flag.rotation.y = sin(_time * 2.2 + float(i) * 1.7) * 0.28
+	for cloud in _clouds:
+		if is_instance_valid(cloud):
+			cloud.position.x += delta * 0.55
+			if cloud.position.x > 130.0:
+				cloud.position.x = -130.0
+	for i in _shards.size():
+		var shard: Node3D = _shards[i]
+		if is_instance_valid(shard) and shard.visible:
+			shard.rotation.y += delta * 1.8
+			shard.position.y = shard.get_meta("base_y") + sin(_time * 2.4 + i) * 0.16
+	if _water_material != null:
+		_water_material.uv1_offset.x += delta * 0.015
+	if _waterfall_material != null:
+		_waterfall_material.uv1_offset.y -= delta * 0.85
+	if _ring != null and is_instance_valid(_ring):
+		var pulse := 1.0 + sin(_time * 3.0) * 0.05
+		_ring.scale = Vector3(pulse, pulse, 1.0)
+
+
+# ------------------------------------------------------------------
+# Small geometry helpers (shared materials, shadows off for decor)
+# ------------------------------------------------------------------
+
+func _mat(tex: String, uv: Vector3 = Vector3.ONE, tint: Color = Color.WHITE,
+		emission: float = 0.0) -> Material:
+	return PixelMaterials.named(tex, uv, tint, emission)
+
+
+func _flat(color: Color, emission: float = 0.0) -> Material:
+	return PixelMaterials.flat(color, emission)
+
+
+func _box(parent: Node, node_name: String, pos: Vector3, size: Vector3,
+		material: Material, solid: bool = false,
+		rot: Vector3 = Vector3.ZERO, shadow: bool = true) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	mi.name = node_name
+	var mesh := BoxMesh.new()
+	mesh.size = size
+	mesh.material = material
+	mi.mesh = mesh
+	mi.position = pos
+	mi.rotation = rot
+	if not shadow:
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(mi)
+	if solid:
+		var body := StaticBody3D.new()
+		body.name = node_name + "Body"
+		var shape := CollisionShape3D.new()
+		var box_shape := BoxShape3D.new()
+		box_shape.size = size
+		shape.shape = box_shape
+		body.add_child(shape)
+		body.position = pos
+		body.rotation = rot
+		parent.add_child(body)
+	return mi
+
+
+func _cyl(parent: Node, node_name: String, pos: Vector3, radius: float,
+		height: float, material: Material, top_radius: float = -1.0,
+		rot: Vector3 = Vector3.ZERO, segments: int = 12,
+		solid: bool = false, shadow: bool = true) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	mi.name = node_name
+	var mesh := CylinderMesh.new()
+	mesh.top_radius = radius if top_radius < 0.0 else top_radius
+	mesh.bottom_radius = radius
+	mesh.height = height
+	mesh.radial_segments = segments
+	mesh.material = material
+	mi.mesh = mesh
+	mi.position = pos
+	mi.rotation = rot
+	if not shadow:
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(mi)
+	if solid:
+		var body := StaticBody3D.new()
+		body.name = node_name + "Body"
+		var shape := CollisionShape3D.new()
+		var cylinder := CylinderShape3D.new()
+		cylinder.radius = radius
+		cylinder.height = height
+		shape.shape = cylinder
+		body.add_child(shape)
+		body.position = pos
+		parent.add_child(body)
+	return mi
+
+
+func _sphere(parent: Node, node_name: String, pos: Vector3, radius: float,
+		material: Material, scale_vec: Vector3 = Vector3.ONE,
+		shadow: bool = true) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	mi.name = node_name
+	var mesh := SphereMesh.new()
+	mesh.radius = radius
+	mesh.height = radius * 2.0
+	mesh.radial_segments = 12
+	mesh.rings = 8
+	mesh.material = material
+	mi.mesh = mesh
+	mi.position = pos
+	mi.scale = scale_vec
+	if not shadow:
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(mi)
+	return mi
+
+
+func _label(parent: Node, text: String, pos: Vector3, color: Color,
+		pixel_size: float = 0.008) -> Label3D:
+	var label := Label3D.new()
+	label.name = "Label"
+	label.text = text
+	label.position = pos
+	label.font_size = 64
+	label.pixel_size = pixel_size
+	label.modulate = color
+	label.outline_size = 12
+	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	parent.add_child(label)
+	return label
+
+
+func _torch_light(parent: Node, pos: Vector3, color: Color, energy: float,
+		range_m: float) -> OmniLight3D:
+	var light := OmniLight3D.new()
+	light.name = "FlickerLight"
+	light.position = pos
+	light.light_color = color
+	light.light_energy = energy
+	light.omni_range = range_m
+	light.shadow_enabled = false
+	parent.add_child(light)
+	_flicker_lights.append([light, energy, randf() * TAU])
+	return light
+
+
+func _flame(parent: Node, pos: Vector3, scale_factor: float = 1.0,
+		color: Color = Color(1.0, 0.55, 0.15)) -> void:
+	_cyl(parent, "FlameOuter", pos, 0.3 * scale_factor, 0.95 * scale_factor,
+		_flat(color, 2.4), 0.02, Vector3.ZERO, 8, false, false)
+	_cyl(parent, "FlameInner", pos + Vector3(0, -0.08, 0), 0.17 * scale_factor,
+		0.65 * scale_factor, _flat(Color(1.0, 0.85, 0.4), 2.8), 0.02,
+		Vector3.ZERO, 8, false, false)
+
+
+func _banner(parent: Node, pos: Vector3, rot_y: float, blue: bool = false,
+		scale_factor: float = 1.0) -> void:
+	var holder := Node3D.new()
+	holder.name = "Banner"
+	holder.position = pos
+	holder.rotation.y = rot_y
+	parent.add_child(holder)
+	_cyl(holder, "BannerRod", Vector3(0, 0.05, 0), 0.045, 1.7 * scale_factor,
+		_flat(Color(0.35, 0.22, 0.12)), -1.0, Vector3(0, 0, deg_to_rad(90)), 8)
+	_sphere(holder, "RodEndL", Vector3(-0.88 * scale_factor, 0.05, 0), 0.08,
+		_mat("gold"))
+	_sphere(holder, "RodEndR", Vector3(0.88 * scale_factor, 0.05, 0), 0.08,
+		_mat("gold"))
+	var cloth := _box(holder, "BannerCloth",
+		Vector3(0, -1.35 * scale_factor, 0),
+		Vector3(1.35 * scale_factor, 2.6 * scale_factor, 0.04),
+		_mat("banner_blue" if blue else "banner"), false, Vector3.ZERO, false)
+	_flags.append(cloth)
+
+
+func _flag(parent: Node, pos: Vector3, color: Color) -> void:
+	_cyl(parent, "FlagPole", pos + Vector3(0, 1.1, 0), 0.045, 2.2,
+		_flat(Color(0.3, 0.2, 0.12)), -1.0, Vector3.ZERO, 8)
+	_sphere(parent, "FlagFinial", pos + Vector3(0, 2.28, 0), 0.09, _mat("gold"))
+	var flag := _box(parent, "Flag", pos + Vector3(0.62, 1.95, 0),
+		Vector3(1.25, 0.62, 0.03), _flat(color), false, Vector3.ZERO, false)
+	_box(flag, "FlagStripe", Vector3(0, 0, 0.025), Vector3(1.25, 0.16, 0.01),
+		_mat("gold"), false, Vector3.ZERO, false)
+	_flags.append(flag)
+
+
+# ------------------------------------------------------------------
+# Retexture the existing blockout + environment
+# ------------------------------------------------------------------
+
+func _retexture_existing(main: Node3D) -> void:
+	# Move the two west houses clear of the throne-hall entrance.
+	var hub := main.get_node_or_null("KingdomHub")
+	if hub != null:
+		for child in hub.get_children():
+			if child.name == "House" and child.position.x < -9.0:
+				if child.position.z < 5.0:
+					child.position = Vector3(-14, 0, -18)
+					child.rotation.y = deg_to_rad(24)
+				else:
+					child.position = Vector3(-15, 0, 18)
+					child.rotation.y = deg_to_rad(96)
+	_retexture_walk(main)
+
+
+func _retexture_walk(node: Node) -> void:
+	if node is MeshInstance3D:
+		var mi := node as MeshInstance3D
+		var original := Color.WHITE
+		if mi.mesh != null and mi.mesh.material is StandardMaterial3D:
+			original = (mi.mesh.material as StandardMaterial3D).albedo_color
+		match mi.name:
+			"Ground":
+				mi.set_surface_override_material(0, _mat("grass", Vector3(40, 50, 1), Color(0.8, 0.88, 0.8)))
+			"Road":
+				mi.set_surface_override_material(0, _mat("dirt_road", Vector3(2, 40, 1)))
+			"HubPlaza":
+				mi.set_surface_override_material(0, _mat("cobble", Vector3(20, 20, 1), Color(0.56, 0.56, 0.63)))
+			"Walls":
+				mi.set_surface_override_material(0, _mat("plaster_timber", Vector3(2, 1.5, 1)))
+			"Roof":
+				var tint := Color(minf(original.r * 1.7, 1.2),
+					minf(original.g * 1.7, 1.2), minf(original.b * 1.7, 1.2))
+				mi.set_surface_override_material(0, _mat("shingles", Vector3(7, 3, 1), tint))
+			"Door":
+				mi.set_surface_override_material(0, _mat("door"))
+			"WindowL", "WindowR":
+				mi.set_surface_override_material(0, _mat("window_glow", Vector3.ONE,
+					Color.WHITE, 0.85))
+			"Trunk":
+				mi.set_surface_override_material(0, _mat("bark", Vector3(2, 2, 1)))
+			"Canopy":
+				mi.set_surface_override_material(0, _mat("pine", Vector3(4, 4, 1)))
+			"Rock":
+				mi.set_surface_override_material(0, _mat("rock", Vector3(2, 2, 1)))
+			"Well":
+				mi.set_surface_override_material(0, _mat("castle_stone", Vector3(4, 1, 1)))
+			"StallA":
+				mi.set_surface_override_material(0, _mat("wood_planks", Vector3(2, 1, 1)))
+			"StallARoof":
+				mi.set_surface_override_material(0, _mat("awning", Vector3(3, 2, 1)))
+			"WallFrontL", "WallFrontR", "WallBack", "WallLeft", "WallRight", "Keep":
+				mi.set_surface_override_material(0, _mat("castle_stone",
+					Vector3(7, 3, 1), Color(0.52, 0.5, 0.66)))
+			"GateTop":
+				mi.set_surface_override_material(0, _mat("castle_stone",
+					Vector3(3, 1, 1), Color(0.52, 0.5, 0.66)))
+			"Tower":
+				mi.set_surface_override_material(0, _mat("castle_stone",
+					Vector3(6, 5, 1), Color(0.52, 0.5, 0.66)))
+			"TowerRoof":
+				mi.set_surface_override_material(0, _mat("shingles",
+					Vector3(6, 3, 1), Color(0.4, 0.42, 0.85)))
+	if node is Label3D and node.text in ["Kingdom Hub", "Whispering Meadow",
+			"Dark Fortress", "Horse"]:
+		node.visible = false
+	for child in node.get_children():
+		_retexture_walk(child)
+
+
+func _upgrade_environment(main: Node3D) -> void:
+	var env_node := main.get_node_or_null(
+		"DayNightCycle/WorldEnvironment") as WorldEnvironment
+	if env_node == null or env_node.environment == null:
+		return
+	var env := env_node.environment
+	var sky := Sky.new()
+	var sky_material := ProceduralSkyMaterial.new()
+	sky_material.sky_top_color = Color(0.16, 0.42, 0.85)
+	sky_material.sky_horizon_color = Color(0.72, 0.85, 0.98)
+	sky_material.ground_bottom_color = Color(0.2, 0.3, 0.2)
+	sky_material.ground_horizon_color = Color(0.72, 0.85, 0.98)
+	sky_material.sun_angle_max = 24.0
+	sky_material.sun_curve = 0.08
+	sky.sky_material = sky_material
+	env.background_mode = Environment.BG_SKY
+	env.sky = sky
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
+	env.ambient_light_energy = 0.85
+	env.fog_enabled = true
+	env.fog_density = 0.0028
+	env.fog_sky_affect = 0.35
+	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	env.adjustment_enabled = true
+	env.adjustment_brightness = 1.04
+	env.adjustment_contrast = 1.07
+	env.adjustment_saturation = 1.12
+
+
+# ------------------------------------------------------------------
+# Throne hall + castle facade (the reference hero shot)
+# Interior: x -48..-20, z -13..13, entrance east facing the plaza.
+# ------------------------------------------------------------------
+
+func _build_throne_hall(main: Node3D) -> void:
+	var hall := Node3D.new()
+	hall.name = "ThroneHall"
+	main.add_child(hall)
+	var stone := _mat("stone_brick", Vector3(8, 3.4, 1))
+	var stone_side := _mat("stone_brick", Vector3(11, 3.4, 1))
+	var castle := _mat("castle_stone", Vector3(6, 4, 1))
+	var gold := _mat("gold")
+	var wood_dark := _mat("wood_planks", Vector3(6, 2, 1), Color(0.62, 0.5, 0.42))
+
+	# Floor: checkered marble + long red carpet to the throne.
+	_box(hall, "HallFloor", Vector3(-34, 0.03, 0), Vector3(29, 0.1, 27),
+		_mat("marble_checker", Vector3(15, 14, 1)), true)
+	var carpet := _box(hall, "RedCarpet", Vector3(-33.5, 0.1, 0),
+		Vector3(4.6, 0.05, 28), _mat("carpet", Vector3(1, 14, 1)),
+		false, Vector3(0, deg_to_rad(90), 0), false)
+	carpet.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	# Carpet path from the plaza to the doors.
+	_box(hall, "CarpetPath", Vector3(-12.5, 0.07, 0), Vector3(4.2, 0.05, 14),
+		_mat("carpet", Vector3(1, 7, 1)), false,
+		Vector3(0, deg_to_rad(90), 0), false)
+
+	# Walls (solid). Facade has a 6 m wide, 6 m tall door opening.
+	_box(hall, "FacadeL", Vector3(-20, 5, -8), Vector3(1.6, 10, 10), stone, true)
+	_box(hall, "FacadeR", Vector3(-20, 5, 8), Vector3(1.6, 10, 10), stone, true)
+	_box(hall, "FacadeTop", Vector3(-20, 8, 0), Vector3(1.6, 4, 6.4), stone, true)
+	_box(hall, "WallNorth", Vector3(-34, 4.5, -13), Vector3(29, 9, 1.4), stone_side, true)
+	_box(hall, "WallSouth", Vector3(-34, 4.5, 13), Vector3(29, 9, 1.4), stone_side, true)
+	_box(hall, "WallWest", Vector3(-48, 4.5, 0), Vector3(1.4, 9, 27.4), stone, true)
+	# Gold trim + battlements on the facade.
+	_box(hall, "FacadeTrim", Vector3(-19.1, 6.15, 0), Vector3(0.25, 0.35, 7.4), gold,
+		false, Vector3.ZERO, false)
+	for i in 9:
+		_box(hall, "Merlon", Vector3(-20, 10.45, -12 + i * 3),
+			Vector3(1.7, 0.9, 1.5), castle)
+	_label(hall, "Throne Hall", Vector3(-18.6, 7.4, 0), Color(1, 0.9, 0.6), 0.011)
+
+	# Big double doors, swung open inward (reference 2).
+	for side in [-1.0, 1.0]:
+		var hinge := Node3D.new()
+		hinge.name = "DoorHinge"
+		hinge.position = Vector3(-20, 0, side * 3.0)
+		hinge.rotation.y = side * deg_to_rad(112)
+		hall.add_child(hinge)
+		_box(hinge, "CastleDoor", Vector3(0, 3, -side * 1.5),
+			Vector3(0.22, 6, 3), _mat("door"), true)
+	# Door frame columns + arch stones.
+	for side in [-1.0, 1.0]:
+		_cyl(hall, "DoorColumn", Vector3(-19.2, 3, side * 3.7), 0.42, 6,
+			_mat("marble_white", Vector3(2, 4, 1)), -1.0, Vector3.ZERO, 12, true)
+		_box(hall, "DoorCapital", Vector3(-19.2, 6.2, side * 3.7),
+			Vector3(1.1, 0.45, 1.1), gold)
+	for i in 7:
+		var angle := PI * float(i) / 6.0
+		_box(hall, "ArchStone",
+			Vector3(-19.4, 6.1 + sin(angle) * 1.5, cos(angle) * 3.4),
+			Vector3(0.5, 0.75, 0.95), castle, false,
+			Vector3(angle - PI / 2.0, 0, 0), false)
+	# Entrance steps.
+	for i in 3:
+		_box(hall, "EntranceStep", Vector3(-18.6 + i * 0.55, 0.09 + (2 - i) * 0.0, 0),
+			Vector3(1.1, 0.18, 8.4), _mat("marble_white", Vector3(4, 1, 1)), true)
+
+	# Corner towers with red cone roofs + flags (exterior castle).
+	for tower_pos in [Vector3(-20, 0, -14.5), Vector3(-20, 0, 14.5),
+			Vector3(-48, 0, -14.5), Vector3(-48, 0, 14.5)]:
+		_cyl(hall, "CastleTower", tower_pos + Vector3(0, 7, 0), 3.1, 14,
+			castle, -1.0, Vector3.ZERO, 14, true)
+		_cyl(hall, "TowerCollar", tower_pos + Vector3(0, 14.1, 0), 3.5, 0.7,
+			gold, -1.0, Vector3.ZERO, 14)
+		_cyl(hall, "TowerRoof", tower_pos + Vector3(0, 16.4, 0), 3.9, 4.2,
+			_mat("shingles", Vector3(8, 3, 1)), 0.05, Vector3.ZERO, 14)
+		_flag(hall, tower_pos + Vector3(0, 18.4, 0), Color(0.72, 0.14, 0.18))
+		for wy in [5.0, 9.5]:
+			_box(hall, "TowerWindow",
+				tower_pos + Vector3(2.2, wy, 2.2 if tower_pos.z > 0 else -2.2),
+				Vector3(0.7, 1.2, 0.7), _mat("window_glow", Vector3.ONE,
+					Color.WHITE, 0.9), false, Vector3.ZERO, false)
+	# Hall roof: two shingled slabs meeting at a ridge.
+	for side in [-1.0, 1.0]:
+		_box(hall, "HallRoof", Vector3(-34, 11.6, side * 6.6),
+			Vector3(30, 0.35, 15.5), _mat("shingles", Vector3(12, 5, 1)),
+			false, Vector3(side * deg_to_rad(24), 0, 0))
+	_box(hall, "RidgeBeam", Vector3(-34, 14.6, 0), Vector3(30, 0.4, 0.7), gold)
+	_flag(hall, Vector3(-20, 14.6, 0), Color(0.72, 0.14, 0.18))
+	_flag(hall, Vector3(-48, 14.6, 0), Color(0.16, 0.3, 0.75))
+
+	# Ceiling + beams (interior).
+	_box(hall, "Ceiling", Vector3(-34, 9.3, 0), Vector3(29, 0.4, 27), wood_dark)
+	for bx in [-44.0, -37.0, -30.0, -23.0]:
+		_box(hall, "CeilingBeam", Vector3(bx, 8.85, 0), Vector3(0.55, 0.55, 26),
+			_mat("wood_planks", Vector3(1, 6, 1), Color(0.55, 0.42, 0.34)))
+
+	# Stained-glass windows: three per side wall + huge one behind
+	# the throne. Emissive so they glow day and night.
+	var glass := _mat("stained_glass", Vector3.ONE, Color.WHITE, 0.35)
+	for wx in [-27.0, -34.0, -41.0]:
+		for side in [-1.0, 1.0]:
+			_box(hall, "StainedGlass", Vector3(wx, 5.1, side * 12.25),
+				Vector3(3.1, 6.4, 0.12), glass, false, Vector3.ZERO, false)
+			_box(hall, "WindowSill", Vector3(wx, 1.75, side * 12.2),
+				Vector3(3.6, 0.35, 0.4), _mat("marble_white", Vector3(2, 1, 1)),
+				false, Vector3.ZERO, false)
+	_box(hall, "ThroneGlass", Vector3(-47.2, 5.3, 0), Vector3(0.12, 7.6, 5.6),
+		_mat("stained_glass", Vector3(2, 1, 1), Color.WHITE, 0.35),
+		false, Vector3.ZERO, false)
+
+	# Pillars with marble shafts and gold capitals.
+	for px in [-26.0, -33.0, -40.0]:
+		for side in [-1.0, 1.0]:
+			_box(hall, "PillarBase", Vector3(px, 0.35, side * 7.5),
+				Vector3(1.9, 0.7, 1.9), _mat("castle_stone", Vector3(2, 1, 1)), true)
+			_cyl(hall, "Pillar", Vector3(px, 4.6, side * 7.5), 0.82, 7.8,
+				_mat("stone_brick", Vector3(3, 5, 1)), -1.0, Vector3.ZERO, 12, true)
+			_box(hall, "PillarCapital", Vector3(px, 8.7, side * 7.5),
+				Vector3(2.0, 0.55, 2.0), gold)
+			_banner(hall, Vector3(px, 7.6, side * 12.1),
+				0.0 if side < 0 else PI, side > 0, 1.15)
+	# Facade banners flanking the door.
+	_banner(hall, Vector3(-19.0, 9.2, -6.5), deg_to_rad(90), false, 1.25)
+	_banner(hall, Vector3(-19.0, 9.2, 6.5), deg_to_rad(90), true, 1.25)
+
+	# Braziers with flickering lights down the carpet.
+	for bx in [-28.0, -38.0]:
+		for side in [-1.0, 1.0]:
+			var pos := Vector3(bx, 0, side * 4.6)
+			_cyl(hall, "BrazierStand", pos + Vector3(0, 0.65, 0), 0.14, 1.3,
+				_flat(Color(0.2, 0.18, 0.22)), -1.0, Vector3.ZERO, 8, true)
+			_cyl(hall, "BrazierBowl", pos + Vector3(0, 1.42, 0), 0.62, 0.42,
+				_mat("gold"), 0.3, Vector3.ZERO, 12)
+			_flame(hall, pos + Vector3(0, 1.95, 0), 1.15)
+			_torch_light(hall, pos + Vector3(0, 2.3, 0),
+				Color(1.0, 0.62, 0.3), 1.5, 11.0)
+	# Soft interior fill so the hall reads at night.
+	var fill := OmniLight3D.new()
+	fill.name = "HallFillLight"
+	fill.position = Vector3(-34, 7.6, 0)
+	fill.light_color = Color(1.0, 0.85, 0.65)
+	fill.light_energy = 0.85
+	fill.omni_range = 34.0
+	hall.add_child(fill)
+
+	# Throne platform, steps, throne, king and guards.
+	_box(hall, "ThronePlatform", Vector3(-45.6, 0.45, 0), Vector3(5.2, 0.9, 11),
+		_mat("marble_checker", Vector3(3, 6, 1)), true)
+	for i in 3:
+		_box(hall, "ThroneStep", Vector3(-42.6 + i * 0.62, 0.15 + (2 - i) * 0.22, 0),
+			Vector3(0.7, 0.3 + (2 - i) * 0.44, 6.4),
+			_mat("marble_white", Vector3(1, 3, 1)), true)
+	_box(hall, "PlatformTrim", Vector3(-43.05, 0.92, 0), Vector3(0.18, 0.12, 11), gold,
+		false, Vector3.ZERO, false)
+	_build_throne(hall, Vector3(-46.2, 0.9, 0))
+	_make_npc(hall, "KingAldric", Vector3(-46.0, 0.95, 0), deg_to_rad(-90),
+		"King Aldric",
+		["Welcome to my hall, brave knight. The stained glass has watched over this kingdom for three hundred years.",
+			"My daughter Elia is held in the dark fortress. Rescue her, and this kingdom is in your debt.",
+			"Or rest a while. Even kings take a quiet day now and then."],
+		"king")
+	for side in [-1.0, 1.0]:
+		_make_npc(hall, "ThroneGuard", Vector3(-42.2, 0.1, side * 3.4),
+			deg_to_rad(-90), "Royal Guard",
+			["The King is expecting you, knight.", "Mind the carpet. It is older than both of us."],
+			"guard")
+	# Candelabra near the throne.
+	for side in [-1.0, 1.0]:
+		var pos := Vector3(-44.6, 0.9, side * 4.6)
+		_cyl(hall, "Candelabra", pos + Vector3(0, 0.9, 0), 0.09, 1.8,
+			_mat("gold"), -1.0, Vector3.ZERO, 8, true)
+		for cx in [-0.35, 0.0, 0.35]:
+			_cyl(hall, "Candle", pos + Vector3(0, 1.95, cx), 0.05, 0.34,
+				_flat(Color(0.95, 0.92, 0.85)), -1.0, Vector3.ZERO, 6, false, false)
+			_flame(hall, pos + Vector3(0, 2.28, cx), 0.32)
+		_torch_light(hall, pos + Vector3(0, 2.5, 0), Color(1.0, 0.72, 0.4), 1.1, 9.0)
+
+
+func _build_throne(hall: Node3D, base: Vector3) -> void:
+	var gold := _mat("gold")
+	var red_velvet := _flat(Color(0.58, 0.07, 0.14))
+	_box(hall, "ThroneSeat", base + Vector3(0, 0.55, 0), Vector3(1.5, 0.35, 1.7),
+		red_velvet, true)
+	_box(hall, "ThroneBase", base + Vector3(0, 0.22, 0), Vector3(1.7, 0.45, 1.9), gold, true)
+	_box(hall, "ThroneBack", base + Vector3(-0.72, 1.9, 0), Vector3(0.32, 3.4, 1.9),
+		red_velvet, true)
+	_box(hall, "ThroneBackFrame", base + Vector3(-0.9, 1.95, 0),
+		Vector3(0.18, 3.7, 2.15), gold)
+	_box(hall, "ThroneCrest", base + Vector3(-0.85, 4.05, 0),
+		Vector3(0.2, 0.7, 0.7), gold, false, Vector3(0, 0, deg_to_rad(45)), false)
+	_sphere(hall, "ThroneGem", base + Vector3(-0.68, 4.05, 0), 0.17,
+		_flat(Color(0.85, 0.15, 0.25), 1.2), Vector3.ONE, false)
+	for side in [-1.0, 1.0]:
+		_box(hall, "ThroneArm", base + Vector3(0, 1.0, side * 0.92),
+			Vector3(1.5, 0.18, 0.24), gold)
+		_cyl(hall, "ThronePost", base + Vector3(0.62, 0.55, side * 0.92), 0.11, 1.1,
+			gold, -1.0, Vector3.ZERO, 8)
+		_sphere(hall, "ThroneOrb", base + Vector3(0.62, 1.22, side * 0.92), 0.15,
+			_flat(Color(0.25, 0.55, 0.95), 0.8), Vector3.ONE, false)
+		_cyl(hall, "ThroneSpire", base + Vector3(-0.85, 4.0, side * 1.0), 0.09, 0.9,
+			gold, 0.01, Vector3.ZERO, 8)
+
+
+## Runtime NPC with dialogue (king, guards).
+func _make_npc(parent: Node, node_name: String, pos: Vector3, yaw: float,
+		npc_name: String, lines: Array, kind: String) -> CharacterBody3D:
+	var npc := CharacterBody3D.new()
+	npc.name = node_name
+	npc.position = pos
+	npc.rotation.y = yaw
+	npc.set_script(load("res://scripts/characters/npc.gd"))
+	var shape := CollisionShape3D.new()
+	var capsule := CapsuleShape3D.new()
+	capsule.radius = 0.38
+	capsule.height = 1.8
+	shape.shape = capsule
+	shape.position = Vector3(0, 0.95, 0)
+	npc.add_child(shape)
+	parent.add_child(npc)
+	npc.set("npc_name", npc_name)
+	var typed_lines: Array[String] = []
+	for line in lines:
+		typed_lines.append(String(line))
+	npc.set("lines", typed_lines)
+	match kind:
+		"king":
+			CharacterVisuals.build_king(npc)
+		"guard":
+			CharacterVisuals.build_knight(npc,
+				{"spear": true, "cape": true, "plume": Color(0.16, 0.3, 0.75)})
+	_label(npc, npc_name, Vector3(0, 2.55 if kind == "king" else 2.45, 0),
+		Color(1, 0.92, 0.7))
+	return npc
+
+
+# ------------------------------------------------------------------
+# Exterior beauty pass: mountains, clouds, waterfall, pond, bridge,
+# lamps, fences, trees, fortress dressing.
+# ------------------------------------------------------------------
+
+func _build_exterior(main: Node3D) -> void:
+	var world := Node3D.new()
+	world.name = "ExteriorArt"
+	main.add_child(world)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 777
+
+	# Mountain ring with snow caps (reference 3 vista).
+	var mountain_mat := _mat("rock", Vector3(10, 8, 1), Color(0.46, 0.56, 0.82))
+	var snow_mat := _flat(Color(0.96, 0.97, 1.0))
+	for data in [[-105, -70, 42, 52], [-72, -128, 48, 62], [-18, -152, 55, 70],
+			[42, -140, 46, 58], [92, -108, 44, 54], [112, -40, 38, 46],
+			[104, 42, 40, 44], [-108, 36, 42, 48], [-92, -128, 40, 50]]:
+		var pos := Vector3(data[0], 0, data[1])
+		_cyl(world, "Mountain", pos + Vector3(0, data[3] * 0.5 - 2, 0),
+			float(data[2]), float(data[3]), mountain_mat, 0.5,
+			Vector3.ZERO, 9, false, false)
+		_cyl(world, "SnowCap", pos + Vector3(0, data[3] * 0.9 - 2, 0),
+			float(data[2]) * 0.2, float(data[3]) * 0.22, snow_mat, 0.4,
+			Vector3.ZERO, 9, false, false)
+
+	# Drifting blobby clouds.
+	var cloud_mat := _flat(Color(0.98, 0.99, 1.0), 0.22)
+	for i in 10:
+		var cloud := Node3D.new()
+		cloud.name = "Cloud"
+		cloud.position = Vector3(rng.randf_range(-115, 115),
+			rng.randf_range(40, 56), rng.randf_range(-130, 45))
+		world.add_child(cloud)
+		for puff in 4:
+			_sphere(cloud, "CloudPuff",
+				Vector3(puff * 3.4 - 5.0, rng.randf_range(-0.6, 0.9),
+					rng.randf_range(-1.6, 1.6)),
+				rng.randf_range(2.6, 4.4), cloud_mat, Vector3(1.35, 0.55, 1), false)
+		_clouds.append(cloud)
+
+	# Stream across the road + arched plank bridge.
+	_water_material = PixelMaterials.named("water", Vector3(16, 2, 1),
+		Color(0.55, 0.72, 0.98), 0.0).duplicate()
+	_box(world, "Stream", Vector3(0, 0.06, -34), Vector3(86, 0.1, 4.6),
+		_water_material, false, Vector3.ZERO, false)
+	var bridge_wood := _mat("wood_planks", Vector3(1, 2, 1))
+	for i in 9:
+		var t := float(i) / 8.0
+		var z := -38.2 + t * 8.4
+		var y := 0.32 + sin(t * PI) * 0.55
+		_box(world, "BridgePlank", Vector3(0, y, z), Vector3(5.4, 0.16, 1.05),
+			bridge_wood, true, Vector3(cos(t * PI) * 0.32, 0, 0))
+	for side in [-1.0, 1.0]:
+		for i in 5:
+			var t := float(i) / 4.0
+			_cyl(world, "BridgePost",
+				Vector3(side * 2.55, 0.85 + sin(t * PI) * 0.55, -38.2 + t * 8.4),
+				0.09, 1.1, bridge_wood, -1.0, Vector3.ZERO, 8)
+		_box(world, "BridgeRail", Vector3(side * 2.55, 1.55, -34),
+			Vector3(0.14, 0.14, 8.8), bridge_wood)
+
+	# Pond + waterfall cliff east of the meadow.
+	_cyl(world, "Pond", Vector3(31, 0.05, -47), 9.5, 0.12,
+		_water_material, -1.0, Vector3.ZERO, 24, false, false)
+	_cyl(world, "PondSand", Vector3(31, 0.02, -47), 10.6, 0.08,
+		_mat("dirt_road", Vector3(6, 6, 1), Color(1.15, 1.05, 0.8)),
+		-1.0, Vector3.ZERO, 24, false, false)
+	var cliff_mat := _mat("rock", Vector3(4, 4, 1), Color(0.85, 0.88, 0.95))
+	_box(world, "WaterfallCliff", Vector3(43, 5.5, -52), Vector3(9, 11, 12),
+		cliff_mat, true)
+	_box(world, "CliffTop", Vector3(44, 11.4, -52), Vector3(11, 1.2, 14),
+		_mat("grass", Vector3(5, 6, 1)), true)
+	_cyl(world, "CliffPine", Vector3(46, 14.6, -57), 2.2, 5.5,
+		_mat("pine", Vector3(4, 4, 1)), 0.05, Vector3.ZERO, 10)
+	_waterfall_material = PixelMaterials.named("waterfall", Vector3(1, 2.2, 1),
+		Color.WHITE, 0.25).duplicate()
+	_box(world, "Waterfall", Vector3(38.4, 5.4, -50), Vector3(0.25, 10.8, 6.2),
+		_waterfall_material, false, Vector3(0, 0, deg_to_rad(4)), false)
+	for i in 7:
+		_sphere(world, "Foam", Vector3(37.6 + rng.randf_range(-0.7, 0.7), 0.35,
+			-52 + rng.randf_range(-2.4, 2.4)), rng.randf_range(0.5, 1.0),
+			_flat(Color(0.94, 0.98, 1.0), 0.3), Vector3(1, 0.55, 1), false)
+	for i in 8:
+		_sphere(world, "PondRock",
+			Vector3(31 + cos(TAU * i / 8.0) * 10.2, 0.4, -47 + sin(TAU * i / 8.0) * 10.2),
+			rng.randf_range(0.7, 1.3), cliff_mat)
+
+	# Round trees, bushes, grass tufts, extra flowers.
+	for i in 16:
+		var pos := Vector3(rng.randf_range(-46, 46), 0, rng.randf_range(-80, 22))
+		if absf(pos.x) < 7.0 or (pos.x < -16 and absf(pos.z) < 18) \
+				or pos.distance_to(Vector3(31, 0, -47)) < 13.0:
+			continue
+		_round_tree(world, pos, rng.randf_range(0.85, 1.35))
+	for i in 26:
+		var pos := Vector3(rng.randf_range(-44, 44), 0.45, rng.randf_range(-78, 24))
+		if absf(pos.x) < 5.5 or (pos.x < -17 and absf(pos.z) < 16):
+			continue
+		_sphere(world, "Bush", pos, rng.randf_range(0.55, 1.0),
+			_mat("leaves", Vector3(3, 3, 1)), Vector3(1.15, 0.75, 1.15))
+	var tuft_mats := [_flat(Color(0.3, 0.66, 0.28)), _flat(Color(0.42, 0.78, 0.32)),
+		_flat(Color(0.22, 0.55, 0.24))]
+	for i in 90:
+		var pos := Vector3(rng.randf_range(-48, 48), 0.3, rng.randf_range(-84, 26))
+		if absf(pos.x) < 4.0 or (pos.x < -17 and absf(pos.z) < 16):
+			continue
+		_cyl(world, "GrassTuft", pos, 0.3, 0.62, tuft_mats[i % 3], 0.03,
+			Vector3(rng.randf_range(-0.14, 0.14), 0, rng.randf_range(-0.14, 0.14)),
+			6, false, false)
+	var flower_mats := [_flat(Color(0.97, 0.55, 0.7)), _flat(Color(0.98, 0.85, 0.3)),
+		_flat(Color(0.78, 0.62, 0.98)), _flat(Color(0.98, 0.45, 0.3))]
+	for i in 70:
+		var pos := Vector3(rng.randf_range(-42, 42), 0.22, rng.randf_range(-80, 24))
+		if absf(pos.x) < 4.0 or (pos.x < -17 and absf(pos.z) < 16):
+			continue
+		_sphere(world, "FlowerHead", pos, 0.14, flower_mats[i % 4],
+			Vector3.ONE, false)
+		_cyl(world, "FlowerStem", pos + Vector3(0, -0.14, 0), 0.025, 0.3,
+			tuft_mats[0], -1.0, Vector3.ZERO, 5, false, false)
+
+	# Fences along the road.
+	for side in [-1.0, 1.0]:
+		for segment in [[-19.0, -30.0], [-40.0, -50.0]]:
+			var z0: float = segment[0]
+			var z1: float = segment[1]
+			var posts := int(absf(z1 - z0) / 2.75) + 1
+			for i in posts:
+				_box(world, "FencePost",
+					Vector3(side * 4.4, 0.55, lerpf(z0, z1, float(i) / (posts - 1))),
+					Vector3(0.16, 1.1, 0.16), bridge_wood)
+			for rail_y in [0.42, 0.88]:
+				_box(world, "FenceRail",
+					Vector3(side * 4.4, rail_y, (z0 + z1) * 0.5),
+					Vector3(0.09, 0.13, absf(z1 - z0)), bridge_wood)
+
+	# Lamp posts around the plaza and carpet path (2 real lights).
+	var lamp_positions := [Vector3(-5, 0, 14), Vector3(5, 0, 14),
+		Vector3(-5, 0, -6), Vector3(5, 0, -6),
+		Vector3(-15, 0, -4.5), Vector3(-15, 0, 4.5)]
+	for i in lamp_positions.size():
+		var pos: Vector3 = lamp_positions[i]
+		_cyl(world, "LampPost", pos + Vector3(0, 1.5, 0), 0.09, 3.0,
+			_flat(Color(0.18, 0.17, 0.2)), -1.0, Vector3.ZERO, 8, true)
+		_box(world, "LampGlass", pos + Vector3(0, 3.25, 0), Vector3(0.38, 0.5, 0.38),
+			_mat("window_glow", Vector3.ONE, Color.WHITE, 0.45), false,
+			Vector3.ZERO, false)
+		_cyl(world, "LampCap", pos + Vector3(0, 3.72, 0), 0.48, 0.42,
+			_flat(Color(0.18, 0.17, 0.2)), 0.05, Vector3.ZERO, 4)
+		if i < 2:
+			_torch_light(world, pos + Vector3(0, 3.3, 0),
+				Color(1.0, 0.75, 0.45), 1.0, 12.0)
+
+	# Second market stall, crates, barrels, well roof.
+	_box(world, "StallB", Vector3(-8.5, 1.0, 8), Vector3(3.2, 2.0, 2.0),
+		_mat("wood_planks", Vector3(2, 1, 1)), true)
+	_box(world, "StallBRoof", Vector3(-8.5, 2.4, 8), Vector3(3.8, 0.16, 2.6),
+		_mat("awning", Vector3(3, 2, 1), Color(0.55, 0.75, 1.25)), false,
+		Vector3(deg_to_rad(7), 0, 0))
+	for i in 6:
+		_sphere(world, "MarketFruit",
+			Vector3(-9.7 + (i % 3) * 1.1, 2.15, 7.5 + (i / 3) * 0.9), 0.3,
+			_flat([Color(0.9, 0.3, 0.2), Color(0.98, 0.7, 0.2),
+				Color(0.55, 0.85, 0.3)][i % 3]), Vector3.ONE, false)
+	for crate_pos in [Vector3(9.5, 0.45, 2.5), Vector3(10.4, 0.45, 3.4),
+			Vector3(9.9, 1.3, 3.0), Vector3(-6.5, 0.45, -11.5)]:
+		_box(world, "Crate", crate_pos, Vector3(0.9, 0.9, 0.9),
+			_mat("wood_planks", Vector3(1, 1, 1)), true,
+			Vector3(0, rng.randf_range(0, 0.8), 0))
+	for barrel_pos in [Vector3(8.6, 0.55, 8.5), Vector3(9.5, 0.55, 9.3),
+			Vector3(-11.5, 0.55, -1.5)]:
+		_cyl(world, "Barrel", barrel_pos, 0.46, 1.1,
+			_mat("wood_planks", Vector3(3, 1, 1)), 0.4, Vector3.ZERO, 12, true)
+		_cyl(world, "BarrelBand", barrel_pos + Vector3(0, 0.3, 0), 0.48, 0.09,
+			_flat(Color(0.2, 0.2, 0.24)), -1.0, Vector3.ZERO, 12, false, false)
+	# Well roof on posts.
+	for side in [-1.0, 1.0]:
+		_cyl(world, "WellPost", Vector3(-4 + side * 1.15, 1.5, 4), 0.09, 3.0,
+			bridge_wood, -1.0, Vector3.ZERO, 8, true)
+	_cyl(world, "WellRoof", Vector3(-4, 3.45, 4), 1.9, 1.1,
+		_mat("shingles", Vector3(5, 2, 1)), 0.05, Vector3.ZERO, 4)
+	_cyl(world, "WellBucket", Vector3(-4, 1.65, 4), 0.3, 0.42,
+		bridge_wood, 0.24, Vector3.ZERO, 10)
+
+	# House chimneys + flower boxes.
+	var hub := main.get_node_or_null("KingdomHub")
+	if hub != null:
+		for child in hub.get_children():
+			if child.name == "House":
+				_box(child, "Chimney", Vector3(1.7, 5.6, 0.8),
+					Vector3(0.8, 1.9, 0.8), _mat("stone_brick", Vector3(1, 2, 1)))
+				_box(child, "FlowerBox", Vector3(0, 1.55, -2.55),
+					Vector3(3.6, 0.35, 0.4), bridge_wood, false, Vector3.ZERO, false)
+				for i in 6:
+					_sphere(child, "WindowFlower",
+						Vector3(-1.5 + i * 0.6, 1.85, -2.55), 0.17,
+						flower_mats[i % 4], Vector3.ONE, false)
+
+	# Dark fortress dressing: banners, purple braziers, dead trees.
+	var fortress := main.get_node_or_null("DarkFortress")
+	if fortress != null:
+		_banner(fortress, Vector3(-8, 8.6, -86.7), 0.0, true, 1.5)
+		_banner(fortress, Vector3(8, 8.6, -86.7), 0.0, true, 1.5)
+		_banner(fortress, Vector3(0, 9.6, -108.2), 0.0, true, 1.7)
+		for side in [-1.0, 1.0]:
+			var pos := Vector3(side * 5.6, 0, -85.5)
+			_cyl(fortress, "DarkBrazier", pos + Vector3(0, 0.8, 0), 0.55, 1.6,
+				_flat(Color(0.16, 0.14, 0.22)), 0.35, Vector3.ZERO, 10, true)
+			_flame(fortress, pos + Vector3(0, 2.0, 0), 1.25,
+				Color(0.62, 0.3, 1.0))
+			_torch_light(fortress, pos + Vector3(0, 2.5, 0),
+				Color(0.65, 0.4, 1.0), 1.4, 12.0)
+			_box(fortress, "FortressWindow", Vector3(side * 13, 5.6, -86.8),
+				Vector3(0.8, 1.7, 0.15),
+				_flat(Color(0.75, 0.4, 1.0), 1.6), false, Vector3.ZERO, false)
+		for i in 5:
+			var pos := Vector3(-18 + i * 9, 0, -82.5 - (i % 2) * 2.0)
+			_cyl(fortress, "DeadTrunk", pos + Vector3(0, 1.7, 0), 0.24, 3.4,
+				_flat(Color(0.16, 0.13, 0.16)), 0.1,
+				Vector3(rng.randf_range(-0.12, 0.12), 0, rng.randf_range(-0.12, 0.12)), 7)
+			for branch in 3:
+				var b := _cyl(fortress, "DeadBranch",
+					pos + Vector3(0, 3.1 + branch * 0.4, 0), 0.07, 1.7,
+					_flat(Color(0.16, 0.13, 0.16)), 0.02, Vector3.ZERO, 6)
+				b.rotation.z = deg_to_rad(48 + branch * 26) * (1 if branch % 2 == 0 else -1)
+	# Campfire log seats.
+	var campfire := main.get_node_or_null("Campfire")
+	if campfire != null:
+		for i in 3:
+			var angle := TAU * float(i) / 3.0 + 0.5
+			var log_seat := _cyl(campfire, "LogSeat",
+				Vector3(cos(angle) * 1.9, 0.32, sin(angle) * 1.9), 0.3, 1.9,
+				_mat("bark", Vector3(2, 1, 1)), -1.0, Vector3.ZERO, 10, true)
+			log_seat.rotation = Vector3(deg_to_rad(90), 0, -angle)
+
+
+func _round_tree(parent: Node, pos: Vector3, scale_factor: float) -> void:
+	var tree := Node3D.new()
+	tree.name = "RoundTree"
+	tree.position = pos
+	parent.add_child(tree)
+	_cyl(tree, "Trunk", Vector3(0, 1.3 * scale_factor, 0), 0.3 * scale_factor,
+		2.6 * scale_factor, _mat("bark", Vector3(2, 2, 1)), 0.2 * scale_factor,
+		Vector3.ZERO, 9, true)
+	var leaves := _mat("leaves", Vector3(4, 4, 1))
+	_sphere(tree, "Canopy", Vector3(0, 3.6 * scale_factor, 0), 1.85 * scale_factor, leaves)
+	_sphere(tree, "CanopySide", Vector3(1.15 * scale_factor, 2.9 * scale_factor, 0.4),
+		1.25 * scale_factor, leaves)
+	_sphere(tree, "CanopySide", Vector3(-1.1 * scale_factor, 3.0 * scale_factor, -0.4),
+		1.15 * scale_factor, leaves)
+	for i in 5:
+		_sphere(tree, "Apple",
+			Vector3(sin(i * 2.4) * 1.6 * scale_factor,
+				(3.0 + (i % 3) * 0.55) * scale_factor,
+				cos(i * 2.4) * 1.6 * scale_factor),
+			0.13, _flat(Color(0.9, 0.22, 0.18)), Vector3.ONE, false)
+
+
+# ------------------------------------------------------------------
+# Mission props: board, checkpoint ring, star shards
+# ------------------------------------------------------------------
+
+func _build_mission_props(main: Node3D) -> void:
+	var props := Node3D.new()
+	props.name = "MissionProps"
+	main.add_child(props)
+	# Mission board near spawn, facing the player.
+	var board := StaticBody3D.new()
+	board.name = "MissionBoard"
+	board.position = Vector3(4.6, 0, 12.5)
+	board.rotation.y = deg_to_rad(168)
+	board.set_script(load("res://scripts/world/mission_board.gd"))
+	props.add_child(board)
+	for side in [-1.0, 1.0]:
+		_cyl(board, "BoardPost", Vector3(side * 1.05, 1.0, 0), 0.1, 2.0,
+			_mat("wood_planks"), -1.0, Vector3.ZERO, 8, true)
+	_box(board, "BoardPanel", Vector3(0, 1.85, 0), Vector3(2.7, 1.8, 0.14),
+		_mat("wood_planks", Vector3(2, 1, 1)), true)
+	_box(board, "BoardRoof", Vector3(0, 2.95, 0), Vector3(3.1, 0.14, 0.85),
+		_mat("shingles", Vector3(4, 1, 1)), false, Vector3(deg_to_rad(10), 0, 0))
+	for i in 6:
+		var px := -0.85 + (i % 3) * 0.85
+		var py := 2.25 - (i / 3) * 0.85
+		_box(board, "Parchment", Vector3(px, py, -0.1), Vector3(0.68, 0.72, 0.03),
+			_flat(Color(0.95, 0.89, 0.72)), false,
+			Vector3(0, 0, deg_to_rad(-4 + i * 2)), false)
+		_sphere(board, "Pin", Vector3(px, py + 0.32, -0.13), 0.045,
+			_flat(Color(0.85, 0.15, 0.2)), Vector3.ONE, false)
+		for line in 3:
+			_box(board, "ParchmentLine",
+				Vector3(px, py + 0.14 - line * 0.16, -0.12),
+				Vector3(0.5, 0.045, 0.01), _flat(Color(0.4, 0.32, 0.22)),
+				false, Vector3.ZERO, false)
+	_label(board, "Missions", Vector3(0, 3.45, 0), Color(1, 0.9, 0.6), 0.009)
+
+	# Golden checkpoint ring on the meadow road (ride mission).
+	var ring_area := Area3D.new()
+	ring_area.name = "CheckpointRing"
+	ring_area.position = Vector3(0, 2.5, -52)
+	ring_area.set_script(load("res://scripts/world/checkpoint_ring.gd"))
+	props.add_child(ring_area)
+	var ring_shape := CollisionShape3D.new()
+	var ring_box := BoxShape3D.new()
+	ring_box.size = Vector3(5.4, 5.4, 1.6)
+	ring_shape.shape = ring_box
+	ring_area.add_child(ring_shape)
+	_ring = MeshInstance3D.new()
+	_ring.name = "RingMesh"
+	var torus := TorusMesh.new()
+	torus.inner_radius = 2.15
+	torus.outer_radius = 2.45
+	torus.rings = 28
+	torus.ring_segments = 10
+	torus.material = _flat(Color(1.0, 0.78, 0.25), 1.5)
+	_ring.mesh = torus
+	_ring.rotation.x = deg_to_rad(90)
+	_ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	ring_area.add_child(_ring)
+	for side in [-1.0, 1.0]:
+		_cyl(props, "RingPost", Vector3(side * 2.5, 1.1, -52), 0.11, 2.2,
+			_mat("wood_planks"), -1.0, Vector3.ZERO, 8, true)
+		_flag(props, Vector3(side * 2.5, 2.1, -52), Color(0.16, 0.55, 0.35))
+
+	# Star shards (collect mission). Only collectible while the
+	# mission is active, so exploring early never breaks it.
+	var shard_positions := [Vector3(-4, 2.1, 4), Vector3(-34, 1.7, 9.5),
+		Vector3(35.5, 1.7, -44), Vector3(-21, 1.7, -64), Vector3(0, 2.0, -83)]
+	for i in shard_positions.size():
+		var shard := Area3D.new()
+		shard.name = "StarShard%d" % (i + 1)
+		shard.position = shard_positions[i]
+		shard.set_meta("base_y", shard_positions[i].y)
+		shard.set_script(load("res://scripts/world/star_shard.gd"))
+		props.add_child(shard)
+		shard.set("shard_id", "shard_%d" % (i + 1))
+		var shard_shape := CollisionShape3D.new()
+		var sphere_shape := SphereShape3D.new()
+		sphere_shape.radius = 1.7
+		shard_shape.shape = sphere_shape
+		shard.add_child(shard_shape)
+		var crystal_mat := _flat(Color(0.45, 0.9, 1.0), 1.9)
+		_cyl(shard, "CrystalTop", Vector3(0, 0.32, 0), 0.3, 0.72, crystal_mat,
+			0.02, Vector3.ZERO, 6, false, false)
+		_cyl(shard, "CrystalBottom", Vector3(0, -0.32, 0), 0.02, 0.72,
+			crystal_mat, 0.3, Vector3.ZERO, 6, false, false)
+		_sphere(shard, "CrystalCore", Vector3.ZERO, 0.17,
+			_flat(Color(1.0, 0.9, 0.45), 2.2), Vector3.ONE, false)
+		_shards.append(shard)
+	refresh_shards()
+
+
+## Hide shards already collected (after load / on build).
+func refresh_shards() -> void:
+	for i in _shards.size():
+		var shard: Node3D = _shards[i]
+		if is_instance_valid(shard):
+			shard.visible = not GameState.get_flag("shard_%d" % (i + 1))
+
+
+# ------------------------------------------------------------------
+# Character + view-model upgrades
+# ------------------------------------------------------------------
+
+func _upgrade_characters(main: Node3D) -> void:
+	for npc_node in [main.get_node_or_null("ElderRowan"),
+			main.get_node_or_null("VillagerMira")]:
+		if npc_node != null:
+			var name_label := npc_node.get_node_or_null("NameLabel") as Label3D
+			if name_label != null:
+				name_label.text = String(npc_node.get("npc_name"))
+	var elder := main.get_node_or_null("ElderRowan")
+	if elder != null:
+		CharacterVisuals.strip_old_visuals(elder)
+		CharacterVisuals.build_villager(elder, {
+			"tunic": Color(0.32, 0.42, 0.62), "hair": Color(0.88, 0.88, 0.9),
+			"robe": true, "beard": true, "staff": true})
+	var mira := main.get_node_or_null("VillagerMira")
+	if mira != null:
+		CharacterVisuals.strip_old_visuals(mira)
+		CharacterVisuals.build_villager(mira, {
+			"tunic": Color(0.72, 0.42, 0.3), "hair": Color(0.45, 0.26, 0.12),
+			"apron": true, "basket": true})
+	for enemy in get_tree().get_nodes_in_group("enemies"):
+		CharacterVisuals.strip_old_visuals(enemy)
+		CharacterVisuals.build_enemy(enemy)
+	var fortress := main.get_node_or_null("DarkFortress")
+	if fortress != null:
+		var princess := fortress.get_node_or_null("Princess")
+		if princess != null:
+			princess.rotation.y = PI
+			CharacterVisuals.strip_old_visuals(princess)
+			CharacterVisuals.build_princess(princess)
+		var boss := fortress.get_node_or_null("DemonKing")
+		if boss != null:
+			boss.rotation.y = PI
+			CharacterVisuals.strip_old_visuals(boss)
+			CharacterVisuals.build_demon_king(boss)
+			var boss_label := boss.get_node_or_null("NameLabel") as Label3D
+			if boss_label != null:
+				boss_label.position.y = 4.6
+	# Horse dressing: richer coat, saddle with gold trim, bridle.
+	var horse := get_tree().get_first_node_in_group("horse")
+	if horse != null:
+		var body := horse.get_node_or_null("Body")
+		if body != null:
+			for part_name in ["Torso", "Neck", "Head"]:
+				var part := body.get_node_or_null(part_name) as MeshInstance3D
+				if part != null:
+					part.set_surface_override_material(0,
+						_flat(Color(0.52, 0.34, 0.2)))
+			var blanket := body.get_node_or_null("SaddleBlanket") as MeshInstance3D
+			if blanket != null:
+				blanket.set_surface_override_material(0, _mat("tabard"))
+			_box(body, "Saddle", Vector3(0, 1.86, 0.05), Vector3(0.62, 0.16, 0.8),
+				_flat(Color(0.4, 0.24, 0.13)))
+			_box(body, "SaddleTrim", Vector3(0, 1.79, 0.05), Vector3(0.9, 0.05, 1.0),
+				_mat("gold"), false, Vector3.ZERO, false)
+			_box(body, "Bridle", Vector3(0, 2.16, -1.72), Vector3(0.42, 0.1, 0.5),
+				_flat(Color(0.72, 0.14, 0.18)), false, Vector3(deg_to_rad(18), 0, 0),
+				false)
+			for side in [-1.0, 1.0]:
+				_sphere(body, "HorseEye", Vector3(side * 0.19, 2.28, -1.62), 0.045,
+					_flat(Color(0.05, 0.04, 0.04)), Vector3.ONE, false)
+				_cyl(body, "HorseEar", Vector3(side * 0.14, 2.48, -1.28), 0.06,
+					0.26, _flat(Color(0.52, 0.34, 0.2)), 0.01,
+					Vector3(0, 0, side * deg_to_rad(-14)), 7)
+			_box(body, "ChestStrap", Vector3(0, 1.3, -0.92), Vector3(0.78, 0.5, 0.1),
+				_flat(Color(0.72, 0.14, 0.18)), false, Vector3.ZERO, false)
+			_sphere(body, "ChestMedallion", Vector3(0, 1.3, -0.99), 0.11,
+				_mat("gold"), Vector3.ONE, false)
+
+
+func _upgrade_player_viewmodel(main: Node3D) -> void:
+	var player := get_tree().get_first_node_in_group("player")
+	if player == null:
+		return
+	var combat := player.get_node_or_null("XROrigin3D/XRCamera3D/Combat")
+	if combat == null:
+		return
+	var sword_pivot := combat.get_node_or_null("SwordPivot")
+	if sword_pivot != null:
+		var sword := sword_pivot.get_node_or_null("Sword")
+		if sword != null:
+			var blade := sword.get_node_or_null("Blade") as MeshInstance3D
+			if blade != null:
+				blade.set_surface_override_material(0, _mat("armor"))
+			var guard := sword.get_node_or_null("Guard") as MeshInstance3D
+			if guard != null:
+				guard.set_surface_override_material(0, _mat("gold"))
+		var sword_node := sword_pivot.get_node_or_null("Sword") as Node3D
+		if sword_node != null:
+			sword_node.scale = Vector3(0.72, 0.92, 0.72)
+		CharacterVisuals.build_hand(sword_pivot, 1.0)
+	var shield_pivot := combat.get_node_or_null("ShieldPivot")
+	if shield_pivot != null:
+		var shield := shield_pivot.get_node_or_null("Shield")
+		if shield != null:
+			var board := shield.get_node_or_null("Board") as MeshInstance3D
+			if board != null:
+				board.set_surface_override_material(0, _mat("shield_face"))
+			var boss := shield.get_node_or_null("Boss") as MeshInstance3D
+			if boss != null:
+				boss.set_surface_override_material(0, _mat("gold"))
+		var shield_node := shield_pivot.get_node_or_null("Shield") as Node3D
+		if shield_node != null:
+			shield_node.scale = Vector3.ONE * 0.72
+		var hand := CharacterVisuals.build_hand(shield_pivot, -1.0)
+		hand.position = Vector3(0, -0.05, 0.14)
+		hand.rotation.y = deg_to_rad(180)

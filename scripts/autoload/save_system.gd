@@ -8,7 +8,7 @@ extends Node
 signal game_saved
 signal game_loaded
 
-const SAVE_VERSION: int = 1
+const SAVE_VERSION: int = 2
 const DEFAULT_PATH: String = "user://save.json"
 
 ## Tests can point this at a temp file.
@@ -23,6 +23,7 @@ func collect_data() -> Dictionary:
 		"quests": QuestManager.export_state(),
 		"player_position": [0.0, 1.0, 0.0],
 		"player_hp": 100.0,
+		"camera_mode": "fpp",
 		"time_hours": 9.0,
 	}
 	var player := get_tree().get_first_node_in_group("player")
@@ -31,6 +32,8 @@ func collect_data() -> Dictionary:
 		data["player_position"] = [pos.x, pos.y, pos.z]
 		if player.has_method("get_hp"):
 			data["player_hp"] = player.get_hp()
+		if player.has_method("get_camera_mode_name"):
+			data["camera_mode"] = player.get_camera_mode_name()
 	var cycle := get_tree().get_first_node_in_group("day_night")
 	if cycle != null and cycle.has_method("get_time_hours"):
 		data["time_hours"] = cycle.get_time_hours()
@@ -89,6 +92,8 @@ func apply_data(data: Dictionary) -> void:
 			player.velocity = Vector3.ZERO
 		if player.has_method("set_hp"):
 			player.set_hp(float(data.get("player_hp", 100.0)))
+		if player.has_method("set_camera_mode_by_name"):
+			player.set_camera_mode_by_name(String(data.get("camera_mode", "fpp")))
 	var cycle := get_tree().get_first_node_in_group("day_night")
 	if cycle != null and cycle.has_method("set_time_hours"):
 		cycle.set_time_hours(float(data.get("time_hours", 9.0)))

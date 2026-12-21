@@ -32,6 +32,7 @@ func interact(player: Node3D) -> void:
 		if combat != null and combat.has_method("heal"):
 			combat.heal(1000.0)
 	rested.emit(slept)
+	QuestManager.add_progress("campfire_rest", 1)
 
 
 func _process(delta: float) -> void:

@@ -117,6 +117,8 @@ func _buttons() -> Dictionary:
 		"use": [Vector2(s.x - 305.0 * unit, s.y - 290.0 * unit), 58.0 * unit, "USE"],
 		"chill": [Vector2(s.x - 90.0 * unit, 86.0 * unit), 56.0 * unit, "CHILL"],
 		"pause": [Vector2(s.x - 230.0 * unit, 86.0 * unit), 48.0 * unit, "II"],
+		"camera": [Vector2(s.x - 365.0 * unit, 86.0 * unit), 52.0 * unit, "CAM"],
+		"quests": [Vector2(s.x - 500.0 * unit, 86.0 * unit), 52.0 * unit, "QUEST"],
 		"mount": [Vector2(345.0 * unit, s.y - 105.0 * unit), 56.0 * unit, "HORSE"],
 		"whistle": [Vector2(345.0 * unit, s.y - 250.0 * unit), 50.0 * unit, "CALL"],
 	}
@@ -150,6 +152,9 @@ func _input(event: InputEvent) -> void:
 
 func _on_touch_pressed(index: int, point: Vector2) -> void:
 	var button := _button_at(point)
+	# While paused (pause menu / mission board) only those buttons work.
+	if get_tree().paused and button not in ["pause", "quests"]:
+		return
 	if button != "":
 		_button_touches[index] = button
 		_pressed_buttons[button] = true
@@ -238,6 +243,10 @@ func _press_button(button: String) -> void:
 			_send_action_event("mount", true)
 		"whistle":
 			_send_action_event("whistle", true)
+		"camera":
+			_send_action_event("toggle_camera", true)
+		"quests":
+			_send_action_event("toggle_missions", true)
 
 
 func _release_button(button: String) -> void:
@@ -259,6 +268,10 @@ func _release_button(button: String) -> void:
 			_send_action_event("mount", false)
 		"whistle":
 			_send_action_event("whistle", false)
+		"camera":
+			_send_action_event("toggle_camera", false)
+		"quests":
+			_send_action_event("toggle_missions", false)
 
 
 func _draw() -> void:

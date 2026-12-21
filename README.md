@@ -1,9 +1,12 @@
-# Knight RPG — Chill Mode (Godot 4 MVP)
+# Knight RPG — Chill Mode (Godot 4, v0.2)
 
 Open-world medieval knight RPG scaffold: a peaceful kingdom hub, a
 meadow and forest to roam, a dark fortress, a princess to rescue and
 a Demon King to defeat — with a seamless **Chill Mode** for relaxed
-free-roam, and one shared player rig for **FPP and OpenXR VR**.
+free-roam, one shared player rig for **FPP / TPP / OpenXR VR**, a
+stained-glass **throne hall** to explore, and optional **side
+missions** from the mission board — do missions if you want, or
+just chill.
 
 Retro low-poly 3D with pixel-art textures (PS1 / pixel-3D look),
 Compatibility renderer, no paid or external assets. Placeholder
@@ -32,6 +35,8 @@ settings are already in `project.godot`, and
 | Attack (sword) | Left mouse | RB | — |
 | Block (shield) | Right mouse (hold) | LB (hold) | Left trigger (hold) |
 | **Mission / Chill Mode** | **C** | Back / Select | — |
+| **FPP / TPP camera** | **T** | Left stick click | — (VR stays FPP) |
+| **Mission board** | **M** | RB | — |
 | Whistle (call horse) | H | Y / Triangle | — |
 | Mount / dismount | F (near horse) | B / Circle | — |
 | Rest | E at a campfire | X at a campfire | — |
@@ -49,7 +54,8 @@ On touch devices an overlay appears automatically
 move (push to the rim to sprint), drag the right side of the screen
 to look, and buttons for **ATK**, **BLK** (hold), **JUMP**, **USE**
 (talk / interact / advance dialogue), **CHILL** (Mission/Chill
-toggle), **HORSE** (mount/dismount), **CALL** (whistle) and pause.
+toggle), **CAM** (FPP/TPP camera), **QUEST** (mission board),
+**HORSE** (mount/dismount), **CALL** (whistle) and pause.
 Buttons feed the same Input actions as keyboard/mouse. Force the
 overlay on desktop with the `--touch-controls` user argument.
 
@@ -75,6 +81,16 @@ Press **C** anywhere in free roam. One world, one player, two policies:
 Toggling is blocked during dialogue and the boss fight. Toggling to
 Chill mid-fight makes calm enemies de-aggro and walk home.
 
+## FPP, TPP and VR
+
+Press **T** (or the **CAM** touch button) to switch between
+first-person (hands, sword and shield in view) and third-person:
+a spring-arm orbit camera behind the armoured knight, with
+procedural walk/run/attack/block animation and a seated pose on
+the horse. Drag-look orbits; movement is camera-relative and the
+knight turns toward where he runs. Combat, interaction, dialogue
+and riding work in both cameras, and the choice is saved.
+
 ## FPP and VR
 
 The player is one `CharacterBody3D` with an `XROrigin3D` inside it;
@@ -93,9 +109,15 @@ VR comfort options live on the player (`use_snap_turn`,
 
 ## The world
 
-- **Kingdom hub** (spawn): houses, well, market stall, torches,
-  Elder Rowan (first quest), Mira the Baker, campfire, your horse.
-- **Whispering Meadow** (north): trees, rocks, flowers, two goblins.
+- **Kingdom hub** (spawn): timber houses, well, market stalls,
+  lamps, mission board, Elder Rowan (first quest), Mira the Baker,
+  campfire, your horse.
+- **Throne hall** (west of the plaza): enter through the big double
+  doors — stained-glass windows, banners, pillars, red carpet,
+  braziers, King Aldric on his throne and two royal guards.
+- **Whispering Meadow** (north): stream and bridge, pond and
+  waterfall, checkpoint ring, trees, flowers, two goblins.
+  Mountains and drifting clouds ring the whole valley.
 - **Dark Fortress** (far north): walls, towers, gate, Princess Elia,
   and the Demon King arena. Entering the arena forces Mission Mode
   and starts the boss fight.
@@ -103,6 +125,17 @@ VR comfort options live on the player (`use_snap_turn`,
 Quest chain: talk to Elder Rowan → rescue Princess Elia → defeat the
 Demon King. Every step is optional and untimed; Chill Mode never
 loses progress.
+
+### Side missions (always optional)
+
+Open the **mission board** in the hub, press **M**, or tap
+**QUEST**: Meadow Guard (defeat goblins), Fresh Bread Delivery
+(Mira → Elder), Royal Audience (greet the King), Meadow Ride
+(ride through the golden ring), Star Shards (collect 5 crystals)
+and A Quiet Rest (campfire). Accept and track any of them; the
+tracker and the floating gold marker follow your tracked mission,
+and completion pays gold plus a heal. In Chill Mode the tracker,
+marker and gold counter hide and nothing is ever forced.
 
 ## Test each milestone
 
@@ -127,6 +160,13 @@ loses progress.
    HP, mode, quest state and time of day restore.
 9. **Campfire** — E at the campfire at night: time jumps to 07:00
    and HP refills.
+10. **Throne hall** — follow the red carpet west through the double
+    doors; talk to King Aldric and the guards.
+11. **TPP camera** — press T, drag to orbit, run and swing; mount
+    the horse and ride in TPP; press T again for FPP hands.
+12. **Side missions** — M opens the board; accept Meadow Guard,
+    track it, follow the gold marker; press C and confirm the
+    marker/tracker hide while progress is kept.
 
 Automated logic tests (mode toggle, quest chain, save round-trip,
 combat math, de-aggro, mount/dismount, rest, boss defeat):
@@ -141,12 +181,14 @@ godot --headless --path . --script res://tests/run_tests.gd
 scenes/     main, player rig, characters, world blockouts, UI
 scripts/    autoload (GameState, SaveSystem, AudioManager),
             player, characters, systems (quests, dialogue),
-            world (day/night, campfire, pixel materials), ui
+            world (day/night, campfire, pixel materials,
+            art_builder v0.2 visuals, mission props), ui
 assets/     textures, models, audio, fonts (empty; placeholders
             are generated in code so the repo stays text-only)
 data/       quest and dialogue data mirrors for designers
 tests/      headless logic tests
-tools/      build_scenes.gd — regenerates every .tscn
+tools/      build_scenes.gd — regenerates every .tscn;
+            capture.gd — xvfb screenshot capture for art QA
 ```
 
 Scenes were generated by `tools/build_scenes.gd` and are ordinary

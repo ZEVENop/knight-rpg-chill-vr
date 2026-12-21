@@ -20,6 +20,9 @@ func _ready() -> void:
 
 func setup(player: Node3D) -> void:
 	_player = player
+	# TPP camera sits behind the knight; never target our own body.
+	if player is CollisionObject3D:
+		add_exception(player as CollisionObject3D)
 
 
 func _process(_delta: float) -> void:
