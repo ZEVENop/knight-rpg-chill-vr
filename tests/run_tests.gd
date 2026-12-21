@@ -176,6 +176,26 @@ func _initialize() -> void:
 	touch.set_force_visible(true)
 	_check("touch controls force-show works", touch.visible)
 	touch.set_force_visible(false)
+	# Regression (first phone playtest): no controls on Android.
+	_check("touch controls always show on Android",
+		touch_script.platform_wants_touch("Android", []))
+	_check("touch controls always show on iOS",
+		touch_script.platform_wants_touch("iOS", []))
+	_check("touch controls show for mobile feature tag",
+		touch_script.platform_wants_touch("Web", ["mobile"]))
+	_check("touch controls hidden on desktop Linux",
+		not touch_script.platform_wants_touch("Linux", []))
+	var view: Vector2 = touch._view_size()
+	_check("touch view size is non-zero", view.x > 1.0 and view.y > 1.0)
+	var buttons_on_screen := true
+	for id in touch._buttons():
+		var entry: Array = touch._buttons()[id]
+		var center: Vector2 = entry[0]
+		var radius: float = entry[1]
+		if center.x - radius < 0.0 or center.y - radius < 0.0 \
+				or center.x + radius > view.x or center.y + radius > view.y:
+			buttons_on_screen = false
+	_check("all touch buttons fit on screen", buttons_on_screen)
 
 	print("RESULT: %d passed, %d failed" % [_passed, _failed])
 	quit(1 if _failed > 0 else 0)

@@ -54,7 +54,12 @@ func _process(delta: float) -> void:
 		if _swing_timer <= 0.0:
 			hit_area.monitoring = false
 			sword_pivot.rotation = Vector3.ZERO
-	shield_pivot.position.z = -0.55 if is_blocking else -0.35
+	# Idle: shield rests low in the left corner, clear of the touch
+	# joystick. Blocking: raised toward centre screen. (It used to
+	# sit 0.35 m from the camera and filled a quarter of the phone
+	# screen — first playtest screenshot.)
+	shield_pivot.position = Vector3(-0.35, -0.3, -0.7) if is_blocking \
+		else Vector3(-0.62, -0.52, -0.8)
 	shield_pivot.rotation.y = 0.0 if is_blocking else 0.5
 	_regen_delay = maxf(0.0, _regen_delay - delta)
 	if _regen_delay <= 0.0 and stamina < max_stamina and not is_dead:

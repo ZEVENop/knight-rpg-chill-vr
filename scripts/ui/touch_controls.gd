@@ -26,10 +26,26 @@ var _button_touches: Dictionary = {} # touch index -> button id
 var _pressed_buttons: Dictionary = {} # button id -> true
 
 
+## Pure platform check, unit-tested headless. Android/iOS must always
+## get touch controls: on the first phone playtest the overlay never
+## appeared, so do not rely on touchscreen detection alone — the OS
+## name and feature tags are checked first and unconditionally.
+static func platform_wants_touch(os_name: String, features: Array) -> bool:
+	if os_name == "Android" or os_name == "iOS":
+		return true
+	for feature in ["android", "ios", "mobile", "web_android", "web_ios"]:
+		if feature in features:
+			return true
+	return false
+
+
 static func is_touch_platform() -> bool:
-	return DisplayServer.is_touchscreen_available() \
-		or OS.has_feature("mobile") or OS.has_feature("web_android") \
-		or OS.has_feature("web_ios")
+	var features: Array = []
+	for feature in ["android", "ios", "mobile", "web_android", "web_ios"]:
+		if OS.has_feature(feature):
+			features.append(feature)
+	return platform_wants_touch(OS.get_name(), features) \
+		or DisplayServer.is_touchscreen_available()
 
 
 ## Pure joystick math, unit-tested headless: offset from the joystick
@@ -54,6 +70,25 @@ func _ready() -> void:
 		force_visible = true
 	visible = force_visible or is_touch_platform()
 	call_deferred("_find_player")
+	# The overlay is created during Main._ready, before the viewport
+	# has its final size on a phone. Redraw once layout settles, and
+	# on every resize, or the first _draw can happen at size zero and
+	# the controls stay invisible (first playtest bug).
+	queue_redraw()
+	call_deferred("queue_redraw")
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_RESIZED:
+		queue_redraw()
+
+
+## Viewport size with a fallback: `size` can still be zero on the
+## first frames after being added under a CanvasLayer.
+func _view_size() -> Vector2:
+	if size.x > 1.0 and size.y > 1.0:
+		return size
+	return get_viewport_rect().size
 
 
 func set_force_visible(value: bool) -> void:
@@ -73,17 +108,17 @@ func _find_player() -> void:
 # Button layout in viewport fractions so it scales with stretch:
 # id -> [center_x, center_y, radius_px_at_720p, label]
 func _buttons() -> Dictionary:
-	var s := size
+	var s := _view_size()
 	var unit := minf(s.x / 1280.0, s.y / 720.0)
 	return {
-		"attack": [Vector2(s.x - 150.0 * unit, s.y - 150.0 * unit), 74.0 * unit, "ATK"],
-		"block": [Vector2(s.x - 300.0 * unit, s.y - 105.0 * unit), 56.0 * unit, "BLK"],
-		"jump": [Vector2(s.x - 120.0 * unit, s.y - 320.0 * unit), 56.0 * unit, "JUMP"],
-		"use": [Vector2(s.x - 285.0 * unit, s.y - 270.0 * unit), 52.0 * unit, "USE"],
-		"chill": [Vector2(s.x - 80.0 * unit, 76.0 * unit), 50.0 * unit, "CHILL"],
-		"pause": [Vector2(s.x - 205.0 * unit, 76.0 * unit), 44.0 * unit, "II"],
-		"mount": [Vector2(300.0 * unit, s.y - 105.0 * unit), 50.0 * unit, "HORSE"],
-		"whistle": [Vector2(300.0 * unit, s.y - 235.0 * unit), 44.0 * unit, "CALL"],
+		"attack": [Vector2(s.x - 155.0 * unit, s.y - 155.0 * unit), 82.0 * unit, "ATK"],
+		"block": [Vector2(s.x - 320.0 * unit, s.y - 110.0 * unit), 62.0 * unit, "BLK"],
+		"jump": [Vector2(s.x - 125.0 * unit, s.y - 345.0 * unit), 62.0 * unit, "JUMP"],
+		"use": [Vector2(s.x - 305.0 * unit, s.y - 290.0 * unit), 58.0 * unit, "USE"],
+		"chill": [Vector2(s.x - 90.0 * unit, 86.0 * unit), 56.0 * unit, "CHILL"],
+		"pause": [Vector2(s.x - 230.0 * unit, 86.0 * unit), 48.0 * unit, "II"],
+		"mount": [Vector2(345.0 * unit, s.y - 105.0 * unit), 56.0 * unit, "HORSE"],
+		"whistle": [Vector2(345.0 * unit, s.y - 250.0 * unit), 50.0 * unit, "CALL"],
 	}
 
 
@@ -120,7 +155,7 @@ func _on_touch_pressed(index: int, point: Vector2) -> void:
 		_pressed_buttons[button] = true
 		_press_button(button)
 		queue_redraw()
-	elif point.x < size.x * 0.45 and point.y > size.y * 0.35 \
+	elif point.x < _view_size().x * 0.45 and point.y > _view_size().y * 0.35 \
 			and _joy_touch == -1:
 		_joy_touch = index
 		_joy_origin = point
@@ -229,25 +264,32 @@ func _release_button(button: String) -> void:
 func _draw() -> void:
 	if not visible:
 		return
-	var unit := minf(size.x / 1280.0, size.y / 720.0)
-	# Joystick: fixed home position when idle, follows the thumb.
-	var home := Vector2(170.0 * unit, size.y - 170.0 * unit)
+	var s := _view_size()
+	var unit := minf(s.x / 1280.0, s.y / 720.0)
+	var font := get_theme_default_font()
+	# Joystick: fixed home position when idle so the player can see
+	# where to put their thumb; follows the thumb while held.
+	var home := Vector2(175.0 * unit, s.y - 175.0 * unit)
 	var base := _joy_origin if _joy_touch != -1 else home
 	var knob := _joy_knob if _joy_touch != -1 else home
-	draw_circle(base, JOYSTICK_RADIUS * unit, Color(1, 1, 1, 0.10))
-	draw_arc(base, JOYSTICK_RADIUS * unit, 0, TAU, 48, Color(1, 1, 1, 0.35), 2.0)
-	draw_circle(knob, 46.0 * unit, Color(1, 1, 1, 0.28))
-	var font := get_theme_default_font()
+	draw_circle(base, JOYSTICK_RADIUS * unit, Color(0, 0, 0, 0.35))
+	draw_arc(base, JOYSTICK_RADIUS * unit, 0, TAU, 48, Color(1, 1, 1, 0.85), 3.0)
+	draw_circle(knob, 48.0 * unit, Color(1, 1, 1, 0.55))
+	draw_arc(knob, 48.0 * unit, 0, TAU, 48, Color(1, 1, 1, 0.9), 2.0)
+	if _joy_touch == -1:
+		var move_size := font.get_string_size("MOVE", HORIZONTAL_ALIGNMENT_LEFT, -1, int(26.0 * unit))
+		draw_string(font, home - Vector2(move_size.x * 0.5, -move_size.y * 0.35),
+			"MOVE", HORIZONTAL_ALIGNMENT_LEFT, -1, int(26.0 * unit), Color(0, 0, 0, 0.85))
 	for id in _buttons():
 		var entry: Array = _buttons()[id]
 		var center: Vector2 = entry[0]
 		var radius: float = entry[1]
 		var active := _pressed_buttons.has(id)
 		draw_circle(center, radius,
-			Color(1, 0.85, 0.4, 0.45) if active else Color(0, 0, 0, 0.30))
-		draw_arc(center, radius, 0, TAU, 48, Color(1, 1, 1, 0.45), 2.0)
+			Color(1, 0.85, 0.4, 0.75) if active else Color(0, 0, 0, 0.55))
+		draw_arc(center, radius, 0, TAU, 48, Color(1, 1, 1, 0.9), 3.0)
 		var label: String = entry[2]
-		var font_size := int(24.0 * unit)
+		var font_size := int(28.0 * unit)
 		var text_size := font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size)
 		draw_string(font, center - Vector2(text_size.x, -text_size.y * 0.35) * 0.5,
-			label, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, Color(1, 1, 1, 0.9))
+			label, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, Color(1, 1, 1, 1.0))
