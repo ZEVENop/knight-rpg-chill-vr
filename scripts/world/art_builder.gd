@@ -133,6 +133,7 @@ func _box(parent: Node, node_name: String, pos: Vector3, size: Vector3,
 		body.position = pos
 		body.rotation = rot
 		parent.add_child(body)
+		mi.set_meta("collision_body", body)
 	return mi
 
 
@@ -163,8 +164,62 @@ func _cyl(parent: Node, node_name: String, pos: Vector3, radius: float,
 		shape.shape = cylinder
 		body.add_child(shape)
 		body.position = pos
+		body.rotation = rot
 		parent.add_child(body)
+		mi.set_meta("collision_body", body)
 	return mi
+
+
+## Invisible single smooth ramp collider for bridges/stairs.
+## Plank/step-by-step collision snags the capsule; one sloped
+## box does not. NOTE Godot rotX positive LOWERS the +Z end, so
+## a ramp rising toward +Z needs a NEGATIVE rotation.x (the old
+## bridge planks had this backwards — a sawtooth).
+func _ramp_collision(parent: Node, node_name: String, pos: Vector3,
+		size: Vector3, rot: Vector3) -> StaticBody3D:
+	var body := StaticBody3D.new()
+	body.name = node_name
+	var shape := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = size
+	shape.shape = box
+	body.add_child(shape)
+	body.position = pos
+	body.rotation = rot
+	parent.add_child(body)
+	return body
+
+
+## Solid ellipsoid for hills/cliffs/boulders (visual spheres had
+## no collision: player/horse walked inside hills).
+func _sphere_collision(parent: Node, node_name: String, pos: Vector3,
+		radius: float, scale_vec: Vector3 = Vector3.ONE) -> StaticBody3D:
+	var body := StaticBody3D.new()
+	body.name = node_name
+	var shape := CollisionShape3D.new()
+	var sphere := SphereShape3D.new()
+	sphere.radius = radius
+	shape.shape = sphere
+	shape.scale = scale_vec
+	body.add_child(shape)
+	body.position = pos
+	parent.add_child(body)
+	return body
+
+
+func _cylinder_collision(parent: Node, node_name: String, pos: Vector3,
+		radius: float, height: float) -> StaticBody3D:
+	var body := StaticBody3D.new()
+	body.name = node_name
+	var shape := CollisionShape3D.new()
+	var cylinder := CylinderShape3D.new()
+	cylinder.radius = radius
+	cylinder.height = height
+	shape.shape = cylinder
+	body.add_child(shape)
+	body.position = pos
+	parent.add_child(body)
+	return body
 
 
 func _sphere(parent: Node, node_name: String, pos: Vector3, radius: float,
@@ -175,8 +230,8 @@ func _sphere(parent: Node, node_name: String, pos: Vector3, radius: float,
 	var mesh := SphereMesh.new()
 	mesh.radius = radius
 	mesh.height = radius * 2.0
-	mesh.radial_segments = 12
-	mesh.rings = 8
+	mesh.radial_segments = 10
+	mesh.rings = 7
 	mesh.material = material
 	mi.mesh = mesh
 	mi.position = pos
@@ -190,13 +245,16 @@ func _sphere(parent: Node, node_name: String, pos: Vector3, radius: float,
 ## Phone performance: small decor stops drawing beyond a range and
 ## never casts shadows; only buildings/characters pay shadow cost.
 func _apply_perf(mi: MeshInstance3D, max_dim: float, shadow: bool) -> void:
-	if not shadow or max_dim < 0.85:
+	if not shadow or max_dim < 2.2:
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	if max_dim < 1.4:
-		mi.visibility_range_end = 58.0
-		mi.visibility_range_end_margin = 6.0
+		mi.visibility_range_end = 38.0
+		mi.visibility_range_end_margin = 5.0
 	elif max_dim < 4.0:
-		mi.visibility_range_end = 95.0
+		mi.visibility_range_end = 62.0
+		mi.visibility_range_end_margin = 8.0
+	elif max_dim < 9.0:
+		mi.visibility_range_end = 82.0
 		mi.visibility_range_end_margin = 10.0
 
 
@@ -220,7 +278,7 @@ func _scatter(parent: Node, node_name: String, mesh: Mesh,
 	instance.name = node_name
 	instance.multimesh = multimesh
 	instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	instance.visibility_range_end = 70.0
+	instance.visibility_range_end = 48.0
 	instance.visibility_range_end_margin = 8.0
 	instance.add_to_group("decor_density")
 	instance.set_meta("tier", tier)
@@ -567,6 +625,8 @@ func _build_throne_hall(main: Node3D) -> void:
 		_box(hall, "ThroneStep", Vector3(-42.6 + i * 0.62, 0.15 + (2 - i) * 0.22, 0),
 			Vector3(0.7, 0.3 + (2 - i) * 0.44, 6.4),
 			_mat("marble_white", Vector3(1, 3, 1)), true)
+	_ramp_collision(hall, "ThroneStepRamp", Vector3(-42.05, 0.32, 0),
+		Vector3(2.9, 0.25, 6.4), Vector3(0, 0, -atan2(0.9, 2.6)))
 	_box(hall, "PlatformTrim", Vector3(-43.05, 0.92, 0), Vector3(0.18, 0.12, 11), gold,
 		false, Vector3.ZERO, false)
 	_build_throne(hall, Vector3(-46.2, 0.9, 0))
@@ -757,10 +817,11 @@ func _build_exterior(main: Node3D) -> void:
 			rng.randf_range(40, 56), rng.randf_range(-130, 45))
 		world.add_child(cloud)
 		for puff in 4:
-			_sphere(cloud, "CloudPuff",
+			var puff_mi := _sphere(cloud, "CloudPuff",
 				Vector3(puff * 3.4 - 5.0, rng.randf_range(-0.6, 0.9),
 					rng.randf_range(-1.6, 1.6)),
 				rng.randf_range(2.6, 4.4), cloud_mat, Vector3(1.35, 0.55, 1), false)
+			puff_mi.visibility_range_end = 170.0
 		_clouds.append(cloud)
 
 	# Stream across the road + arched plank bridge.
@@ -774,7 +835,14 @@ func _build_exterior(main: Node3D) -> void:
 		var z := -38.2 + t * 8.4
 		var y := 0.32 + sin(t * PI) * 0.55
 		_box(world, "BridgePlank", Vector3(0, y, z), Vector3(5.4, 0.16, 1.05),
-			bridge_wood, true, Vector3(cos(t * PI) * 0.32, 0, 0))
+			bridge_wood, false, Vector3(-cos(t * PI) * 0.30, 0, 0))
+	# ONE smooth ramp per half (deck top 0.40 ends -> 0.95 crown);
+	# the old per-plank boxes snagged player + horse.
+	var bridge_angle := atan2(0.55, 4.2)
+	_ramp_collision(world, "BridgeRampS", Vector3(0, 0.55, -36.1),
+		Vector3(5.0, 0.25, 4.45), Vector3(-bridge_angle, 0, 0))
+	_ramp_collision(world, "BridgeRampN", Vector3(0, 0.55, -31.9),
+		Vector3(5.0, 0.25, 4.45), Vector3(bridge_angle, 0, 0))
 	for side in [-1.0, 1.0]:
 		for i in 5:
 			var t := float(i) / 4.0
@@ -783,6 +851,13 @@ func _build_exterior(main: Node3D) -> void:
 				0.09, 1.1, bridge_wood, -1.0, Vector3.ZERO, 8)
 		_box(world, "BridgeRail", Vector3(side * 2.55, 1.55, -34),
 			Vector3(0.14, 0.14, 8.8), bridge_wood)
+		# Sloped invisible rail walls so nobody slips off the side.
+		_ramp_collision(world, "BridgeRailWallS",
+			Vector3(side * 2.62, 1.05, -36.1), Vector3(0.18, 1.0, 4.45),
+			Vector3(-bridge_angle, 0, 0))
+		_ramp_collision(world, "BridgeRailWallN",
+			Vector3(side * 2.62, 1.05, -31.9), Vector3(0.18, 1.0, 4.45),
+			Vector3(bridge_angle, 0, 0))
 
 	# Pond + waterfall cliff east of the meadow.
 	_cyl(world, "Pond", Vector3(31, 0.05, -47), 9.5, 0.12,
@@ -806,9 +881,11 @@ func _build_exterior(main: Node3D) -> void:
 			-52 + rng.randf_range(-2.4, 2.4)), rng.randf_range(0.5, 1.0),
 			_flat(Color(0.94, 0.98, 1.0), 0.3), Vector3(1, 0.55, 1), false)
 	for i in 8:
-		_sphere(world, "PondRock",
-			Vector3(31 + cos(TAU * i / 8.0) * 10.2, 0.4, -47 + sin(TAU * i / 8.0) * 10.2),
-			rng.randf_range(0.7, 1.3), cliff_mat)
+		var rock_pos := Vector3(31 + cos(TAU * i / 8.0) * 10.2, 0.4,
+			-47 + sin(TAU * i / 8.0) * 10.2)
+		var rock_r := rng.randf_range(0.7, 1.3)
+		_sphere(world, "PondRock", rock_pos, rock_r, cliff_mat)
+		_sphere_collision(world, "PondRockBody", rock_pos, rock_r)
 
 	# Round trees, bushes, grass tufts, extra flowers.
 	for i in 16:
@@ -828,12 +905,13 @@ func _build_exterior(main: Node3D) -> void:
 		bush_transforms.append(Transform3D(
 			Basis(Vector3.UP, rng.randf_range(0, TAU)).scaled(
 				Vector3(1.15, 0.75, 1.15) * bush_scale), pos))
-	var bush_mesh := SphereMesh.new()
-	bush_mesh.radius = 1.0
-	bush_mesh.height = 2.0
-	bush_mesh.radial_segments = 10
-	bush_mesh.rings = 6
-	bush_mesh.material = _mat("leaves", Vector3(3, 3, 1))
+	var bush_mesh := CylinderMesh.new()
+	bush_mesh.top_radius = 0.18
+	bush_mesh.bottom_radius = 1.0
+	bush_mesh.height = 1.5
+	bush_mesh.radial_segments = 9
+	bush_mesh.material = _mat("pine", Vector3(3, 3, 1),
+		Color(0.42, 0.58, 0.44))
 	_scatter(world, "Bushes", bush_mesh, bush_transforms, 1)
 	var tuft_colors := [Color(0.24, 0.42, 0.2), Color(0.32, 0.5, 0.24),
 		Color(0.18, 0.36, 0.18)]
@@ -903,7 +981,7 @@ func _build_exterior(main: Node3D) -> void:
 			for rail_y in [0.42, 0.88]:
 				_box(world, "FenceRail",
 					Vector3(side * 4.4, rail_y, (z0 + z1) * 0.5),
-					Vector3(0.09, 0.13, absf(z1 - z0)), bridge_wood)
+					Vector3(0.14, 0.16, absf(z1 - z0)), bridge_wood, true)
 
 	# Lamp posts around the plaza and carpet path (2 real lights).
 	var lamp_positions := [Vector3(-5, 0, 14), Vector3(5, 0, 14),
@@ -1005,28 +1083,64 @@ func _build_exterior(main: Node3D) -> void:
 				Vector3(cos(angle) * 1.9, 0.32, sin(angle) * 1.9), 0.3, 1.9,
 				_mat("bark", Vector3(2, 1, 1)), -1.0, Vector3.ZERO, 10, true)
 			log_seat.rotation = Vector3(deg_to_rad(90), 0, -angle)
+			var seat_body := log_seat.get_meta("collision_body") as Node3D
+			if seat_body != null:
+				seat_body.rotation = log_seat.rotation
 
 
 func _round_tree(parent: Node, pos: Vector3, scale_factor: float) -> void:
+	# Dark medieval oak/pine (FIXPASS 6): dark bark trunk +
+	# branches, layered dark-green CONE foliage clusters.
+	# The old glossy sphere canopies read as pink/purple balloons.
 	var tree := Node3D.new()
-	tree.name = "RoundTree"
+	tree.name = "DarkOakTree"
 	tree.position = pos
+	# Deterministic variety from position (no RNG sequence shift).
+	var variant := int(absf(pos.x * 3.1 + pos.z * 7.7)) % 2
+	tree.rotation.y = fmod(absf(pos.x + pos.z) * 0.37, TAU)
 	parent.add_child(tree)
-	_cyl(tree, "Trunk", Vector3(0, 1.3 * scale_factor, 0), 0.3 * scale_factor,
-		2.6 * scale_factor, _mat("bark", Vector3(2, 2, 1)), 0.2 * scale_factor,
-		Vector3.ZERO, 9, true)
-	var leaves := _mat("leaves", Vector3(4, 4, 1))
-	_sphere(tree, "Canopy", Vector3(0, 3.6 * scale_factor, 0), 1.85 * scale_factor, leaves)
-	_sphere(tree, "CanopySide", Vector3(1.15 * scale_factor, 2.9 * scale_factor, 0.4),
-		1.25 * scale_factor, leaves)
-	_sphere(tree, "CanopySide", Vector3(-1.1 * scale_factor, 3.0 * scale_factor, -0.4),
-		1.15 * scale_factor, leaves)
-	for i in 5:
-		_sphere(tree, "Apple",
-			Vector3(sin(i * 2.4) * 1.6 * scale_factor,
-				(3.0 + (i % 3) * 0.55) * scale_factor,
-				cos(i * 2.4) * 1.6 * scale_factor),
-			0.13, _flat(Color(0.9, 0.22, 0.18)), Vector3.ONE, false)
+	var bark := _mat("bark", Vector3(2, 3, 1), Color(0.42, 0.34, 0.28))
+	var foliage := _mat("pine", Vector3(4, 4, 1), Color(0.36, 0.52, 0.40))
+	var foliage_dark := _mat("pine", Vector3(4, 4, 1),
+		Color(0.27, 0.42, 0.33))
+	_cyl(tree, "Trunk", Vector3(0, 1.5 * scale_factor, 0),
+		0.34 * scale_factor, 3.0 * scale_factor, bark,
+		0.20 * scale_factor, Vector3.ZERO, 9, true)
+	if variant == 0:
+		# Pine: three stacked needle cones.
+		_cyl(tree, "Canopy", Vector3(0, 3.6 * scale_factor, 0),
+			1.95 * scale_factor, 3.4 * scale_factor, foliage_dark,
+			0.25 * scale_factor, Vector3.ZERO, 10)
+		_cyl(tree, "CanopyMid", Vector3(0, 5.3 * scale_factor, 0),
+			1.45 * scale_factor, 2.9 * scale_factor, foliage,
+			0.16 * scale_factor, Vector3.ZERO, 10)
+		_cyl(tree, "CanopyTop", Vector3(0, 6.9 * scale_factor, 0),
+			0.92 * scale_factor, 2.4 * scale_factor, foliage_dark,
+			0.05, Vector3.ZERO, 9)
+	else:
+		# Oak: gnarled branches + flattened cone clusters.
+		for i in 3:
+			var a := TAU * float(i) / 3.0 + 0.6
+			var branch := _cyl(tree, "Branch",
+				Vector3(cos(a) * 0.85 * scale_factor,
+					3.3 * scale_factor, sin(a) * 0.85 * scale_factor),
+				0.16 * scale_factor, 2.2 * scale_factor, bark,
+				0.06 * scale_factor, Vector3.ZERO, 7)
+			branch.rotation = Vector3(sin(a) * 0.75, 0, -cos(a) * 0.75)
+		_cyl(tree, "Canopy", Vector3(0, 4.9 * scale_factor, 0),
+			2.15 * scale_factor, 2.5 * scale_factor, foliage_dark,
+			0.85 * scale_factor, Vector3.ZERO, 10)
+		_cyl(tree, "CanopySide",
+			Vector3(1.35 * scale_factor, 4.1 * scale_factor, 0.4),
+			1.35 * scale_factor, 1.9 * scale_factor, foliage,
+			0.55 * scale_factor, Vector3.ZERO, 9)
+		_cyl(tree, "CanopySide",
+			Vector3(-1.3 * scale_factor, 4.25 * scale_factor, -0.4),
+			1.25 * scale_factor, 1.8 * scale_factor, foliage_dark,
+			0.5 * scale_factor, Vector3.ZERO, 9)
+		_cyl(tree, "CanopyTop", Vector3(0, 6.1 * scale_factor, 0),
+			1.3 * scale_factor, 1.9 * scale_factor, foliage,
+			0.35 * scale_factor, Vector3.ZERO, 9)
 
 
 # ------------------------------------------------------------------

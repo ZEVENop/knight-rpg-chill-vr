@@ -73,8 +73,8 @@ func _build_fog() -> void:
 		var mesh := SphereMesh.new()
 		mesh.radius = radius
 		mesh.height = radius * 2.0
-		mesh.radial_segments = 14
-		mesh.rings = 6
+		mesh.radial_segments = 10
+		mesh.rings = 4
 		mesh.material = material
 		var patch := MeshInstance3D.new()
 		patch.name = "FogPatch"
@@ -82,7 +82,7 @@ func _build_fog() -> void:
 		patch.position = pos
 		patch.scale = Vector3(1.25, 0.16, 0.8)
 		patch.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		patch.visibility_range_end = 130.0
+		patch.visibility_range_end = 75.0
 		patch.visibility_range_end_margin = 20.0
 		# Alternate patches are quality decor (hidden on Low).
 		if i % 2 == 1:
@@ -99,7 +99,7 @@ func _build_fog() -> void:
 func _build_precip() -> void:
 	_precip = GPUParticles3D.new()
 	_precip.name = "Precipitation"
-	_precip.amount = 240
+	_precip.amount = 48
 	_precip.lifetime = 1.1
 	_precip.emitting = false
 	_precip.visibility_aabb = AABB(Vector3(-26, -16, -26), Vector3(52, 32, 52))
@@ -220,9 +220,9 @@ func _make_streak_emitter(emitter_name: String, pos: Vector3,
 func _build_wind() -> void:
 	for i in WIND_SPOTS.size():
 		_wind_emitters.append(_make_streak_emitter(
-			"CliffWind%d" % i, WIND_SPOTS[i], 42))
+			"CliffWind%d" % i, WIND_SPOTS[i], 8))
 	_gust_emitter = _make_streak_emitter(
-		"ViewpointGust", Vector3.ZERO, 70)
+		"ViewpointGust", Vector3.ZERO, 12)
 	_gust_emitter.one_shot = true
 	_gust_emitter.explosiveness = 0.85
 
@@ -239,11 +239,10 @@ func gust_at(pos: Vector3) -> void:
 
 func _apply_quality() -> void:
 	var tier := Settings.effective_tier()
-	var scale_factor: float = [0.35, 0.6, 1.0, 1.3][tier]
-	_precip.amount = int(240.0 * scale_factor)
+	_precip.amount = [48, 90, 150, 220][tier]
 	for emitter in _wind_emitters:
-		emitter.amount = int(42.0 * scale_factor)
-	_gust_emitter.amount = int(70.0 * scale_factor)
+		emitter.amount = [8, 16, 28, 42][tier]
+	_gust_emitter.amount = [12, 24, 40, 60][tier]
 
 
 func _process(delta: float) -> void:
@@ -257,7 +256,7 @@ func _process(delta: float) -> void:
 				continue
 			var base: Vector3 = entry[1]
 			if player.global_position.distance_squared_to(base) \
-					> 150.0 * 150.0:
+					> 80.0 * 80.0:
 				continue
 			patch.position.x = base.x + sin(_time * 0.05 + entry[2]) * 3.0
 			patch.position.z = base.z + cos(_time * 0.04 + entry[2]) * 2.0
@@ -276,7 +275,7 @@ func _process(delta: float) -> void:
 	var near_wind := false
 	for i in _wind_emitters.size():
 		var emitter: GPUParticles3D = _wind_emitters[i]
-		var near: bool = pos.distance_to(WIND_SPOTS[i]) < 48.0
+		var near: bool = pos.distance_to(WIND_SPOTS[i]) < 32.0
 		emitter.emitting = near
 		near_wind = near_wind or near
 	if near_wind or pos.y > 5.0:

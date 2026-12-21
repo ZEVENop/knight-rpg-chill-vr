@@ -32,7 +32,7 @@ func _build() -> void:
 	add_child(_root)
 
 	_slot_label = Label.new()
-	_slot_label.add_theme_font_size_override("font_size", 17)
+	_slot_label.add_theme_font_size_override("font_size", 15)
 	_slot_label.add_theme_color_override("font_color",
 		Color(1, 0.9, 0.65))
 	_slot_label.add_theme_color_override("font_shadow_color",
@@ -46,21 +46,35 @@ func _build() -> void:
 	_root.add_child(_cards_box)
 
 	_command_button = Button.new()
-	_command_button.custom_minimum_size = Vector2(196, 34)
-	_command_button.add_theme_font_size_override("font_size", 16)
+	_command_button.custom_minimum_size = Vector2(176, 32)
+	_command_button.add_theme_font_size_override("font_size", 15)
 	_command_button.pressed.connect(func() -> void:
 		if _manager != null:
 			_manager.cycle_command())
 	_root.add_child(_command_button)
 
-	# CREW touch button (own layer; touch_controls untouched).
+	# CREW touch button: clean circle continuing the TouchControls
+	# top row (MAP BAG QUEST CAM II CHILL at x-542..x-62, r=42,
+	# y=64), so CREW centres at x-638 in the same row instead of
+	# floating over the right-hand action cluster.
 	_crew_touch_button = Button.new()
 	_crew_touch_button.name = "CrewButton"
-	_crew_touch_button.text = "CREW"
-	_crew_touch_button.custom_minimum_size = Vector2(88, 64)
-	_crew_touch_button.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-	_crew_touch_button.position = Vector2(-392, -500)
-	_crew_touch_button.add_theme_font_size_override("font_size", 20)
+	_crew_touch_button.text = "👥\nCREW"
+	_crew_touch_button.custom_minimum_size = Vector2(84, 84)
+	_crew_touch_button.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	_crew_touch_button.position = Vector2(-680, 22)
+	_crew_touch_button.size = Vector2(84, 84)
+	_crew_touch_button.add_theme_font_size_override("font_size", 17)
+	_crew_touch_button.add_theme_color_override("font_color",
+		Color(1, 1, 1, 0.95))
+	for state in ["normal", "hover", "pressed", "focus"]:
+		var circle := StyleBoxFlat.new()
+		circle.bg_color = Color(0, 0, 0, 0.55) if state != "pressed" \
+			else Color(1, 0.85, 0.4, 0.75)
+		circle.border_color = Color(1, 1, 1, 0.9)
+		circle.set_border_width_all(2)
+		circle.set_corner_radius_all(42)
+		_crew_touch_button.add_theme_stylebox_override(state, circle)
 	_crew_touch_button.pressed.connect(func() -> void:
 		if _manager != null:
 			_manager.cycle_command())
@@ -76,6 +90,11 @@ static func _wants_touch() -> bool:
 
 
 func _process(delta: float) -> void:
+	if _crew_touch_button != null:
+		_crew_touch_button.visible = _wants_touch() \
+			and GameState.session_started \
+			and not GameState.controls_locked \
+			and not get_tree().paused
 	_refresh_timer -= delta
 	if _refresh_timer <= 0.0:
 		_refresh_timer = 0.25
@@ -108,7 +127,8 @@ func refresh() -> void:
 	_slot_label.text = slot_text
 	_command_button.visible = not members.is_empty()
 	_command_button.text = "Crew: " \
-		+ String(_manager.command_mode).to_upper() + " (Y)"
+		+ String(_manager.command_mode).to_upper() \
+		+ ("" if _wants_touch() else " (Y)")
 	if members.size() != _card_count:
 		_card_count = members.size()
 		for child in _cards_box.get_children():
@@ -134,7 +154,7 @@ func _make_card(companion: Companion) -> PanelContainer:
 	style.set_corner_radius_all(8)
 	style.set_content_margin_all(7)
 	panel.add_theme_stylebox_override("panel", style)
-	panel.custom_minimum_size = Vector2(196, 0)
+	panel.custom_minimum_size = Vector2(176, 0)
 
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 8)
@@ -143,7 +163,7 @@ func _make_card(companion: Companion) -> PanelContainer:
 	var portrait := Label.new()
 	portrait.name = "Portrait"
 	portrait.text = companion.portrait
-	portrait.add_theme_font_size_override("font_size", 30)
+	portrait.add_theme_font_size_override("font_size", 24)
 	portrait.add_theme_color_override("font_color",
 		companion.portrait_color.lightened(0.35))
 	row.add_child(portrait)
@@ -154,7 +174,7 @@ func _make_card(companion: Companion) -> PanelContainer:
 
 	var name_label := Label.new()
 	name_label.name = "NameLabel"
-	name_label.add_theme_font_size_override("font_size", 17)
+	name_label.add_theme_font_size_override("font_size", 15)
 	name_label.add_theme_color_override("font_color", Color(1, 0.95, 0.85))
 	column.add_child(name_label)
 
@@ -162,7 +182,7 @@ func _make_card(companion: Companion) -> PanelContainer:
 	hp_bar.name = "HpBar"
 	hp_bar.min_value = 0.0
 	hp_bar.max_value = 1.0
-	hp_bar.custom_minimum_size = Vector2(0, 13)
+	hp_bar.custom_minimum_size = Vector2(0, 10)
 	hp_bar.show_percentage = false
 	var bg := StyleBoxFlat.new()
 	bg.bg_color = Color(0.12, 0.12, 0.16, 0.9)

@@ -15,6 +15,9 @@ var speed: float = 3.4
 var _t: float = 0.0
 var _direction: float = 1.0
 var _speed_current: float = 0.0
+var _pause_timer: float = 0.0
+var _lod_timer: float = 0.0
+var _player_dist: float = 0.0
 var _horse_loco
 var _knight_loco
 
@@ -47,6 +50,27 @@ func _process(delta: float) -> void:
 	var length := patrol_from.distance_to(patrol_to)
 	if length < 1.0:
 		return
+	_lod_timer -= delta
+	if _lod_timer <= 0.0:
+		_lod_timer = 0.5
+		var player := get_tree().get_first_node_in_group("player")
+		if player != null:
+			_player_dist = global_position.distance_to(player.global_position)
+	# Halt at each end: rider scans the road (head turns via
+	# Locomotion idle), horse stands, then turns and rides back.
+	if _pause_timer > 0.0:
+		_pause_timer -= delta
+		_speed_current = move_toward(_speed_current, 0.0, 3.0 * delta)
+		_ensure_locomotion()
+		if _player_dist < 70.0:
+			if _horse_loco != null:
+				_horse_loco.update(delta, 0.0, true)
+			if _knight_loco != null:
+				_knight_loco.update(delta, 0.0, true, 0.0, {
+					"seated": 1.0,
+					"bounce_phase": _horse_loco.phase if _horse_loco != null else 0.0,
+				})
+		return
 	# Ease speed near the turn-around ends, turn smoothly.
 	var end_distance := minf(_t, 1.0 - _t) * length
 	var target_speed := speed * clampf(end_distance / 6.0, 0.25, 1.0)
@@ -55,14 +79,22 @@ func _process(delta: float) -> void:
 	if _t >= 1.0:
 		_t = 1.0
 		_direction = -1.0
+		_pause_timer = 4.5
 	elif _t <= 0.0:
 		_t = 0.0
 		_direction = 1.0
-	global_position = patrol_from.lerp(patrol_to, _t)
+		_pause_timer = 4.5
+	# Slight lateral arc so the turn reads as a ridden curve and
+	# the rider does not pass through the road centre props.
+	var side := (patrol_to - patrol_from).cross(Vector3.UP).normalized()
+	global_position = patrol_from.lerp(patrol_to, _t) \
+		+ side * sin(_t * PI) * 0.8
 	var heading := (patrol_to - patrol_from) * _direction
 	rotation.y = lerp_angle(rotation.y,
 		atan2(-heading.x, -heading.z), delta * 2.5)
 	_ensure_locomotion()
+	if _player_dist > 70.0:
+		return # far LOD: keep riding, skip pose work
 	if _horse_loco != null:
 		_horse_loco.update(delta, _speed_current, true)
 	if _knight_loco != null:

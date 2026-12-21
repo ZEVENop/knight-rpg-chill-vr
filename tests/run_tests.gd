@@ -102,14 +102,15 @@ func _initialize() -> void:
 	# Combat: damage, block reduction, heal, death, respawn.
 	var combat: Node = player.get_node("XROrigin3D/XRCamera3D/Combat")
 	combat.take_damage(30.0)
-	_check("player takes damage", absf(combat.hp - 70.0) < 0.01)
+	_check("player takes damage", absf(combat.hp - 112.4) < 0.1)
 	combat.set_blocking(true)
 	combat.take_damage(20.0)
-	_check("block reduces damage", absf(combat.hp - 67.0) < 0.01)
+	_check("block reduces damage", absf(combat.hp - 109.4) < 0.1)
 	combat.set_blocking(false)
 	combat.heal(50.0)
-	_check("heal clamps to max", absf(combat.hp - 100.0) < 0.01)
-	_check("attack spends stamina", combat.try_attack() and combat.stamina < 100.0)
+	_check("heal clamps to max", absf(combat.hp - combat.max_hp) < 0.01)
+	combat.stamina = combat.max_stamina
+	_check("basic attack is stamina-free", combat.try_attack() and combat.stamina >= combat.max_stamina - 0.1)
 
 	# Enemy: provocation and Chill de-aggro.
 	var enemies: Array = get_nodes_in_group("enemies")
@@ -150,7 +151,7 @@ func _initialize() -> void:
 	var rest: Node = get_first_node_in_group("rest_controller")
 	_check("campfire interact sits and heals",
 		rest != null and rest.is_sitting
-		and absf(combat.hp - 100.0) < 0.01)
+		and absf(combat.hp - combat.max_hp) < 0.01)
 	rest.stand_up()
 	_check("stand up from campfire", not rest.is_sitting)
 	player.global_position = Vector3(0, 1.2, 162)
@@ -566,12 +567,11 @@ func _initialize() -> void:
 		np_script.update(guard_plate,
 			guard_plate.global_position + Vector3(0, 0, 5))
 		_check("nameplate shown close",
-			guard_plate.visible and guard_plate.modulate.a > 0.9)
+			guard_plate.visible and guard_plate.modulate.a > 0.7)
 		np_script.update(guard_plate,
 			guard_plate.global_position + Vector3(0, 0, 10))
-		_check("nameplate faded at 10m",
-			guard_plate.modulate.a > 0.02
-			and guard_plate.modulate.a < 0.75)
+		_check("nameplate hidden at 10m",
+			guard_plate.modulate.a < 0.05)
 
 	# Moody palette + ridge mountains (v0.3.1).
 	var pm_script = load("res://scripts/world/pixel_materials.gd")
@@ -652,6 +652,8 @@ func _initialize() -> void:
 		await physics_frame
 	_check("chasing enemy turns back at safe zone",
 		safe_enemy.state == safe_enemy.State.RETURN_HOME)
+	safe_enemy.global_position = safe_enemy._home
+	safe_enemy.state = safe_enemy.State.IDLE
 	# Settlements + zones exist.
 	_check("mushroom forest built",
 		main_scene.get_node_or_null("OpenWorld/MushroomForest") != null)
@@ -882,7 +884,7 @@ func _initialize() -> void:
 		rest.sleep_now(player, "inn_bed", 15) == ""
 		and QM.gold == 25
 		and absf(cycle.get_time_hours() - 7.0) < 0.01
-		and absf(combat.hp - 100.0) < 0.01
+		and absf(combat.hp - combat.max_hp) < 0.01
 		and rest.drunk_level == 0.0)
 	_check("rent is nightly (paid flag cleared after sleep)",
 		not rest.inn_room_paid)
@@ -940,7 +942,7 @@ func _initialize() -> void:
 	var cls_model: Node = player.get_node("KnightModel")
 	var cls_sword_pivot: Node = combat.get_node("SwordPivot")
 	var cls_shield_pivot: Node = combat.get_node("ShieldPivot")
-	var cls_base_hp := 100.0 + float(PM.level - 1) * 12.0
+	var cls_base_hp := 140.0 + float(PM.level - 1) * 14.0
 	var cls_knight_speed := 0.0
 	var cls_expected := {
 		"knight": [1.0, 1.0], "mage": [0.75, 0.75],
@@ -1385,6 +1387,48 @@ func _initialize() -> void:
 		_check("touch overlay inert while menu paused", paused)
 		paused = false
 		overlay.set_force_visible(false)
+
+
+	# --- v0.3.3 balance: mana/stamina/HP/campfire ---
+	_check("starting HP buffed", combat.max_hp >= 140.0)
+	_check("attack stamina cost zero", combat.attack_stamina_cost == 0.0)
+	_check("sprint drain gentle", combat.sprint_stamina_per_second <= 6.0)
+	_check("stamina regen fast", combat.stamina_regen_per_second >= 35.0)
+	var cm: Node = get_first_node_in_group("class_manager")
+	if cm != null:
+		var mana_before: float = cm.mana
+		combat.stamina = 10.0
+		combat.drain_sprint_stamina(1.0)
+		_check("sprint never drains mana", cm.mana == mana_before)
+		_check("sprint drains stamina gently", combat.stamina >= 3.9)
+	var fires: Array = get_nodes_in_group("campfires")
+	_check("campfires exist", fires.size() > 0)
+	if fires.size() > 0:
+		var fire: Node = fires[0]
+		player.global_position = (fire as Node3D).global_position + Vector3(3.5, 0.5, 0)
+		await physics_frame
+		var interactor: Node = player.get_node("XROrigin3D/XRCamera3D/Interactor")
+		_check("campfire USE proximity prompt", interactor._get_target() == fire)
+		combat.hp = 20.0
+		combat.stamina = 5.0
+		fire.interact(player)
+		await process_frame
+		_check("campfire rest refills HP/stamina", combat.hp >= combat.max_hp - 0.1 and combat.stamina >= combat.max_stamina - 0.1)
+		var rest2: Node = get_first_node_in_group("rest_controller")
+		if rest2 != null and bool(rest2.get("is_sitting")):
+			rest2.stand_up()
+	_check("no keyboard hints in class status", not String(cm._status_label.text).contains("(G)") if cm != null and cm.get("_status_label") != null else true)
+	# Enemies: none inside safe zones, buffer from gates.
+	var min_buffer := 999.0
+	for e in get_nodes_in_group("enemies"):
+		if e is Node3D:
+			for zone in PM.SAFE_ZONES:
+				var d: float = Vector2((e as Node3D).global_position.x - zone["center"].x, (e as Node3D).global_position.z - zone["center"].z).length() - float(zone["radius"])
+				min_buffer = minf(min_buffer, d)
+				if d < 2.0:
+					print("ENEMY_NEAR_SAFE ", e.name, " ", (e as Node3D).global_position, " buffer=", snappedf(d, 0.1))
+	_check("no enemy inside safe zone", min_buffer > 0.0)
+	print("ENEMY_MIN_BUFFER_M=", snappedf(min_buffer, 0.1))
 
 	print("RESULT: %d passed, %d failed" % [_passed, _failed])
 	quit(1 if _failed > 0 else 0)

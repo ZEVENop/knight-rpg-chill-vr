@@ -7,18 +7,20 @@ extends RefCounted
 ## a label named "Label" while npc.gd looked for "NameLabel", so
 ## those plates never hid at all and cluttered every street.
 ##
-## Now: ~0.20 m letters, thin dark outline, and a distance fade —
-## full strength inside 8.5 m, gone by 12 m. Looking straight at the
+## Now: small proximity-only plates (~0.14 m letters), thin dark
+## outline, full strength inside 6 m, gone by 9 m — streets no
+## longer fill with floating text (phone playtest: a huge
+## "Campfire" plate filled the screen). Looking straight at the
 ## character (or fighting a damaged enemy) stretches the range a
 ## little so names stay readable when they matter. Owners call
 ## update() on a 0.25 s throttle (4x/sec), never per frame.
 
-const SHOW_RANGE: float = 12.0
-const FADE_START: float = 8.5
-const LOOK_RANGE: float = 17.0
-const DAMAGED_RANGE: float = 18.0
-const FONT_SIZE: int = 48
-const PIXEL_SIZE: float = 0.0042
+const SHOW_RANGE: float = 9.0
+const FADE_START: float = 6.0
+const LOOK_RANGE: float = 12.0
+const DAMAGED_RANGE: float = 13.0
+const FONT_SIZE: int = 40
+const PIXEL_SIZE: float = 0.0034
 const NPC_COLOR := Color(0.96, 0.90, 0.76)
 const ENEMY_COLOR := Color(0.98, 0.72, 0.64)
 
@@ -34,7 +36,7 @@ static func style(label: Label3D, color: Color = NPC_COLOR,
 		return null
 	label.font_size = FONT_SIZE
 	label.pixel_size = PIXEL_SIZE * scale_factor
-	label.outline_size = 6
+	label.outline_size = 5
 	label.outline_modulate = Color(0.04, 0.03, 0.02, 0.85)
 	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	label.no_depth_test = false
@@ -74,7 +76,7 @@ static func update(label: Label3D, player_pos: Vector3,
 		# Ease so plates soften early instead of popping at range.
 		alpha = alpha * alpha * (3.0 - 2.0 * alpha)
 	var color: Color = label.get_meta("nameplate_color", NPC_COLOR)
-	label.modulate = Color(color.r, color.g, color.b, alpha * 0.95)
+	label.modulate = Color(color.r, color.g, color.b, alpha * 0.9)
 	label.visible = alpha > 0.02
 
 

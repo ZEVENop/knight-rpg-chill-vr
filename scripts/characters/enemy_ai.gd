@@ -205,6 +205,13 @@ func _physics_process(delta: float) -> void:
 				get_node_or_null("NameLabel") as Label3D,
 				_player.global_position, hp < max_hp)
 	# SAFE ZONE RULE: never chase into a settlement; turn back home.
+	if ProgressManager.is_safe_position(global_position):
+		# Hard push-out: even if a test/teleport dragged us in,
+		# step straight back toward home outside the gate.
+		var out_dir := _home - global_position
+		out_dir.y = 0.0
+		if out_dir.length() > 0.1:
+			global_position += out_dir.normalized() * move_speed * delta * 2.0
 	if ProgressManager.is_safe_position(global_position) \
 			or (_player != null
 				and ProgressManager.is_safe_position(_player.global_position)

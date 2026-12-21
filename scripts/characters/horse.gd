@@ -29,6 +29,23 @@ var _loco_body: Node
 
 func _ready() -> void:
 	add_to_group("horse")
+	floor_max_angle = deg_to_rad(52.0)
+	floor_snap_length = 0.7
+	floor_block_on_wall = true
+	safe_margin = 0.04
+	var mi := MeshInstance3D.new()
+	mi.name = "BlobShadow"
+	var quad := PlaneMesh.new()
+	quad.size = Vector2(1.5, 2.4)
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.albedo_color = Color(0, 0, 0, 0.32)
+	quad.material = mat
+	mi.mesh = quad
+	mi.position.y = 0.03
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(mi)
 
 
 func get_interact_prompt() -> String:

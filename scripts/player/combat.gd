@@ -22,13 +22,13 @@ signal respawned
 signal swing_started(combo_index: int)
 signal damaged(amount: float, blocked: bool)
 
-@export var max_hp: float = 100.0
+@export var max_hp: float = 140.0
 @export var max_stamina: float = 100.0
 @export var sword_damage: float = 25.0
-@export var attack_stamina_cost: float = 18.0
-@export var block_stamina_cost: float = 12.0
-@export var sprint_stamina_per_second: float = 14.0
-@export var stamina_regen_per_second: float = 22.0
+@export var attack_stamina_cost: float = 0.0 # basic swings are free
+@export var block_stamina_cost: float = 6.0
+@export var sprint_stamina_per_second: float = 6.0
+@export var stamina_regen_per_second: float = 38.0
 @export var swing_duration: float = 0.46
 @export var block_damage_multiplier: float = 0.15
 
@@ -198,7 +198,7 @@ func _apply_pose(pose: Transform3D) -> void:
 
 ## Level scaling: +12 max HP / +6 stamina per level.
 func apply_progress_stats(heal_difference: bool) -> void:
-	var new_max_hp := 100.0 + float(ProgressManager.level - 1) * 12.0
+	var new_max_hp := 140.0 + float(ProgressManager.level - 1) * 14.0
 	var new_max_stamina := 100.0 + float(ProgressManager.level - 1) * 6.0
 	if heal_difference and new_max_hp > max_hp:
 		hp += new_max_hp - max_hp
@@ -262,8 +262,9 @@ func try_attack() -> bool:
 		return false
 	if GameState.controls_locked:
 		return false
-	if not _spend_stamina(attack_stamina_cost):
-		return false
+	# Basic attacks never lock the player out of combat.
+	if attack_stamina_cost > 0.0:
+		_set_stamina(stamina - attack_stamina_cost)
 	_swing_total = swing_duration * (1.18 if Settings.grip_style == "two_hand"
 		else 0.92 if Settings.grip_style == "reverse" else 1.0)
 	_swing_timer = _swing_total
@@ -291,7 +292,7 @@ func drain_sprint_stamina(delta: float) -> bool:
 	if stamina <= 0.0:
 		return false
 	_set_stamina(stamina - sprint_stamina_per_second * delta)
-	_regen_delay = 0.6
+	_regen_delay = 0.35
 	return stamina > 0.0
 
 
@@ -345,7 +346,7 @@ func _spend_stamina(amount: float) -> bool:
 	if stamina < amount:
 		return false
 	_set_stamina(stamina - amount)
-	_regen_delay = 0.8
+	_regen_delay = 0.35
 	return true
 
 

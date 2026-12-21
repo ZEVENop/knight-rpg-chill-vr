@@ -69,12 +69,18 @@ var _shake_strength: float = 0.0
 
 func _ready() -> void:
 	add_to_group("player")
+	# Smooth ramps/stairs: generous floor angle + snap, no jump needed.
+	floor_max_angle = deg_to_rad(52.0)
+	floor_snap_length = 0.55
+	floor_block_on_wall = true
+	safe_margin = 0.04
+	_add_blob_shadow(0.55)
 	spawn_position = global_position
 	_cam_yaw = rotation.y
 	_cam_yaw_target = rotation.y
 	_yaw_target = rotation.y
 	_model_yaw = rotation.y
-	camera.far = 700.0
+	camera.far = 280.0
 	camera.near = 0.08
 	input_provider.register_controllers(left_controller, right_controller)
 	interactor.setup(self)
@@ -642,7 +648,7 @@ func use_item(item_id: String) -> bool:
 		"health_potion":
 			if combat.hp >= combat.max_hp:
 				return false
-			combat.heal(55.0)
+			combat.heal(70.0)
 		"stamina_potion":
 			combat.stamina = combat.max_stamina
 			combat.stamina_changed.emit(combat.stamina, combat.max_stamina)
@@ -789,3 +795,22 @@ func _spawn_vfx(color: Color, amount: int, ring_radius: float) -> void:
 	tween.chain().tween_callback(func() -> void:
 		ring.queue_free()
 		particles.queue_free())
+
+## Cheap blob shadow (real-time shadows are off for mobile perf).
+func _add_blob_shadow(radius: float) -> void:
+	if get_node_or_null("BlobShadow") != null:
+		return
+	var mi := MeshInstance3D.new()
+	mi.name = "BlobShadow"
+	var quad := PlaneMesh.new()
+	quad.size = Vector2(radius * 2.0, radius * 2.0)
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.albedo_color = Color(0, 0, 0, 0.34)
+	mat.no_depth_test = false
+	quad.material = mat
+	mi.mesh = quad
+	mi.position.y = 0.03
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(mi)

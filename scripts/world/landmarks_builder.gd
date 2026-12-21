@@ -12,8 +12,8 @@ extends Node3D
 ##  * Jagged DARK CASTLE vista dressing behind the fortress
 ##    (z -122..-140, tall spires, crimson windows) framed under the
 ##    Demon Moon, with a cobblestone pine path up the fortress road.
-##  * CHERRY-BLOSSOM trees (pink canopies, falling petals) in
-##    Emberford + Willowmere.
+##  * Dark medieval PINE/OAK trees (cone foliage, falling
+##    leaves) in Emberford + Willowmere.
 ##  * Dense tall PINES along the forest road (quality-scaled count).
 ## Also hosts WeatherSystem, MonsterVisuals spawns and the FPP hands
 ## overlay as children so main.gd needs exactly one added node.
@@ -53,7 +53,7 @@ func _ready() -> void:
 	_build_skull_gate()
 	_build_portal()
 	_build_castle_vista()
-	_build_cherry_trees()
+	_build_dark_trees()
 	_build_pine_road()
 	_flush_pines()
 	# Sibling systems hosted here (single main.gd hook).
@@ -133,10 +133,10 @@ func _distance_checks() -> void:
 	var eye_on := p.distance_to(SKULL_POS) < 70.0
 	for light in _eye_lights:
 		(light as OmniLight3D).visible = eye_on
-	# Petals only near their village.
+	# Falling leaves only near their village.
 	for emitter in _petal_emitters:
 		var e := emitter as GPUParticles3D
-		e.emitting = p.distance_to(e.global_position) < 42.0
+		e.emitting = p.distance_to(e.global_position) < 30.0
 
 
 func _teleport_player() -> void:
@@ -156,9 +156,9 @@ func _teleport_player() -> void:
 func _apply_quality() -> void:
 	var tier := Settings.effective_tier()
 	if _portal_particles != null:
-		_portal_particles.amount = [24, 48, 80, 110][tier]
+		_portal_particles.amount = [12, 24, 40, 64][tier]
 	for emitter in _petal_emitters:
-		(emitter as GPUParticles3D).amount = [10, 20, 34, 48][tier]
+		(emitter as GPUParticles3D).amount = [6, 10, 16, 24][tier]
 
 
 # ------------------------------------------------------------------
@@ -181,7 +181,7 @@ func _named_mat(tex: String, uv: Vector3, tint: Color) -> Material:
 
 func _mi(parent: Node, node_name: String, mesh: Mesh, pos: Vector3,
 		rot: Vector3 = Vector3.ZERO, scl: Vector3 = Vector3.ONE,
-		vis_end: float = 130.0) -> MeshInstance3D:
+		vis_end: float = 85.0) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
 	mi.name = node_name
 	mi.mesh = mesh
@@ -189,39 +189,40 @@ func _mi(parent: Node, node_name: String, mesh: Mesh, pos: Vector3,
 	mi.rotation = rot
 	mi.scale = scl
 	mi.visibility_range_end = vis_end
-	mi.visibility_range_end_margin = 12.0
+	mi.visibility_range_end_margin = 10.0
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	parent.add_child(mi)
 	return mi
 
 
 func _sphere(parent: Node, node_name: String, pos: Vector3, radius: float,
 		mat: Material, scl: Vector3 = Vector3.ONE,
-		vis_end: float = 130.0) -> MeshInstance3D:
+		vis_end: float = 85.0) -> MeshInstance3D:
 	var mesh := SphereMesh.new()
 	mesh.radius = radius
 	mesh.height = radius * 2.0
-	mesh.radial_segments = 18
-	mesh.rings = 12
+	mesh.radial_segments = 12
+	mesh.rings = 8
 	mesh.material = mat
 	return _mi(parent, node_name, mesh, pos, Vector3.ZERO, scl, vis_end)
 
 
 func _capsule(parent: Node, node_name: String, pos: Vector3, radius: float,
 		height: float, mat: Material, rot: Vector3 = Vector3.ZERO,
-		vis_end: float = 130.0) -> MeshInstance3D:
+		vis_end: float = 85.0) -> MeshInstance3D:
 	var mesh := CapsuleMesh.new()
 	mesh.radius = radius
 	mesh.height = height
-	mesh.radial_segments = 14
-	mesh.rings = 6
+	mesh.radial_segments = 10
+	mesh.rings = 5
 	mesh.material = mat
 	return _mi(parent, node_name, mesh, pos, rot, Vector3.ONE, vis_end)
 
 
 func _cyl(parent: Node, node_name: String, pos: Vector3, top_r: float,
 		bottom_r: float, height: float, mat: Material,
-		rot: Vector3 = Vector3.ZERO, segments: int = 14,
-		vis_end: float = 130.0) -> MeshInstance3D:
+		rot: Vector3 = Vector3.ZERO, segments: int = 10,
+		vis_end: float = 85.0) -> MeshInstance3D:
 	var mesh := CylinderMesh.new()
 	mesh.top_radius = top_r
 	mesh.bottom_radius = bottom_r
@@ -233,7 +234,7 @@ func _cyl(parent: Node, node_name: String, pos: Vector3, top_r: float,
 
 func _box(parent: Node, node_name: String, pos: Vector3, size: Vector3,
 		mat: Material, rot: Vector3 = Vector3.ZERO,
-		vis_end: float = 160.0) -> MeshInstance3D:
+		vis_end: float = 110.0) -> MeshInstance3D:
 	var mesh := BoxMesh.new()
 	mesh.size = size
 	mesh.material = mat
@@ -265,7 +266,8 @@ func _light(parent: Node, pos: Vector3, color: Color, energy: float,
 	return light
 
 
-func _collide(parent: Node, pos: Vector3, size: Vector3) -> void:
+func _collide(parent: Node, pos: Vector3, size: Vector3,
+		rot: Vector3 = Vector3.ZERO) -> void:
 	var body := StaticBody3D.new()
 	body.name = "LandmarkCollision"
 	var shape := CollisionShape3D.new()
@@ -273,6 +275,7 @@ func _collide(parent: Node, pos: Vector3, size: Vector3) -> void:
 	box.size = size
 	shape.shape = box
 	shape.position = pos
+	shape.rotation = rot
 	body.add_child(shape)
 	parent.add_child(body)
 
@@ -543,50 +546,62 @@ func _build_castle_vista() -> void:
 
 
 # ------------------------------------------------------------------
-# 4. Cherry-blossom trees in Emberford + Willowmere.
+# 4. Dark pine/oak trees in Emberford + Willowmere (FIXPASS 6:
+# the pink sphere "balloon" canopies are gone).
 # ------------------------------------------------------------------
 
-func _build_cherry_trees() -> void:
+func _build_dark_trees() -> void:
 	var spots := [
 		Vector3(-7.5, 0, 143), Vector3(8, 0, 157), Vector3(-9, 0, 158.5),
 		Vector3(7, 0, 142),                       # Emberford plaza
 		Vector3(-33, 0, 76), Vector3(-21, 0, 88), # Willowmere
 	]
-	for pos in spots:
-		_cherry_tree(pos)
+	for i in spots.size():
+		_dark_tree(spots[i], i % 2 == 0)
 
 
-func _cherry_tree(pos: Vector3) -> void:
+func _dark_tree(pos: Vector3, pine: bool) -> void:
 	var tree := Node3D.new()
-	tree.name = "CherryTree"
+	tree.name = "DarkPineTree" if pine else "DarkOakTree"
 	tree.position = pos
 	tree.rotation.y = _rng.randf_range(0.0, TAU)
 	add_child(tree)
-	var bark := _named_mat("bark", Vector3(2, 3, 1), Color(0.55, 0.42, 0.40))
-	_cyl(tree, "Trunk", Vector3(0, 1.9, 0), 0.30, 0.52, 3.8, bark,
-		Vector3(deg_to_rad(4), 0, deg_to_rad(-5)), 10, 120.0)
-	for i in 4:
-		var a := TAU * float(i) / 4.0 + 0.5
-		var branch := _cyl(tree, "Branch",
-			Vector3(cos(a) * 1.15, 4.15, sin(a) * 1.15), 0.05, 0.17, 2.7,
-			bark, Vector3.ZERO, 7, 110.0)
-		branch.rotation = Vector3(sin(a) * 0.8, 0, -cos(a) * 0.8)
-	var pinks := [Color(0.98, 0.62, 0.74), Color(0.96, 0.50, 0.66),
-		Color(1.0, 0.74, 0.82)]
-	for i in 7:
-		var a := TAU * float(i) / 7.0
-		var r := 1.9 if i > 0 else 0.0
-		_sphere(tree, "BlossomCanopy",
-			Vector3(cos(a) * r, 5.5 + (0.55 if i == 0 else _rng.randf_range(-0.3, 0.45)),
-				sin(a) * r),
-			1.75 if i == 0 else _rng.randf_range(1.25, 1.6),
-			_mat("blossom_%d" % (i % 3), pinks[i % 3]),
-			Vector3(1.12, 0.82, 1.12), 130.0)
-	# Falling petals (light, distance-culled, quality-scaled).
-	var petals := _make_particles(tree, Vector3(0, 5.2, 0),
-		Color(1.0, 0.72, 0.82, 0.9), 20, 5.5, Vector3(0.35, -0.55, 0.1),
-		0.11, 2.6, 48.0)
-	_petal_emitters.append(petals)
+	var bark := _named_mat("bark", Vector3(2, 3, 1),
+		Color(0.40, 0.32, 0.26))
+	var needles := _named_mat("pine", Vector3(4, 4, 1),
+		Color(0.32, 0.48, 0.37))
+	var needles_dark := _named_mat("pine", Vector3(4, 4, 1),
+		Color(0.24, 0.39, 0.30))
+	_cyl(tree, "Trunk", Vector3(0, 1.9, 0), 0.26, 0.48, 3.8, bark,
+		Vector3(deg_to_rad(2), 0, deg_to_rad(-3)), 9, 85.0)
+	if pine:
+		# Layered needle cones, widest at the bottom.
+		_cyl(tree, "Canopy", Vector3(0, 4.3, 0), 0.35, 2.15, 3.4,
+			needles_dark, Vector3.ZERO, 10, 85.0)
+		_cyl(tree, "CanopyMid", Vector3(0, 6.1, 0), 0.22, 1.65, 3.0,
+			needles, Vector3.ZERO, 10, 85.0)
+		_cyl(tree, "CanopyTop", Vector3(0, 7.8, 0), 0.05, 1.05, 2.5,
+			needles_dark, Vector3.ZERO, 9, 85.0)
+	else:
+		for i in 4:
+			var a := TAU * float(i) / 4.0 + 0.5
+			var branch := _cyl(tree, "Branch",
+				Vector3(cos(a) * 1.05, 4.0, sin(a) * 1.05), 0.05, 0.16,
+				2.6, bark, Vector3.ZERO, 7, 80.0)
+			branch.rotation = Vector3(sin(a) * 0.8, 0, -cos(a) * 0.8)
+		_cyl(tree, "Canopy", Vector3(0, 5.6, 0), 0.95, 2.4, 2.8,
+			needles_dark, Vector3.ZERO, 10, 85.0)
+		_cyl(tree, "CanopySide", Vector3(1.5, 4.7, 0.4), 0.6, 1.5, 2.1,
+			needles, Vector3.ZERO, 9, 80.0)
+		_cyl(tree, "CanopySide", Vector3(-1.45, 4.85, -0.4), 0.55, 1.4,
+			2.0, needles_dark, Vector3.ZERO, 9, 80.0)
+		_cyl(tree, "CanopyTop", Vector3(0, 7.0, 0), 0.4, 1.45, 2.1,
+			needles, Vector3.ZERO, 9, 85.0)
+	# Falling leaves (light, distance-culled, quality-scaled).
+	var leaves := _make_particles(tree, Vector3(0, 5.6, 0),
+		Color(0.35, 0.5, 0.3, 0.85), 10, 5.5, Vector3(0.35, -0.55, 0.1),
+		0.11, 2.6, 36.0)
+	_petal_emitters.append(leaves)
 	_collide(tree, Vector3(0, 1.6, 0), Vector3(0.9, 3.2, 0.9))
 
 
@@ -598,11 +613,6 @@ func _pine(parent: Node, pos: Vector3, s: float, decor: bool) -> void:
 	# Instanced: transforms collected, flushed as MultiMeshes (4 draw
 	# calls for every pine in the world instead of ~10 meshes each).
 	_pine_instances.append([pos, s, _rng.randf_range(0.0, TAU), decor])
-	var holder := Node3D.new()
-	holder.name = "TallPineCollision"
-	holder.position = pos
-	parent.add_child(holder)
-	_collide(holder, Vector3(0, 2.0 * s, 0), Vector3(0.8, 4.0 * s, 0.8))
 
 
 func _flush_pines() -> void:
@@ -629,6 +639,20 @@ func _flush_pines() -> void:
 		[tier_mesh, needles2, 9.7, 0.92],
 		[tier_mesh, needles, 11.1, 0.45],
 	]
+	# All pine trunk collision in ONE StaticBody (was a holder +
+	# body node per pine).
+	var pine_body := StaticBody3D.new()
+	pine_body.name = "PineCollisions"
+	add_child(pine_body)
+	for entry in _pine_instances:
+		var ppos: Vector3 = entry[0]
+		var ps: float = entry[1]
+		var shape := CollisionShape3D.new()
+		var box := BoxShape3D.new()
+		box.size = Vector3(0.8, 4.0 * ps, 0.8)
+		shape.shape = box
+		shape.position = ppos + Vector3(0, 2.0 * ps, 0)
+		pine_body.add_child(shape)
 	for decor_pass in [false, true]:
 		var instances: Array = []
 		for entry in _pine_instances:
@@ -656,7 +680,7 @@ func _flush_pines() -> void:
 			mmi.material_override = part[1]
 			mmi.custom_aabb = AABB(Vector3(-90, -2, -160),
 				Vector3(180, 30, 340))
-			mmi.visibility_range_end = 190.0
+			mmi.visibility_range_end = 85.0
 			mmi.visibility_range_end_margin = 20.0
 			if decor_pass:
 				mmi.set_meta("tier", 1)

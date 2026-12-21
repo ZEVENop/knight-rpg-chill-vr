@@ -26,7 +26,7 @@ const WEAPONS: Array = [
 		"price": 99999, "icon": "👑", "desc": "Taken from the Demon King himself."},
 ]
 const ARMORS: Array = [
-	{"id": "cloth", "name": "Traveller's Cloth", "defense": 0.0,
+	{"id": "cloth", "name": "Traveller's Cloth", "defense": 0.08,
 		"price": 0, "icon": "👕", "desc": "Light and breezy. Not protective."},
 	{"id": "leather", "name": "Leather Armor", "defense": 0.12,
 		"price": 70, "icon": "🥋", "desc": "Boiled leather, goblin-proof-ish."},
@@ -37,7 +37,7 @@ const ARMORS: Array = [
 ]
 const ITEMS: Dictionary = {
 	"health_potion": {"name": "Health Potion", "icon": "🧪", "price": 25,
-		"sell": 10, "desc": "Restores 55 HP."},
+		"sell": 10, "desc": "Restores 70 HP."},
 	"stamina_potion": {"name": "Stamina Potion", "icon": "⚡", "price": 20,
 		"sell": 8, "desc": "Restores all stamina."},
 	"tonic": {"name": "Warrior Tonic", "icon": "🍶", "price": 45,

@@ -12,14 +12,16 @@ const CONFIG_PATH: String = "user://settings.cfg"
 const GRIPS: Array[String] = ["one_hand", "two_hand", "reverse"]
 const QUALITY_NAMES: Array[String] = ["Low", "Medium", "High", "Ultra"]
 ## Resolution scale per effective tier (Low/Medium/High/Ultra).
-const QUALITY_SCALE: Array[float] = [0.6, 0.8, 1.0, 1.0]
+const QUALITY_SCALE: Array[float] = [0.55, 0.65, 0.8, 1.0]
 
 ## -1 = Auto (FPS governor in PerfManager), 0 = Low, 1 = Medium,
 ## 2 = High, 3 = Ultra. Old saves (0/1/2) keep their meaning;
 ## Auto is the default for new players so weak phones stay smooth.
 var quality: int = -1
 ## Tier the Auto governor currently picked; PerfManager writes it.
-var auto_tier: int = 1
+## Start at Low: a weak phone must be smooth from the first
+## frame; PerfManager's governor only steps UP on proven FPS.
+var auto_tier: int = 0
 ## 0 = unlimited, otherwise 30 / 60 / 120.
 var fps_limit: int = 60
 ## "fpp" or "tpp" — preferred camera, applied on spawn/load.
@@ -228,30 +230,30 @@ func apply_quality() -> void:
 	var viewport := get_viewport()
 	if viewport != null:
 		viewport.scaling_3d_scale = QUALITY_SCALE[tier]
-		match tier:
-			0:
-				viewport.msaa_3d = Viewport.MSAA_DISABLED
-			1:
-				viewport.msaa_3d = Viewport.MSAA_2X
-			_:
-				viewport.msaa_3d = Viewport.MSAA_4X
+		# MSAA is a phone killer in Compatibility; only the manual
+		# Ultra (desktop) tier pays for it.
+		viewport.msaa_3d = Viewport.MSAA_2X if tier >= 3 \
+			else Viewport.MSAA_DISABLED
 	# Directional shadow atlas: the single biggest fixed GPU cost
 	# after resolution. Low keeps a small atlas but no sun shadow.
 	RenderingServer.directional_shadow_atlas_set_size(
-		[1024, 2048, 4096, 4096][tier], true)
+		[512, 512, 1024, 2048][tier], true)
 	if not is_inside_tree():
 		return
 	var cycle := get_tree().get_first_node_in_group("day_night")
 	if cycle != null:
 		var sun := cycle.get_node_or_null("Sun") as DirectionalLight3D
 		if sun != null:
-			sun.shadow_enabled = tier > 0 and not get_tree().paused
-			# Tighter shadow frustum = sharper + cheaper on phones.
+			# Real-time sun shadows OFF on every mobile tier
+			# (blob shadows ground the actors); Ultra only.
+			sun.shadow_enabled = tier >= 3 and not get_tree().paused
 			sun.directional_shadow_max_distance = \
-				[0.0, 70.0, 110.0, 160.0][tier]
+				[0.0, 0.0, 0.0, 90.0][tier]
 	var perf_owns_lights := get_tree().get_first_node_in_group(
 		"perf_manager") != null
 	for light in get_tree().get_nodes_in_group("quality_lights"):
+		if light is Light3D:
+			(light as Light3D).shadow_enabled = false
 		var light_tier := int(light.get_meta("tier", 0))
 		if light_tier > tier:
 			(light as Node3D).visible = false

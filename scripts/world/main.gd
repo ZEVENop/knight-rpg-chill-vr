@@ -465,11 +465,11 @@ func _check_night_spawns() -> void:
 	if enemy_scene == null:
 		return
 	var spawns := [
-		[Vector3(18, 0.2, 108), "goblin", 65.0, 12.0, 3.6, "Night Goblin"],
-		[Vector3(-16, 0.2, 96), "goblin", 65.0, 12.0, 3.6, "Night Goblin"],
-		[Vector3(44, 0.2, 102), "imp", 55.0, 13.0, 4.8, "Red Imp"],
-		[Vector3(58, 0.2, 84), "imp", 55.0, 13.0, 4.8, "Red Imp"],
-		[Vector3(24, 0.2, 40), "goblin", 80.0, 15.0, 3.8, "Night Goblin"],
+		[Vector3(28, 0.2, 52), "goblin", 65.0, 12.0, 3.6, "Night Goblin"],
+		[Vector3(-44, 0.2, 44), "goblin", 65.0, 12.0, 3.6, "Night Goblin"],
+		[Vector3(36, 0.2, 44), "imp", 55.0, 13.0, 4.8, "Red Imp"],
+		[Vector3(44, 0.2, 60), "imp", 55.0, 13.0, 4.8, "Red Imp"],
+		[Vector3(18, 0.2, 58), "goblin", 80.0, 15.0, 3.8, "Night Goblin"],
 	]
 	for data in spawns:
 		if ProgressManager.is_safe_position(data[0]):

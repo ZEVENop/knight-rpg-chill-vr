@@ -80,14 +80,17 @@ func _flat(color: Color, emission: float = 0.0) -> Material:
 
 
 func _perf(mi: MeshInstance3D, max_dim: float, shadow: bool) -> void:
-	if not shadow or max_dim < 1.2:
-		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	# No real-time shadow casters from secrets decor, ever.
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	if max_dim < 1.6:
-		mi.visibility_range_end = 65.0
-		mi.visibility_range_end_margin = 8.0
+		mi.visibility_range_end = 42.0
+		mi.visibility_range_end_margin = 6.0
 	elif max_dim < 5.0:
-		mi.visibility_range_end = 120.0
-		mi.visibility_range_end_margin = 12.0
+		mi.visibility_range_end = 70.0
+		mi.visibility_range_end_margin = 9.0
+	elif max_dim < 12.0:
+		mi.visibility_range_end = 90.0
+		mi.visibility_range_end_margin = 10.0
 
 
 func _box(parent: Node, node_name: String, pos: Vector3, size: Vector3,
@@ -136,7 +139,9 @@ func _cyl(parent: Node, node_name: String, pos: Vector3, radius: float,
 		shape.shape = cylinder
 		body.add_child(shape)
 		body.position = pos
+		body.rotation = rot
 		parent.add_child(body)
+		mi.set_meta("collision_body", body)
 	return mi
 
 
@@ -148,8 +153,8 @@ func _sphere(parent: Node, node_name: String, pos: Vector3,
 	var mesh := SphereMesh.new()
 	mesh.radius = radius
 	mesh.height = radius * 2.0
-	mesh.radial_segments = 12
-	mesh.rings = 8
+	mesh.radial_segments = 10
+	mesh.rings = 7
 	mesh.material = material
 	mi.mesh = mesh
 	mi.position = pos
@@ -431,6 +436,7 @@ func _build_waterfall_cave() -> void:
 	cave.add_child(mouth)
 	_sphere(mouth, "MouthRock", Vector3(0, 2.4, -1.2), 3.6, rock,
 		Vector3(1.25, 0.95, 0.8))
+	_add_collision(mouth, Vector3(0, 2.4, -1.6), Vector3(7.5, 5.5, 4.5))
 	_box(mouth, "MouthDark", Vector3(0, 1.6, 0.9),
 		Vector3(2.2, 3.2, 0.4), _flat(Color(0.015, 0.015, 0.04)))
 	_sphere(mouth, "MouthCrystal", Vector3(1.7, 0.6, 1.2), 0.24,
@@ -484,6 +490,8 @@ func _build_beacon(parent: Node, beacon_id: String) -> void:
 		_box(tower, "KnollStep",
 			Vector3(0, 0.5 + i * 0.95, 6.4 - i * 1.15),
 			Vector3(2.6, 1.0 + i * 1.9, 1.3), stone, true)
+	_add_collision(tower, Vector3(0, 1.35, 5.6), Vector3(2.6, 0.25, 4.6),
+		Vector3(atan2(3.0, 3.8), 0, 0))
 	# Tower body, platform, brazier.
 	_cyl(tower, "BeaconTower", Vector3(0, 7.5, 0), 2.3, 9.0, stone,
 		1.95, Vector3.ZERO, 14, true, true)
@@ -534,7 +542,7 @@ func _build_beacon(parent: Node, beacon_id: String) -> void:
 	var embers := GPUParticles3D.new()
 	embers.name = "EmberParticles"
 	embers.position = Vector3(0, 14.2, 0)
-	embers.amount = 36
+	embers.amount = 16
 	embers.lifetime = 2.4
 	embers.emitting = false
 	embers.visible = false
@@ -722,9 +730,10 @@ func _build_gorge() -> void:
 	# Ramp from the village road up to the north rim (horse-safe
 	# ~22 degrees), then the cliffside trail along the rim.
 	var ramp_angle := atan2(4.0, 10.0)
+	# rotX negative: ramp rises toward +Z (the north rim).
 	_box(gorge, "GorgeRamp", Vector3(0, 1.85, 171),
 		Vector3(6.4, 0.5, 11.4), path, true,
-		Vector3(ramp_angle, 0, 0), true)
+		Vector3(-ramp_angle, 0, 0), true)
 	_box(gorge, "CliffTrail", Vector3(0, 4.16, 182.5),
 		Vector3(96, 0.1, 4.2), path)
 	_box(gorge, "SouthTrail", Vector3(0, 4.16, 203.5),
@@ -758,8 +767,14 @@ func _build_gorge() -> void:
 		var z := 184.6 + t * 18.8
 		var y := 4.32 + sin(t * PI) * 0.55
 		_box(bridge, "BridgeDeck", Vector3(0, y, z),
-			Vector3(5.5, 0.42, 2.05), stone, true,
-			Vector3(cos(t * PI) * 0.16, 0, 0), true)
+			Vector3(5.5, 0.42, 2.05), stone, false,
+			Vector3(-cos(t * PI) * 0.16, 0, 0), true)
+	# One smooth ramp per half (deck top 4.53 -> 5.08 crown).
+	var deck_angle := atan2(0.55, 9.4)
+	_add_collision(bridge, Vector3(0, 4.68, 189.3),
+		Vector3(5.1, 0.25, 9.8), Vector3(-deck_angle, 0, 0))
+	_add_collision(bridge, Vector3(0, 4.68, 198.7),
+		Vector3(5.1, 0.25, 9.8), Vector3(deck_angle, 0, 0))
 	# Arch ribs under the deck + piers into the chasm.
 	for side in [-1.0, 1.0]:
 		for i in 7:
@@ -781,10 +796,16 @@ func _build_gorge() -> void:
 			var z := 185.2 + t * 17.6
 			var y := 4.55 + sin(t * PI) * 0.55
 			_box(bridge, "BridgeParapet", Vector3(side * 2.62, y + 0.62, z),
-				Vector3(0.42, 1.05, 2.35), stone, true,
-				Vector3(cos(t * PI) * 0.16, 0, 0))
+				Vector3(0.42, 1.05, 2.35), stone, false,
+				Vector3(-cos(t * PI) * 0.16, 0, 0))
 			_cyl(bridge, "BridgePost", Vector3(side * 2.62, y + 1.35, z),
 				0.17, 0.5, stone, 0.1, Vector3.ZERO, 8)
+	# Smooth sloped parapet walls (segment boxes snagged horses).
+	for side in [-1.0, 1.0]:
+		_add_collision(bridge, Vector3(side * 2.62, 5.35, 189.3),
+			Vector3(0.42, 1.15, 9.8), Vector3(-deck_angle, 0, 0))
+		_add_collision(bridge, Vector3(side * 2.62, 5.35, 198.7),
+			Vector3(0.42, 1.15, 9.8), Vector3(deck_angle, 0, 0))
 	for end_z in [185.0, 203.0]:
 		for side in [-1.0, 1.0]:
 			_cyl(bridge, "BridgeTorchPost",
@@ -836,7 +857,7 @@ func _build_gorge() -> void:
 			Vector3.ZERO, 8, true)
 		_cyl(gorge, "GorgePine", pine_pos + Vector3(0, 4.6, 0),
 			2.1, 5.6, _mat("pine", Vector3(4, 4, 1),
-			Color(0.62, 0.78, 0.66)), 0.12, Vector3.ZERO, 10)
+			Color(0.32, 0.48, 0.37)), 0.12, Vector3.ZERO, 10)
 
 
 # ------------------------------------------------------------------

@@ -48,7 +48,7 @@ const POSE_KEYS := [
 ]
 
 const HEAD_PARTS := [
-	"HelmetDome", "FacePlate", "HelmetSkirt", "Visor", "Breath",
+	"HelmetDome", "FacePlate", "HelmetSkirt", "Visor", "VisorPoint", "Breath",
 	"Nasal", "BrowBand", "Plume", "Head", "Jaw", "Hair", "HairBack",
 	"Eye", "Ear", "Brow", "Nose", "Mouth", "Beard", "Moustache",
 	"HatBrim", "HatTop", "CrownBand", "CrownSpike", "CrownGem",
@@ -99,6 +99,8 @@ var _land_timer: float = 0.0
 var _land_amount: float = 0.0
 var _was_grounded: bool = true
 var _override_blend: Dictionary = {"arm_l": 0.0, "arm_r": 0.0}
+var _capes: Array = [] ## [node, rest_rotation] cape/cloak pivots
+var _idle_seed: float = 0.0 ## per-character idle phase offset
 
 
 # ------------------------------------------------------------------
@@ -507,6 +509,8 @@ func setup(root: Node3D, opts: Dictionary = {}):
 	if not _opts.has("leg_length"):
 		var hip_y := _leg_l.position.y if _leg_l != null else 0.96
 		_opts["leg_length"] = hip_y * root.scale.y
+	_collect_capes(root)
+	_idle_seed = fposmod(absf(root.get_instance_id() % 628) * 0.01, TAU)
 	for node in [_leg_l, _leg_r, _shin_l, _shin_r, _foot_l, _foot_r,
 			_arm_l, _arm_r, _fore_l, _fore_r, _upper, _head]:
 		_store_rest(node)
@@ -712,7 +716,52 @@ func update(delta: float, forward_speed: float, grounded: bool = true,
 			p["elbow" + suffix] = lerpf(float(p["elbow" + suffix]), o.z, blend_w)
 	current_pose = p
 	_apply(p)
+	_apply_life(speed)
 	return p
+
+
+## Cape/cloak pivots anywhere under the model (knight CapeL/R
+## shoulder pivots, elf Cloak, skeleton/demon Cape mesh).
+func _collect_capes(node: Node) -> void:
+	for child in node.get_children():
+		if child is Node3D and child.name in ["CapeL", "CapeR", "Cloak", "Cape"]:
+			if not (child.name == "Cape" and node.name in ["CapeL", "CapeR"]):
+				_capes.append([child, (child as Node3D).rotation])
+		_collect_capes(child)
+
+
+## Living idle + cloth: breathing head turns/look-arounds when
+## standing (guards/villagers never freeze as mannequins), held
+## weapon sway, and cape panels trailing/swaying with gait speed
+## without covering the legs (split panels, hem above knees).
+func _apply_life(speed: float) -> void:
+	var idle_w := 1.0 - weight
+	if _head != null and idle_w > 0.02:
+		# Slow look left/right with pauses (sin^3 dwells at centre),
+		# small nods — a posted guard scanning the road.
+		var look := sin(_idle_time * 0.42 + _idle_seed)
+		_head.rotation.y += look * look * look * 0.34 * idle_w
+		_head.rotation.x += sin(_idle_time * 0.83 + _idle_seed) * 0.045 * idle_w
+		_head.rotation.z += sin(_idle_time * 0.31 + _idle_seed) * 0.03 * idle_w
+	# Weapon/arm sway: breathing when idle, counter-sway walking.
+	var sway := sin(_idle_time * 1.7 + _idle_seed) * 0.035 * idle_w \
+		+ sin(TAU * phase) * 0.05 * weight
+	if _fore_r != null:
+		_fore_r.rotation.z += sway
+	if _fore_l != null:
+		_fore_l.rotation.z -= sway * 0.7
+	for entry in _capes:
+		var cape := entry[0] as Node3D
+		if not is_instance_valid(cape):
+			continue
+		var rest: Vector3 = entry[1]
+		var trail := clampf(speed * 0.09, 0.0, 0.42)
+		cape.rotation.x = rest.x - trail \
+			+ sin(TAU * phase * 1.0 + _idle_seed) * 0.07 * weight \
+			+ sin(_idle_time * 1.3 + _idle_seed) * 0.025 * idle_w
+		cape.rotation.z = rest.z \
+			+ sin(TAU * phase + _idle_seed) * 0.055 * weight \
+			+ sin(_idle_time * 0.9 + _idle_seed) * 0.02 * idle_w
 
 
 func _emit_plants(prev_phase: float, advance: float) -> void:

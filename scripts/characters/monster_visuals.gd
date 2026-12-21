@@ -419,6 +419,13 @@ func _update_fireballs(delta: float) -> void:
 # ------------------------------------------------------------------
 
 static func _flat(color: Color, emission: float = 0.0) -> Material:
+	# Desaturate/darken like the character palette: organic matte
+	# hide/bone, never glossy saturated plastic. Glow stays glow.
+	if emission <= 0.0:
+		var grey := (color.r + color.g + color.b) / 3.0
+		color = Color(lerpf(color.r, grey, 0.3), lerpf(color.g, grey, 0.3),
+			lerpf(color.b, grey, 0.3)) * 0.88
+		color.a = 1.0
 	return PixelMaterials.flat(color, emission)
 
 
@@ -428,8 +435,8 @@ static func _sphere(parent: Node, node_name: String, pos: Vector3,
 	var mesh := SphereMesh.new()
 	mesh.radius = radius
 	mesh.height = radius * 2.0
-	mesh.radial_segments = 18
-	mesh.rings = 12
+	mesh.radial_segments = 12
+	mesh.rings = 8
 	mesh.material = mat
 	var mi := MeshInstance3D.new()
 	mi.name = node_name
@@ -448,8 +455,8 @@ static func _capsule(parent: Node, node_name: String, pos: Vector3,
 	var mesh := CapsuleMesh.new()
 	mesh.radius = radius
 	mesh.height = height
-	mesh.radial_segments = 14
-	mesh.rings = 6
+	mesh.radial_segments = 10
+	mesh.rings = 5
 	mesh.material = mat
 	var mi := MeshInstance3D.new()
 	mi.name = node_name
@@ -488,8 +495,8 @@ static func _torus(parent: Node, node_name: String, pos: Vector3,
 	var mesh := TorusMesh.new()
 	mesh.inner_radius = inner
 	mesh.outer_radius = outer
-	mesh.rings = 28
-	mesh.ring_segments = 9
+	mesh.rings = 16
+	mesh.ring_segments = 8
 	mesh.material = mat
 	var mi := MeshInstance3D.new()
 	mi.name = node_name
@@ -514,9 +521,9 @@ static func build_ogre(parent: Node) -> Node3D:
 	var root := Node3D.new()
 	root.name = "Visuals"
 	parent.add_child(root)
-	var skin := _flat(Color(0.36, 0.55, 0.26))
+	var skin := _flat(Color(0.34, 0.46, 0.28))
 	var skin_dark := _flat(Color(0.26, 0.42, 0.19))
-	var belly := _flat(Color(0.62, 0.70, 0.42))
+	var belly := _flat(Color(0.55, 0.58, 0.4))
 	var leather := _flat(Color(0.34, 0.22, 0.13))
 	var iron := _flat(Color(0.30, 0.31, 0.36))
 	var bone := _flat(Color(0.88, 0.84, 0.70))
@@ -633,10 +640,10 @@ static func build_demon(parent: Node) -> Node3D:
 	var root := Node3D.new()
 	root.name = "Visuals"
 	parent.add_child(root)
-	var skin := _flat(Color(0.52, 0.20, 0.24))
+	var skin := _flat(Color(0.46, 0.24, 0.24))
 	var skin_dark := _flat(Color(0.36, 0.13, 0.20))
 	var membrane := StandardMaterial3D.new()
-	membrane.albedo_color = Color(0.30, 0.10, 0.34, 0.92)
+	membrane.albedo_color = Color(0.24, 0.14, 0.26, 0.92)
 	membrane.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	membrane.cull_mode = BaseMaterial3D.CULL_DISABLED
 	membrane.emission_enabled = true
@@ -742,7 +749,7 @@ static func build_demon(parent: Node) -> Node3D:
 ## Goblin variant: base goblin + red war paint, plume, pauldron.
 static func build_goblin_variant(parent: Node) -> Node3D:
 	var root := CharacterVisuals.build_enemy_type(parent, "goblin")
-	var paint := _flat(Color(0.85, 0.16, 0.12), 0.35)
+	var paint := _flat(Color(0.52, 0.2, 0.15))
 	var head := _find_named(root, "Head")
 	if head != null:
 		var hp := (head as Node3D).position

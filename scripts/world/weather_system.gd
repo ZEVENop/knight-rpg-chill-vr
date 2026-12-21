@@ -76,7 +76,7 @@ func _process(delta: float) -> void:
 func _build_rain() -> void:
 	_rain = GPUParticles3D.new()
 	_rain.name = "ForestRain"
-	_rain.amount = 420
+	_rain.amount = 50
 	_rain.lifetime = 0.85
 	_rain.local_coords = false
 	_rain.visibility_aabb = AABB(Vector3(-16, -14, -16), Vector3(32, 30, 32))
@@ -208,8 +208,8 @@ func _build_mist() -> void:
 		var mesh := SphereMesh.new()
 		mesh.radius = 9.0 + (i % 3) * 2.5
 		mesh.height = mesh.radius * 2.0
-		mesh.radial_segments = 14
-		mesh.rings = 6
+		mesh.radial_segments = 10
+		mesh.rings = 4
 		mesh.material = mat
 		var patch := MeshInstance3D.new()
 		patch.name = "MistPlane"
@@ -217,7 +217,7 @@ func _build_mist() -> void:
 		patch.position = spots[i]
 		patch.scale = Vector3(1.25, 0.16, 1.0)
 		patch.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		patch.visibility_range_end = 95.0
+		patch.visibility_range_end = 65.0
 		patch.visibility_range_end_margin = 15.0
 		add_child(patch)
 		_mist.append([patch, spots[i], _rng.randf_range(0.0, TAU),
@@ -258,7 +258,7 @@ func _build_flock() -> void:
 		body.mesh = body_mesh
 		body.rotation_degrees = Vector3(90, 0, 0)
 		body.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		body.visibility_range_end = 190.0
+		body.visibility_range_end = 110.0
 		bird.add_child(body)
 		var wings: Array = []
 		for side in [-1.0, 1.0]:
@@ -277,7 +277,7 @@ func _build_flock() -> void:
 			wing.position = Vector3(side * 0.55, 0, 0.05)
 			wing.rotation_degrees = Vector3(-90, 0, 0)
 			wing.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			wing.visibility_range_end = 190.0
+			wing.visibility_range_end = 110.0
 			pivot.add_child(wing)
 			wings.append(pivot)
 		_flock.append(bird)
@@ -334,8 +334,8 @@ func _darkness() -> float:
 
 func _apply_quality() -> void:
 	var tier := Settings.effective_tier()
-	_rain.amount = [140, 260, 420, 560][tier]
-	var flock_visible: int = [4, 6, 9, 9][tier]
+	_rain.amount = [50, 90, 160, 260][tier]
+	var flock_visible: int = [2, 4, 6, 9][tier]
 	for i in _flock.size():
 		(_flock[i] as Node3D).visible = i < flock_visible
 	for i in _mist.size():

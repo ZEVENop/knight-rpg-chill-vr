@@ -159,8 +159,8 @@ static func _texture(tex_name: String) -> ImageTexture:
 		"gold": image = _paint_gold()
 		"tabard": image = _paint_tabard()
 		"plaster_timber": image = _paint_plaster()
-		"leaves": image = _paint_leaves(Color(0.15, 0.33, 0.17))
-		"pine": image = _paint_leaves(Color(0.09, 0.27, 0.17))
+		"leaves": image = _paint_leaves(Color(0.13, 0.27, 0.15))
+		"pine": image = _paint_leaves(Color(0.08, 0.22, 0.14))
 		"bark": image = _paint_bark()
 		"water": image = _paint_water(false)
 		"waterfall": image = _paint_water(true)
@@ -472,17 +472,18 @@ static func _paint_shingles() -> Image:
 
 
 static func _paint_grass() -> Image:
-	var image := _img(128, 128, Color(0.2, 0.34, 0.18))
+	# Muted moss/earth green (was brighter cartoon green).
+	var image := _img(128, 128, Color(0.17, 0.27, 0.15))
 	var rng := _rng("grass")
 	for patch in 26:
 		var cx := rng.randi_range(0, 127)
 		var cy := rng.randi_range(0, 127)
-		var c := Color(0.16, 0.29, 0.15) if patch % 2 == 0 else Color(0.25, 0.39, 0.2)
+		var c := Color(0.14, 0.23, 0.13) if patch % 2 == 0 else Color(0.21, 0.31, 0.17)
 		_circle(image, cx, cy, rng.randi_range(7, 18), c)
 	for blade in 900:
 		var x := rng.randi_range(0, 127)
 		var y := rng.randi_range(2, 127)
-		var c := Color(0.14, 0.28, 0.13) if blade % 3 == 0 else Color(0.3, 0.45, 0.23)
+		var c := Color(0.12, 0.22, 0.11) if blade % 3 == 0 else Color(0.25, 0.36, 0.19)
 		_px(image, x, y, c)
 		_px(image, x, y - 1, c)
 		_px(image, x, y - 2, c.lightened(0.15))
@@ -500,12 +501,12 @@ static func _paint_grass() -> Image:
 
 
 static func _paint_dirt() -> Image:
-	var image := _img(128, 128, Color(0.46, 0.38, 0.28))
+	var image := _img(128, 128, Color(0.40, 0.33, 0.25))
 	var rng := _rng("dirt")
 	for patch in 30:
 		_circle(image, rng.randi_range(0, 127), rng.randi_range(0, 127),
 			rng.randi_range(6, 16),
-			Color(0.4, 0.32, 0.22) if patch % 2 == 0 else Color(0.53, 0.44, 0.33))
+			Color(0.35, 0.28, 0.20) if patch % 2 == 0 else Color(0.46, 0.38, 0.29))
 	for stone in 130:
 		var x := rng.randi_range(2, 125)
 		var y := rng.randi_range(2, 125)
@@ -607,9 +608,9 @@ static func _paint_leaves(base: Color) -> Image:
 	for cluster in 90:
 		var x := rng.randi_range(0, 63)
 		var y := rng.randi_range(0, 63)
-		var c := base.lerp(Color(0.36, 0.5, 0.25), rng.randf() * 0.55)
+		var c := base.lerp(Color(0.29, 0.40, 0.21), rng.randf() * 0.55)
 		_circle(image, x, y, rng.randi_range(3, 7), c)
-	_speckle(image, rng, 300, base.darkened(0.45), Color(0.44, 0.59, 0.31))
+	_speckle(image, rng, 300, base.darkened(0.45), Color(0.36, 0.48, 0.26))
 	return image
 
 

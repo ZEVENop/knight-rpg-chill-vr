@@ -56,7 +56,8 @@ static func is_touch_platform() -> bool:
 	for feature in ["android", "ios", "mobile", "web_android", "web_ios"]:
 		if OS.has_feature(feature):
 			features.append(feature)
-	return platform_wants_touch(OS.get_name(), features) \
+	return "--touch-controls" in OS.get_cmdline_user_args() \
+		or platform_wants_touch(OS.get_name(), features) \
 		or DisplayServer.is_touchscreen_available()
 
 
@@ -117,26 +118,32 @@ func _find_player() -> void:
 	_player = get_tree().get_first_node_in_group("player")
 
 
-# Button layout in viewport fractions so it scales with stretch:
-# id -> [center_x, center_y, radius_px_at_720p, label]
+# Button layout (FIXPASS 9): one clean top row of small circles
+# at the top-right — MAP BAG QUEST CAM II CHILL, with the CREW
+# circle (PartyUI) continuing the row at x-638 — so nothing sits
+# over the HP bars / Mission / Gold text at the top-left.
+# DRAW/SHEATHE sits with the right-hand action cluster.
+# id -> [center, radius_px_at_720p, label]
 func _buttons() -> Dictionary:
 	var s := _view_size()
 	var unit := minf(s.x / 1280.0, s.y / 720.0)
+	var top_y := 64.0 * unit
 	return {
-		"attack": [Vector2(s.x - 155.0 * unit, s.y - 155.0 * unit), 82.0 * unit, "ATK"],
-		"block": [Vector2(s.x - 320.0 * unit, s.y - 110.0 * unit), 62.0 * unit, "BLK"],
-		"jump": [Vector2(s.x - 125.0 * unit, s.y - 345.0 * unit), 62.0 * unit, "JUMP"],
-		"use": [Vector2(s.x - 305.0 * unit, s.y - 290.0 * unit), 58.0 * unit, "USE"],
-		"chill": [Vector2(s.x - 90.0 * unit, 86.0 * unit), 56.0 * unit, "CHILL"],
-		"pause": [Vector2(s.x - 230.0 * unit, 86.0 * unit), 48.0 * unit, "II"],
-		"camera": [Vector2(s.x - 365.0 * unit, 86.0 * unit), 52.0 * unit, "CAM"],
-		"quests": [Vector2(s.x - 500.0 * unit, 86.0 * unit), 52.0 * unit, "QUEST"],
-		"mount": [Vector2(345.0 * unit, s.y - 105.0 * unit), 56.0 * unit, "HORSE"],
-		"whistle": [Vector2(345.0 * unit, s.y - 250.0 * unit), 50.0 * unit, "CALL"],
-		"potion": [Vector2(490.0 * unit, s.y - 105.0 * unit), 54.0 * unit, "POTION"],
-		"power": [Vector2(s.x - 470.0 * unit, s.y - 110.0 * unit), 58.0 * unit, "POW"],
-		"bag": [Vector2(s.x - 635.0 * unit, 86.0 * unit), 52.0 * unit, "BAG"],
-		"map": [Vector2(90.0 * unit, 86.0 * unit), 52.0 * unit, "MAP"],
+		"attack": [Vector2(s.x - 140.0 * unit, s.y - 140.0 * unit), 76.0 * unit, "ATK"],
+		"block": [Vector2(s.x - 300.0 * unit, s.y - 100.0 * unit), 58.0 * unit, "BLK"],
+		"jump": [Vector2(s.x - 115.0 * unit, s.y - 315.0 * unit), 56.0 * unit, "JUMP"],
+		"use": [Vector2(s.x - 285.0 * unit, s.y - 265.0 * unit), 54.0 * unit, "USE"],
+		"draw": [Vector2(s.x - 445.0 * unit, s.y - 235.0 * unit), 54.0 * unit, "DRAW"],
+		"power": [Vector2(s.x - 460.0 * unit, s.y - 100.0 * unit), 54.0 * unit, "POW"],
+		"mount": [Vector2(330.0 * unit, s.y - 100.0 * unit), 52.0 * unit, "HORSE"],
+		"whistle": [Vector2(330.0 * unit, s.y - 235.0 * unit), 46.0 * unit, "CALL"],
+		"potion": [Vector2(465.0 * unit, s.y - 100.0 * unit), 50.0 * unit, "POTION"],
+		"chill": [Vector2(s.x - 62.0 * unit, top_y), 42.0 * unit, "CHILL"],
+		"pause": [Vector2(s.x - 158.0 * unit, top_y), 42.0 * unit, "II"],
+		"camera": [Vector2(s.x - 254.0 * unit, top_y), 42.0 * unit, "CAM"],
+		"quests": [Vector2(s.x - 350.0 * unit, top_y), 42.0 * unit, "QUEST"],
+		"bag": [Vector2(s.x - 446.0 * unit, top_y), 42.0 * unit, "BAG"],
+		"map": [Vector2(s.x - 542.0 * unit, top_y), 42.0 * unit, "MAP"],
 	}
 
 
@@ -285,6 +292,11 @@ func _press_button(button: String) -> void:
 			_send_action_event("open_bag", true)
 		"map":
 			_send_action_event("open_map", true)
+		"draw":
+			var sheathe := get_tree().get_first_node_in_group(
+				"sheathe_controller")
+			if sheathe != null and sheathe.has_method("toggle_sheathe"):
+				sheathe.toggle_sheathe()
 
 
 func _release_button(button: String) -> void:
@@ -318,6 +330,8 @@ func _release_button(button: String) -> void:
 			_send_action_event("open_bag", false)
 		"map":
 			_send_action_event("open_map", false)
+		"draw":
+			pass # toggle fires on press only
 
 
 var _redraw_timer: float = 0.0
@@ -371,6 +385,11 @@ func _draw() -> void:
 		var label: String = entry[2]
 		if id == "potion":
 			label = "🧪×%d" % ProgressManager.item_count("health_potion")
+		elif id == "draw":
+			var sheathed := true
+			if _player != null and _player.has_meta("weapon_sheathed"):
+				sheathed = bool(_player.get_meta("weapon_sheathed"))
+			label = "⚔ DRAW" if sheathed else "⚔ SHEATHE"
 		elif id == "power" and _player != null:
 			var power_id := String(_player.get("selected_power"))
 			var cooldown: float = _player.power_cooldown_left(power_id) \
@@ -381,7 +400,12 @@ func _draw() -> void:
 				draw_arc(center, radius * 0.82, -PI / 2.0,
 					-PI / 2.0 + TAU * (1.0 - cooldown / total), 40,
 					Color(1, 0.85, 0.4, 0.95), 6.0)
-		var font_size := int(28.0 * unit)
+		# Fit the label inside its circle: long words (SHEATHE,
+		# QUEST, POTION) shrink instead of spilling over neighbours.
+		var font_size := int(26.0 * unit)
 		var text_size := font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size)
+		while text_size.x > radius * 1.72 and font_size > 11:
+			font_size -= 2
+			text_size = font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size)
 		draw_string(font, center - Vector2(text_size.x, -text_size.y * 0.35) * 0.5,
 			label, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, Color(1, 1, 1, 1.0))

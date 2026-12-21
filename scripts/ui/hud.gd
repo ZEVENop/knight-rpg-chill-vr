@@ -156,7 +156,7 @@ func _bar(color: Color) -> ProgressBar:
 	bar.min_value = 0.0
 	bar.max_value = 100.0
 	bar.value = 100.0
-	bar.custom_minimum_size = Vector2(280, 22)
+	bar.custom_minimum_size = Vector2(240, 18)
 	bar.show_percentage = false
 	var fill := StyleBoxFlat.new()
 	fill.bg_color = color
@@ -170,8 +170,8 @@ func _bar(color: Color) -> ProgressBar:
 
 func _build_bars() -> void:
 	var vbox := VBoxContainer.new()
-	vbox.position = Vector2(24, 24)
-	vbox.add_theme_constant_override("separation", 6)
+	vbox.position = Vector2(20, 20)
+	vbox.add_theme_constant_override("separation", 5)
 	add_child(vbox)
 	_hp_bar = _bar(Color(0.85, 0.22, 0.22))
 	vbox.add_child(_hp_bar)
@@ -181,24 +181,28 @@ func _build_bars() -> void:
 
 func _build_mode_label() -> void:
 	_mode_label = Label.new()
-	_mode_label.add_theme_font_size_override("font_size", 24)
-	_mode_label.position = Vector2(24, 84)
+	_mode_label.add_theme_font_size_override("font_size", 20)
+	_mode_label.position = Vector2(20, 66)
 	add_child(_mode_label)
 
 
 func _build_quest_tracker() -> void:
 	var tracker := QuestTracker.new()
-	tracker.position = Vector2(24, 244)
-	tracker.custom_minimum_size = Vector2(340, 0)
+	tracker.position = Vector2(20, 204)
+	tracker.custom_minimum_size = Vector2(300, 0)
 	add_child(tracker)
 
 
 func _build_prompt() -> void:
 	_prompt_label = Label.new()
-	_prompt_label.add_theme_font_size_override("font_size", 24)
+	_prompt_label.add_theme_font_size_override("font_size", 20)
+	_prompt_label.add_theme_color_override("font_shadow_color",
+		Color(0, 0, 0, 0.85))
+	_prompt_label.add_theme_constant_override("shadow_offset_x", 1)
+	_prompt_label.add_theme_constant_override("shadow_offset_y", 1)
 	_prompt_label.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
-	_prompt_label.position = Vector2(-200, -150)
-	_prompt_label.size = Vector2(400, 40)
+	_prompt_label.position = Vector2(-260, -132)
+	_prompt_label.size = Vector2(520, 32)
 	_prompt_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	add_child(_prompt_label)
 	var crosshair := Label.new()
@@ -232,7 +236,8 @@ func _build_dialogue() -> void:
 	_dialogue_line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	vbox.add_child(_dialogue_line)
 	var hint := Label.new()
-	hint.text = "E / Space — next"
+	hint.text = "Tap USE — next" if TouchControls.is_touch_platform() \
+		else "E / Space — next"
 	hint.modulate = Color(1, 1, 1, 0.6)
 	vbox.add_child(hint)
 
@@ -240,8 +245,8 @@ func _build_dialogue() -> void:
 func _build_boss_bar() -> void:
 	_boss_panel = VBoxContainer.new()
 	_boss_panel.set_anchors_preset(Control.PRESET_CENTER_TOP)
-	_boss_panel.position = Vector2(-320, 36)
-	_boss_panel.size = Vector2(640, 60)
+	_boss_panel.position = Vector2(-280, 176)
+	_boss_panel.size = Vector2(560, 56)
 	_boss_panel.visible = false
 	add_child(_boss_panel)
 	var label := Label.new()
@@ -250,16 +255,16 @@ func _build_boss_bar() -> void:
 	label.add_theme_font_size_override("font_size", 28)
 	_boss_panel.add_child(label)
 	_boss_bar = _bar(Color(0.75, 0.1, 0.35))
-	_boss_bar.custom_minimum_size = Vector2(640, 26)
+	_boss_bar.custom_minimum_size = Vector2(560, 22)
 	_boss_panel.add_child(_boss_bar)
 
 
 func _build_toast() -> void:
 	_toast_label = Label.new()
-	_toast_label.add_theme_font_size_override("font_size", 26)
+	_toast_label.add_theme_font_size_override("font_size", 23)
 	_toast_label.set_anchors_preset(Control.PRESET_CENTER_TOP)
-	_toast_label.position = Vector2(-300, 120)
-	_toast_label.size = Vector2(600, 40)
+	_toast_label.position = Vector2(-300, 214)
+	_toast_label.size = Vector2(600, 36)
 	_toast_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_toast_label.visible = false
 	add_child(_toast_label)
@@ -302,6 +307,8 @@ func _build_pause() -> void:
 		_set_paused(false))
 	vbox.add_child(load_button)
 	var hint := MenuStyle.make_label(
+		"Tap CHILL / CAM / QUEST / BAG / MAP above" \
+			if TouchControls.is_touch_platform() else
 		"C — Mission/Chill · T — FPP/TPP · M — missions · I — bag\nQ — potion · G / 1-6 — powers · F5 save · F9 load",
 		19, Color(1, 1, 1, 0.65))
 	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -317,8 +324,8 @@ func _set_paused(paused: bool) -> void:
 
 
 func _build_nameplate() -> void:
-	_name_label = MenuStyle.make_label("", 26, MenuStyle.GOLD)
-	_name_label.position = Vector2(24, 118)
+	_name_label = MenuStyle.make_label("", 22, MenuStyle.GOLD)
+	_name_label.position = Vector2(20, 94)
 	add_child(_name_label)
 	_refresh_nameplate()
 	GameState.player_name_changed.connect(func(_n: String) -> void:
@@ -330,12 +337,12 @@ func _refresh_nameplate() -> void:
 
 
 func _build_clock_and_fps() -> void:
-	_clock_label = MenuStyle.make_label("", 24)
-	_clock_label.position = Vector2(170, 146)
-	_clock_label.size = Vector2(180, 36)
+	_clock_label = MenuStyle.make_label("", 20)
+	_clock_label.position = Vector2(150, 122)
+	_clock_label.size = Vector2(150, 30)
 	add_child(_clock_label)
-	_fps_label = MenuStyle.make_label("", 22, Color(0.6, 1.0, 0.6))
-	_fps_label.position = Vector2(24, 330)
+	_fps_label = MenuStyle.make_label("", 18, Color(0.6, 1.0, 0.6))
+	_fps_label.position = Vector2(272, 20)
 	_fps_label.visible = false
 	add_child(_fps_label)
 
@@ -386,7 +393,13 @@ func _connect_world_signals() -> void:
 		var interactor: Node = player.get_node_or_null("XROrigin3D/XRCamera3D/Interactor")
 		if interactor != null:
 			interactor.prompt_changed.connect(func(prompt: String) -> void:
-				_prompt_label.text = ("[E] " + prompt) if prompt != "" else "")
+				if prompt == "":
+					_prompt_label.text = ""
+				elif TouchControls.is_touch_platform():
+					# Phone: no keyboard hints anywhere.
+					_prompt_label.text = "Tap USE · " + prompt
+				else:
+					_prompt_label.text = "[E] " + prompt)
 	var boss := get_tree().get_first_node_in_group("boss")
 	if boss != null:
 		boss.boss_started.connect(func() -> void: _boss_panel.visible = true)
@@ -417,10 +430,10 @@ func _on_dialogue_ended() -> void:
 
 func _build_gold_label() -> void:
 	_gold_label = Label.new()
-	_gold_label.add_theme_font_size_override("font_size", 24)
+	_gold_label.add_theme_font_size_override("font_size", 20)
 	_gold_label.add_theme_color_override("font_color", Color(1.0, 0.85, 0.4))
-	_gold_label.position = Vector2(24, 146)
-	_gold_label.size = Vector2(200, 36)
+	_gold_label.position = Vector2(20, 122)
+	_gold_label.size = Vector2(130, 30)
 	_gold_label.text = "Gold: %d" % QuestManager.gold
 	add_child(_gold_label)
 
@@ -455,7 +468,8 @@ func _build_mission_board() -> void:
 	_board_rows.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.add_child(_board_rows)
 	var close_button := Button.new()
-	close_button.text = "Close  (M)"
+	close_button.text = "Close" if TouchControls.is_touch_platform() \
+		else "Close  (M)"
 	close_button.custom_minimum_size = Vector2(0, 56)
 	close_button.add_theme_font_size_override("font_size", 24)
 	close_button.pressed.connect(close_mission_board)
@@ -534,30 +548,30 @@ func _add_board_row(quest_id: String, is_main: bool) -> void:
 
 
 func _build_compass_and_level() -> void:
-	_compass_label = MenuStyle.make_label("", 24, Color(1, 0.94, 0.8))
+	_compass_label = MenuStyle.make_label("", 21, Color(1, 0.94, 0.8))
 	_compass_label.set_anchors_preset(Control.PRESET_CENTER_TOP)
-	_compass_label.position = Vector2(-360, 18)
-	_compass_label.size = Vector2(720, 38)
+	_compass_label.position = Vector2(-300, 112)
+	_compass_label.size = Vector2(600, 32)
 	_compass_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	add_child(_compass_label)
-	_level_label = MenuStyle.make_label("", 22, MenuStyle.GOLD)
-	_level_label.position = Vector2(24, 186)
+	_level_label = MenuStyle.make_label("", 19, MenuStyle.GOLD)
+	_level_label.position = Vector2(20, 150)
 	add_child(_level_label)
 	_xp_bar = _bar(Color(0.62, 0.42, 0.95))
-	_xp_bar.position = Vector2(24, 218)
-	_xp_bar.custom_minimum_size = Vector2(280, 12)
-	_xp_bar.size = Vector2(280, 12)
+	_xp_bar.position = Vector2(20, 176)
+	_xp_bar.custom_minimum_size = Vector2(240, 10)
+	_xp_bar.size = Vector2(240, 10)
 	add_child(_xp_bar)
-	_status_label = MenuStyle.make_label("", 22)
+	_status_label = MenuStyle.make_label("", 17)
 	_status_label.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
-	_status_label.position = Vector2(-420, -64)
-	_status_label.size = Vector2(840, 36)
+	_status_label.position = Vector2(-310, -40)
+	_status_label.size = Vector2(620, 26)
 	_status_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	add_child(_status_label)
-	_zone_label = MenuStyle.make_label("", 21, Color(0.75, 1.0, 0.8))
+	_zone_label = MenuStyle.make_label("", 18, Color(0.75, 1.0, 0.8))
 	_zone_label.set_anchors_preset(Control.PRESET_CENTER_TOP)
-	_zone_label.position = Vector2(-360, 52)
-	_zone_label.size = Vector2(720, 32)
+	_zone_label.position = Vector2(-300, 142)
+	_zone_label.size = Vector2(600, 28)
 	_zone_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	add_child(_zone_label)
 

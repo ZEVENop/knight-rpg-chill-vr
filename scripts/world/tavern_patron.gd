@@ -40,6 +40,8 @@ var _lute_timer: float = 4.0
 var _walker_to_door: bool = true
 var _label: Label3D
 var _label_timer: float = 0.0
+var _player_dist: float = 0.0
+var _anim_accum: float = 0.0
 var _rng := RandomNumberGenerator.new()
 
 
@@ -172,13 +174,13 @@ func _process(delta: float) -> void:
 		_label_timer = 0.4
 		if _label == null:
 			_label = get_node_or_null("Label") as Label3D
+		var player := get_tree().get_first_node_in_group("player")
+		if player != null:
+			_player_dist = global_position.distance_to(
+				player.global_position)
 		if _label != null:
-			var player := get_tree().get_first_node_in_group("player")
-			var dist := 99.0
-			if player != null:
-				dist = global_position.distance_to(
-					player.global_position)
-			_label.visible = visible and dist > 2.3 and dist < 26.0
+			_label.visible = visible and _player_dist > 2.3 \
+				and _player_dist < 26.0
 	_speed_now = 0.0
 	match state:
 		State.IDLE:
@@ -240,6 +242,13 @@ func _follow_path(delta: float) -> void:
 func _animate(delta: float) -> void:
 	if _loco == null or _visuals == null:
 		return
+	# Distance LOD: state/timers keep running cheaply, but the
+	# skeletal pose is skipped when nobody can see it (perf).
+	_anim_accum += delta
+	if _player_dist > 65.0:
+		return
+	delta = _anim_accum
+	_anim_accum = 0.0
 	var seated := 1.0 if state == State.SEATED else 0.0
 	var overrides := {"seated": seated}
 	# Drinking: periodic mug raise (patrons + barkeep toast).
@@ -277,6 +286,16 @@ func _animate(delta: float) -> void:
 			overrides["arm_r_weight"] = 1.0
 			overrides["arm_l"] = Vector3(0.4 - serve * 0.15, -0.1, 0.6)
 			overrides["arm_l_weight"] = 0.8
+		"walker":
+			if state == State.IDLE:
+				# Plaza chat while lingering between house visits.
+				var chat := sin(_anim_time * 2.2 + _talk_phase) \
+					* maxf(0.0, sin(_anim_time * 0.4 + _talk_phase))
+				overrides["arm_r"] = Vector3(0.55 + chat * 0.4, 0.12,
+					0.85 + chat * 0.35)
+				overrides["arm_r_weight"] = 0.9
+				overrides["arm_l"] = Vector3(0.4 - chat * 0.25, -0.12, 0.7)
+				overrides["arm_l_weight"] = 0.8
 		"patron":
 			if state == State.SEATED:
 				# Talk gestures with the free hand.
@@ -341,7 +360,7 @@ func _attach_mug() -> void:
 	foam_mesh.bottom_radius = 0.055
 	foam_mesh.height = 0.03
 	foam_mesh.radial_segments = 10
-	foam_mesh.material = PixelMaterials.flat(Color(0.98, 0.85, 0.55), 0.2)
+	foam_mesh.material = PixelMaterials.flat(Color(0.8, 0.7, 0.5), 0.1)
 	foam.mesh = foam_mesh
 	foam.position.y = 0.08
 	mug.add_child(foam)
@@ -364,7 +383,7 @@ func _attach_lute() -> void:
 	sphere.radial_segments = 14
 	sphere.rings = 10
 	sphere.material = PixelMaterials.named("wood_planks",
-		Vector3.ONE, Color(1.25, 0.85, 0.55))
+		Vector3.ONE, Color(0.95, 0.72, 0.5))
 	body.mesh = sphere
 	body.scale = Vector3(1.0, 1.25, 0.45)
 	lute.add_child(body)

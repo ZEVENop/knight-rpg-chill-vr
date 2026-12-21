@@ -302,21 +302,9 @@ func _input(event: InputEvent) -> void:
 
 
 func _build_touch_button() -> void:
-	var layer := CanvasLayer.new()
-	layer.name = "SheatheTouchLayer"
-	layer.layer = 21
-	layer.process_mode = Node.PROCESS_MODE_ALWAYS
-	add_child(layer)
-	_touch_button = Button.new()
-	_touch_button.name = "DrawButton"
-	_touch_button.text = "SHEATHE"
-	_touch_button.custom_minimum_size = Vector2(104, 64)
-	_touch_button.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-	_touch_button.position = Vector2(-180, -560)
-	_touch_button.add_theme_font_size_override("font_size", 20)
-	_touch_button.pressed.connect(toggle_sheathe)
-	_touch_button.visible = _wants_touch()
-	layer.add_child(_touch_button)
+	# DRAW/SHEATHE lives in the touch-controls action cluster now;
+	# this controller no longer builds a duplicate button.
+	_touch_button = null
 
 
 func _update_touch_button() -> void:

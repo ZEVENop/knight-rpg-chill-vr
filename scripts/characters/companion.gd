@@ -119,10 +119,10 @@ func setup(data: Dictionary, manager: Node) -> void:
 	if class_id == "knight":
 		_model = CharacterVisuals.build_knight(self, {
 			"cape": true, "weapon_tier": 1, "armor_tier": 2,
-			"plume": Color(0.16, 0.3, 0.75)})
+			"plume": Color(0.36, 0.13, 0.14)})
 	elif class_id == "healer":
 		_model = CharacterVisuals.build_villager(self, {
-			"tunic": Color(0.85, 0.82, 0.72), "hair": Color(0.55, 0.32, 0.16),
+			"tunic": Color(0.66, 0.62, 0.52), "hair": Color(0.45, 0.3, 0.18),
 			"robe": true, "staff": true})
 	else:
 		_model = ClassVisuals.build_class_model(class_id, self, {
@@ -133,9 +133,11 @@ func setup(data: Dictionary, manager: Node) -> void:
 	_label = Label3D.new()
 	_label.name = "NameLabel"
 	_label.text = display_name
-	_label.position = Vector3(0, 2.42, 0)
-	_label.font_size = 64
-	_label.pixel_size = 0.006
+	_label.position = Vector3(0, 2.08, 0)
+	_label.font_size = 40
+	_label.pixel_size = 0.0034
+	_label.visibility_range_end = 9.0
+	_label.visibility_range_end_margin = 2.0
 	_label.modulate = Color(1, 0.92, 0.7)
 	_label.outline_size = 8
 	_label.outline_modulate = Color(0, 0, 0, 0.75)
@@ -144,7 +146,7 @@ func setup(data: Dictionary, manager: Node) -> void:
 	add_child(_label)
 
 	_hp_bar = HealthBar3D.new()
-	_hp_bar.position = Vector3(0, 2.18, 0)
+	_hp_bar.position = Vector3(0, 1.94, 0)
 	_hp_bar.scale = Vector3(0.8, 0.9, 1)
 	add_child(_hp_bar)
 	_hp_bar.set_fraction(1.0)
@@ -565,6 +567,14 @@ func _animate(delta: float, player: Node3D) -> void:
 		return
 	var speed := Vector2(velocity.x, velocity.z).length()
 	var overrides := {}
+	if not recruited and speed < 0.15:
+		# Waiting crew chat/gesture instead of standing frozen.
+		var talk := sin(_idle_time * 2.1 + float(hash(companion_id) % 7)) \
+			* maxf(0.0, sin(_idle_time * 0.37))
+		overrides["arm_r"] = Vector3(0.55 + talk * 0.35, 0.12, 0.85 + talk * 0.3)
+		overrides["arm_r_weight"] = 0.85
+		overrides["arm_l"] = Vector3(0.4 - talk * 0.2, -0.12, 0.7)
+		overrides["arm_l_weight"] = 0.75
 	if _swing_timer > 0.0:
 		var t := 1.0 - _swing_timer / 0.42
 		var raise := sin(t * PI)

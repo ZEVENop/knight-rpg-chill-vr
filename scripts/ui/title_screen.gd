@@ -201,7 +201,7 @@ func _build_menu() -> void:
 	var settings_button := MenuStyle.make_button("Settings", 28, 66)
 	settings_button.pressed.connect(func() -> void: _settings_menu.open())
 	vbox.add_child(settings_button)
-	var version := MenuStyle.make_label("v0.3.2 · Godot 4", 18,
+	var version := MenuStyle.make_label("v0.3.3 · Godot 4", 18,
 		Color(1, 1, 1, 0.5))
 	version.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	vbox.add_child(version)

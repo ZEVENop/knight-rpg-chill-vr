@@ -23,20 +23,21 @@ extends Node
 ## Created and owned by main.gd; talks to Settings for tier values.
 
 ## Effective-tier tables, indexed 0 Low / 1 Medium / 2 High / 3 Ultra.
-const LIGHT_CAP: Array[int] = [4, 8, 14, 24]
-const LIGHT_RANGE: Array[float] = [34.0, 48.0, 64.0, 90.0]
-const ACTOR_SLEEP_RANGE: Array[float] = [46.0, 62.0, 80.0, 110.0]
-const BIG_MESH_RANGE: Array[float] = [110.0, 150.0, 200.0, 0.0] # 0 = no cap
-const LABEL_RANGE: Array[float] = [30.0, 42.0, 58.0, 80.0]
+const LIGHT_CAP: Array[int] = [3, 4, 5, 6]
+const LIGHT_RANGE: Array[float] = [26.0, 34.0, 44.0, 60.0]
+const ACTOR_SLEEP_RANGE: Array[float] = [38.0, 48.0, 60.0, 80.0]
+const BIG_MESH_RANGE: Array[float] = [65.0, 75.0, 85.0, 110.0]
+const LABEL_RANGE: Array[float] = [18.0, 24.0, 32.0, 45.0]
 ## Smallest mesh (max dimension, metres) that still casts a shadow.
 ## 5.5k casters were submitting to the shadow pass every frame.
-const SHADOW_MIN_SIZE: Array[float] = [2.6, 1.5, 0.85, 0.0]
+const SHADOW_MIN_SIZE: Array[float] = [999.0, 999.0, 999.0, 1.2] # casters only on Ultra
 const SWEEP_SECONDS: float = 0.25
 const REGISTRY_SECONDS: float = 2.0
 ## Auto governor: evaluate over a window, then cool down so tier
 ## changes never oscillate frame to frame.
-const AUTO_WINDOW: float = 2.0
-const AUTO_COOLDOWN: float = 4.0
+const AUTO_WINDOW: float = 1.2
+const AUTO_COOLDOWN: float = 5.0
+const AUTO_UP_COOLDOWN: float = 12.0
 
 var _world: Node3D
 var _title_mode: bool = false
@@ -53,6 +54,7 @@ var _particles: Array = [] # GPUParticles3D, off when far
 var _auto_window_time: float = 0.0
 var _auto_window_frames: int = 0
 var _auto_cooldown: float = 0.0
+var _auto_good_windows: int = 0
 
 
 func _ready() -> void:
@@ -65,6 +67,9 @@ func _ready() -> void:
 ## Called by main.gd right after the world is built.
 func setup(world: Node3D) -> void:
 	_world = world
+	# Enforce tier rendering (scale/MSAA/sun shadow off below
+	# Ultra) now that the day/night sun actually exists.
+	Settings.apply_quality()
 	_refresh_registry()
 	_apply_big_mesh_ranges()
 	_clamp_camera_far()
@@ -167,7 +172,7 @@ func _set_sun_shadow(enabled: bool) -> void:
 		return
 	var sun := cycle.get_node_or_null("Sun") as DirectionalLight3D
 	if sun != null:
-		sun.shadow_enabled = enabled and effective_tier() > 0
+		sun.shadow_enabled = enabled and effective_tier() >= 3
 
 
 func _on_settings_changed(key: String) -> void:
@@ -189,6 +194,7 @@ func _refresh_registry() -> void:
 	_lights.clear()
 	for node in get_tree().get_nodes_in_group("quality_lights"):
 		if node is OmniLight3D:
+			(node as OmniLight3D).shadow_enabled = false
 			_lights.append(node)
 			if not _light_base_energy.has(node):
 				_light_base_energy[node] = (node as OmniLight3D).light_energy
@@ -317,7 +323,7 @@ func _update_labels(origin: Vector3, tier: int) -> void:
 
 
 func _update_particles(origin: Vector3, tier: int) -> void:
-	var range_m := LABEL_RANGE[tier] + 14.0
+	var range_m := LABEL_RANGE[tier] + 8.0
 	var range_sq := range_m * range_m
 	for node in _particles:
 		if not is_instance_valid(node):
@@ -358,7 +364,7 @@ func _apply_big_mesh_ranges() -> void:
 					mi.visibility_range_end)
 				mi.set_meta("perf_cast_original", int(mi.cast_shadow))
 			_apply_shadow_tier(mi)
-			mi.visibility_range_end = ACTOR_SLEEP_RANGE[tier] + 18.0
+			mi.visibility_range_end = ACTOR_SLEEP_RANGE[tier] + 12.0
 			mi.visibility_range_end_margin = 10.0
 		elif state == 0 and current is MeshInstance3D:
 			_apply_mesh_range(current as MeshInstance3D, tier)
@@ -368,7 +374,7 @@ func _apply_big_mesh_ranges() -> void:
 			if not mmi.has_meta("perf_range_original"):
 				mmi.set_meta("perf_range_original",
 					mmi.visibility_range_end)
-			mmi.visibility_range_end = [40.0, 55.0, 75.0, 95.0][tier]
+			mmi.visibility_range_end = [28.0, 38.0, 52.0, 70.0][tier]
 			mmi.visibility_range_end_margin = 8.0
 		for child in current.get_children():
 			stack.append([child, state])
@@ -381,9 +387,6 @@ func _apply_mesh_range(mi: MeshInstance3D, tier: int) -> void:
 		mi.set_meta("perf_cast_original", int(mi.cast_shadow))
 	_apply_shadow_tier(mi)
 	var original := float(mi.get_meta("perf_range_original", 0.0))
-	if tier >= 3:
-		mi.visibility_range_end = original
-		return
 	var size := mi.get_aabb().size
 	var scaled := Vector3(size.x * absf(mi.scale.x),
 		size.y * absf(mi.scale.y), size.z * absf(mi.scale.z))
@@ -392,11 +395,11 @@ func _apply_mesh_range(mi: MeshInstance3D, tier: int) -> void:
 		return # ground/road slab: always drawn
 	var cap: float
 	if max_dim < 0.6:
-		cap = [22.0, 32.0, 45.0, 70.0][tier]
+		cap = [16.0, 22.0, 32.0, 45.0][tier]
 	elif max_dim < 1.4:
-		cap = [34.0, 48.0, 64.0, 95.0][tier]
+		cap = [24.0, 34.0, 48.0, 65.0][tier]
 	elif max_dim < 4.0:
-		cap = [55.0, 75.0, 100.0, 140.0][tier]
+		cap = [40.0, 55.0, 70.0, 90.0][tier]
 	else:
 		cap = BIG_MESH_RANGE[tier] * (1.8 if max_dim > 14.0 else 1.0)
 	if original > 0.0:
@@ -459,18 +462,28 @@ func _update_auto_governor(delta: float) -> void:
 	var target := 60.0
 	if Settings.fps_limit > 0:
 		target = float(Settings.fps_limit)
-	if fps < target * 0.82 and Settings.auto_tier > 0:
-		Settings.auto_tier -= 1
+	var auto_max := 1 if OS.has_feature("mobile") else 2
+	if fps < target * 0.88 and Settings.auto_tier > 0:
+		# Very slow (the 5-17 FPS phone report): drop two tiers
+		# at once instead of crawling down one window at a time.
+		Settings.auto_tier = maxi(0, Settings.auto_tier
+			- (2 if fps < 25.0 else 1))
+		_auto_good_windows = 0
 		_auto_cooldown = AUTO_COOLDOWN
 		Settings.apply_quality()
 		_apply_big_mesh_ranges()
 		_culling_sweep()
-	elif fps >= target * 0.98 and Settings.auto_tier < 2 \
+	elif fps >= target - 1.0 and Settings.auto_tier < auto_max \
 			and Engine.max_fps != 0:
-		# Only step up when the FPS cap proves headroom exists; an
-		# uncapped 200 fps says nothing about the next tier's cost.
-		Settings.auto_tier += 1
-		_auto_cooldown = AUTO_COOLDOWN
-		Settings.apply_quality()
-		_apply_big_mesh_ranges()
-		_culling_sweep()
+		# Step up only on sustained, cap-proven headroom: two
+		# consecutive full-FPS windows, then a long cooldown.
+		_auto_good_windows += 1
+		if _auto_good_windows >= 2:
+			_auto_good_windows = 0
+			Settings.auto_tier += 1
+			_auto_cooldown = AUTO_UP_COOLDOWN
+			Settings.apply_quality()
+			_apply_big_mesh_ranges()
+			_culling_sweep()
+	else:
+		_auto_good_windows = 0

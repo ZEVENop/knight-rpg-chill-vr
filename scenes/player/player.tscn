@@ -39,13 +39,13 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.62, 0)
 
 [node name="Combat" type="Node3D" parent="XROrigin3D/XRCamera3D"]
 script = ExtResource("3_ikw2a")
-max_hp = 100.0
+max_hp = 140.0
 max_stamina = 100.0
 sword_damage = 25.0
-attack_stamina_cost = 18.0
-block_stamina_cost = 12.0
-sprint_stamina_per_second = 14.0
-stamina_regen_per_second = 22.0
+attack_stamina_cost = 0.0
+block_stamina_cost = 6.0
+sprint_stamina_per_second = 6.0
+stamina_regen_per_second = 38.0
 swing_duration = 0.38
 block_damage_multiplier = 0.15
 

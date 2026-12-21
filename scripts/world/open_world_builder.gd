@@ -161,7 +161,7 @@ func _fence_run(parent: Node, from_pos: Vector3, to_pos: Vector3) -> void:
 	var yaw := atan2(-(to_pos.x - from_pos.x), -(to_pos.z - from_pos.z))
 	for rail_y in [0.42, 0.88]:
 		art._box(parent, "VillageFenceRail", mid + Vector3(0, rail_y, 0),
-			Vector3(0.09, 0.13, length), wood, false, Vector3(0, yaw, 0))
+			Vector3(0.14, 0.16, length), wood, true, Vector3(0, yaw, 0))
 
 
 func _npc(parent: Node, node_name: String, pos: Vector3, yaw: float,
@@ -281,6 +281,9 @@ func _build_emberford(world: Node3D) -> void:
 				field_center + Vector3(-5 + i * 5, 0.75, 7.5), 0.78, 1.3,
 				art._flat(Color(0.88, 0.72, 0.34)), -1.0, Vector3.ZERO, 12, true)
 			bale.rotation.z = deg_to_rad(90)
+			var bale_body := bale.get_meta("collision_body") as Node3D
+			if bale_body != null:
+				bale_body.rotation = bale.rotation
 	# Villagers: blacksmith, alchemist, innkeeper, farmer.
 	_npc(village, "BlacksmithBorin", Vector3(11.2, 0.2, 148.6), deg_to_rad(90),
 		"Borin the Blacksmith",
@@ -295,7 +298,7 @@ func _build_emberford(world: Node3D) -> void:
 	_npc(village, "InnkeeperTomas", Vector3(-11.6, 0.2, 156), deg_to_rad(-90),
 		"Innkeeper Tomas",
 		["Welcome to Emberford, {name}. The capital is a fair ride north — rest here whenever you like.",
-			"Willowmere hamlet is halfway. Mind the goblin camps beside the road."],
+			"Willowmere hamlet is halfway. Goblin camps hide deep in the east and west woods — stay on the road."],
 		"innkeeper")
 	_npc(village, "FarmerWren", Vector3(-24, 0.2, 146), deg_to_rad(40),
 		"Farmer Wren",
@@ -355,7 +358,7 @@ func _build_willowmere(world: Node3D) -> void:
 	_npc(village, "FisherBram", Vector3(-27, 0.2, 68.5), deg_to_rad(180),
 		"Fisher Bram",
 		["River's generous today, {name}. Tell Rosa the supper fish are coming.",
-			"Goblins camp east of the road, past the bridge. Watch yourself."],
+			"Goblins nest deep in the east woods past the bridge. Bounty hunters track them by their totems."],
 		"fisher")
 	_npc(village, "SmithApprentice", Vector3(-21.5, 0.2, 80), deg_to_rad(-100),
 		"Pip the Smith's Apprentice",
@@ -410,8 +413,15 @@ func _build_river_and_bridge(world: Node3D) -> void:
 		var z := 52.6 + t * 10.8
 		var y := 0.35 + sin(t * PI) * 0.75
 		art._box(river, "NorthBridgePlank", Vector3(0, y, z),
-			Vector3(6.2, 0.18, 1.12), bridge_wood, true,
-			Vector3(cos(t * PI) * 0.34, 0, 0))
+			Vector3(6.2, 0.18, 1.12), bridge_wood, false,
+			Vector3(-cos(t * PI) * 0.32, 0, 0))
+	# Single smooth ramp per half (deck top 0.44 -> 1.19 crown);
+	# per-plank collision snagged galloping horses.
+	var bridge_angle := atan2(0.75, 5.4)
+	art._ramp_collision(river, "NorthBridgeRampS", Vector3(0, 0.68, 55.3),
+		Vector3(5.6, 0.25, 5.7), Vector3(-bridge_angle, 0, 0))
+	art._ramp_collision(river, "NorthBridgeRampN", Vector3(0, 0.68, 60.7),
+		Vector3(5.6, 0.25, 5.7), Vector3(bridge_angle, 0, 0))
 	for side in [-1.0, 1.0]:
 		for i in 6:
 			var t := float(i) / 5.0
@@ -420,6 +430,12 @@ func _build_river_and_bridge(world: Node3D) -> void:
 				0.1, 1.2, bridge_wood, -1.0, Vector3.ZERO, 8)
 		art._box(river, "NorthBridgeRail", Vector3(side * 2.95, 1.72, 58),
 			Vector3(0.15, 0.15, 11.2), bridge_wood)
+		art._ramp_collision(river, "NorthBridgeRailWallS",
+			Vector3(side * 3.02, 1.25, 55.3), Vector3(0.18, 1.1, 5.7),
+			Vector3(-bridge_angle, 0, 0))
+		art._ramp_collision(river, "NorthBridgeRailWallN",
+			Vector3(side * 3.02, 1.25, 60.7), Vector3(0.18, 1.1, 5.7),
+			Vector3(bridge_angle, 0, 0))
 		art._cyl(river, "BridgeTorch", Vector3(side * 3.4, 1.1, 52.8),
 			0.09, 2.2, art._mat("bark"), -1.0, Vector3.ZERO, 8, true)
 		art._flame(river, Vector3(side * 3.4, 2.45, 52.8), 0.8,
@@ -538,6 +554,8 @@ func _build_pois(world: Node3D) -> void:
 	art._sphere(cave, "CaveCliff", Vector3(0, 3.2, 0), 7.5,
 		art._mat("rock", Vector3(6, 4, 1), Color(0.72, 0.74, 0.82)),
 		Vector3(1.25, 0.78, 0.9))
+	art._sphere_collision(cave, "CaveCliffBody", Vector3(0, 3.2, 0), 7.5,
+		Vector3(1.25, 0.78, 0.9))
 	art._sphere(cave, "CaveMouth", Vector3(6.4, 1.9, 0), 2.15,
 		art._flat(Color(0.02, 0.02, 0.05)), Vector3(0.45, 1.05, 0.95), false)
 	for i in 5:
@@ -546,10 +564,22 @@ func _build_pois(world: Node3D) -> void:
 			art._flat(Color(0.6, 0.4, 1.0), 1.5), Vector3(0.6, 1.6, 0.6), false)
 	art._label(cave, "Crystal Cave", Vector3(7.2, 5.1, 0),
 		Color(0.85, 0.78, 1), 0.007)
-	# Goblin camps beside the road.
-	_camp(pois, Vector3(19, 0, 124))
-	_camp(pois, Vector3(-17, 0, 45))
-	_camp(pois, Vector3(26, 0, 30))
+	# Goblin camps DEEP in the woods (FIXPASS 7): every camp is
+	# 50-80 m from the nearest village gate (Emberford N gate
+	# (0,126), Willowmere E (-8,82)/N (-27,63), Capital (0,24)).
+	# East woods camp: 53 m from Emberford north gate.
+	_camp(pois, Vector3(52, 0, 138))
+	# West woods camp: 64 m Emberford / 57 m Willowmere gates.
+	_camp(pois, Vector3(-58, 0, 104))
+	# East capital woods camp: 60 m from the capital gate.
+	_camp(pois, Vector3(58, 0, 38))
+	# Bounty sign + side trail so hunters can track the east camp.
+	_signpost(pois, Vector3(5.6, 0, 127.5),
+		["⚠ Goblin camp — east woods →", "Bounty: see mission board"])
+	_path_segments(pois, [Vector3(6, 0, 129), Vector3(24, 0, 134),
+		Vector3(40, 0, 140), Vector3(50, 0, 138)], 2.2,
+		art._mat("dirt_road", Vector3(2, 6, 1), Color(0.8, 0.72, 0.58)),
+		"GoblinCampTrail")
 
 
 func _camp(parent: Node, pos: Vector3) -> void:
@@ -574,6 +604,28 @@ func _camp(parent: Node, pos: Vector3) -> void:
 			Vector3(rng.randf_range(-4.5, 4.5), 0.55, rng.randf_range(-4.5, 4.5)),
 			0.46, 1.1, art._mat("wood_planks", Vector3(3, 1, 1)), 0.4,
 			Vector3.ZERO, 10, true)
+	# Nest dressing: skull totems, loot crates, rag banner.
+	var dark_wood := art._mat("bark", Vector3(1, 3, 1),
+		Color(0.38, 0.30, 0.24))
+	for totem_pos in [Vector3(-4.6, 0, -3.2), Vector3(4.8, 0, 2.6)]:
+		art._cyl(camp, "TotemPole", totem_pos + Vector3(0, 1.7, 0),
+			0.16, 3.4, dark_wood, 0.11, Vector3.ZERO, 8, true)
+		art._sphere(camp, "TotemSkull", totem_pos + Vector3(0, 3.65, 0),
+			0.34, art._flat(Color(0.82, 0.78, 0.68)),
+			Vector3(0.9, 1.05, 0.95), false)
+		art._box(camp, "TotemCrossbar", totem_pos + Vector3(0, 2.9, 0),
+			Vector3(1.15, 0.12, 0.12), dark_wood, false,
+			Vector3(0, rng.randf_range(0, TAU), 0), false)
+	for crate_pos in [Vector3(2.6, 0.45, -2.8), Vector3(3.5, 0.45, -2.1),
+			Vector3(-3.0, 0.45, 3.1)]:
+		art._box(camp, "LootCrate", crate_pos, Vector3(0.9, 0.9, 0.9),
+			art._mat("wood_planks", Vector3(1, 1, 1)), true,
+			Vector3(0, rng.randf_range(0, 0.8), 0))
+	art._cyl(camp, "CampBannerPole", Vector3(-2.2, 1.9, -4.4), 0.07, 3.8,
+		dark_wood, -1.0, Vector3.ZERO, 7, true)
+	art._box(camp, "CampBanner", Vector3(-1.65, 3.15, -4.4),
+		Vector3(1.05, 1.25, 0.05), art._flat(Color(0.42, 0.16, 0.14)),
+		false, Vector3.ZERO, false)
 
 
 # ------------------------------------------------------------------
@@ -592,6 +644,10 @@ func _build_forests_and_hills(world: Node3D) -> void:
 			float(data[2]), art._mat("grass", Vector3(14, 8, 1),
 				Color(0.6, 0.7, 0.58)),
 			Vector3(1.25, float(data[3]) / float(data[2]) * 1.7, 1.0), false)
+		art._sphere_collision(nature, "HillBody",
+			Vector3(data[0], -float(data[3]) * 0.45, data[1]),
+			float(data[2]),
+			Vector3(1.25, float(data[3]) / float(data[2]) * 1.7, 1.0))
 	# Forest clusters flanking the road and villages.
 	var tree_spots: Array = []
 	for i in 46:
@@ -623,7 +679,8 @@ func _build_forests_and_hills(world: Node3D) -> void:
 		art._cyl(nature, "PineTrunk", pos + Vector3(0, 1.2, 0), 0.26, 2.4,
 			art._mat("bark", Vector3(2, 2, 1)), 0.18, Vector3.ZERO, 8, true)
 		art._cyl(nature, "PineCanopy", pos + Vector3(0, 4.4, 0), 1.9, 5.2,
-			art._mat("pine", Vector3(4, 4, 1)), 0.08, Vector3.ZERO, 10)
+			art._mat("pine", Vector3(4, 4, 1), Color(0.34, 0.5, 0.38)),
+			0.08, Vector3.ZERO, 10)
 	# Extra grass/flowers across the new land (MultiMesh).
 	var tuft_transforms: Array = []
 	var tuft_colors: Array = []
@@ -660,17 +717,20 @@ func _spawn_road_enemies(world: Node3D) -> void:
 	if enemy_scene == null:
 		return
 	# [position, hp, damage, speed] — tougher nearer the capital.
+	# FIXPASS 7: no monsters within 50 m of any gate (Emberford
+	# (0,126)/(0,174), Willowmere (-8,82)/(-27,63), Capital
+	# (0,24)). Goblins live at the deep-woods camps / forest.
 	var spawns := [
-		[Vector3(16, 0.2, 121), 55.0, 10.0, 3.3],
-		[Vector3(22, 0.2, 127), 55.0, 10.0, 3.3],
-		[Vector3(-14, 0.2, 98), 65.0, 12.0, 3.5],
-		[Vector3(13, 0.2, 66), 70.0, 13.0, 3.6],
-		[Vector3(-19, 0.2, 42), 80.0, 15.0, 3.7],
-		[Vector3(-15, 0.2, 48), 80.0, 15.0, 3.7],
-		[Vector3(24, 0.2, 27), 90.0, 16.0, 3.8],
-		[Vector3(29, 0.2, 33), 90.0, 16.0, 3.8],
-		[Vector3(-38, 0.2, 112), 75.0, 14.0, 3.6],
-		[Vector3(-46, 0.2, 34), 95.0, 17.0, 3.9],
+		[Vector3(50, 0.2, 134), 55.0, 7.0, 3.3],   # east camp
+		[Vector3(55, 0.2, 142), 55.0, 7.0, 3.3],   # east camp
+		[Vector3(-62, 0.2, 102), 65.0, 9.0, 3.5],  # west camp
+		[Vector3(-61, 0.2, 108), 65.0, 9.0, 3.5],  # west camp
+		[Vector3(44, 0.2, 66), 70.0, 13.0, 3.6],    # east river woods
+		[Vector3(62, 0.2, 124), 75.0, 14.0, 3.6],   # deep east forest
+		[Vector3(-70, 0.2, 92), 80.0, 15.0, 3.7],   # deep west forest
+		[Vector3(66, 0.2, 52), 80.0, 15.0, 3.7],    # hill-foot nest
+		[Vector3(55, 0.2, 35), 90.0, 16.0, 3.8],    # capital woods camp
+		[Vector3(61, 0.2, 42), 90.0, 16.0, 3.8],    # capital woods camp
 	]
 	for i in spawns.size():
 		var data: Array = spawns[i]
@@ -699,6 +759,10 @@ func _build_campfires_and_boards(world: Node3D) -> void:
 					0.3, 1.9, art._mat("bark", Vector3(2, 1, 1)),
 					-1.0, Vector3.ZERO, 10, true)
 				log_seat.rotation = Vector3(deg_to_rad(90), 0, -angle)
+				var seat_body := log_seat.get_meta(
+					"collision_body") as Node3D
+				if seat_body != null:
+					seat_body.rotation = log_seat.rotation
 	# Extra mission boards in Willowmere and the capital.
 	for data in [[Vector3(-23.5, 0, 78), 160.0], [Vector3(-6, 0, 13), 195.0]]:
 		var board := StaticBody3D.new()
@@ -765,10 +829,12 @@ func _pine(parent: Node, pos: Vector3, scale_factor: float = 1.0) -> void:
 		Vector3.ZERO, 8, true)
 	art._cyl(parent, "PineCanopy", pos + Vector3(0, 4.4 * scale_factor, 0),
 		1.9 * scale_factor, 5.2 * scale_factor,
-		art._mat("pine", Vector3(4, 4, 1)), 0.08, Vector3.ZERO, 10)
+		art._mat("pine", Vector3(4, 4, 1), Color(0.34, 0.5, 0.38)),
+		0.08, Vector3.ZERO, 10)
 	art._cyl(parent, "PineCanopyTop", pos + Vector3(0, 6.4 * scale_factor, 0),
 		1.15 * scale_factor, 3.4 * scale_factor,
-		art._mat("pine", Vector3(3, 3, 1)), 0.05, Vector3.ZERO, 10)
+		art._mat("pine", Vector3(3, 3, 1), Color(0.28, 0.44, 0.34)),
+		0.05, Vector3.ZERO, 10)
 
 
 func _path_segments(parent: Node, points: Array, width: float,
@@ -822,17 +888,23 @@ func _face_tree(parent: Node, pos: Vector3, yaw: float) -> void:
 	tree.rotation.y = yaw
 	parent.add_child(tree)
 	art._cyl(tree, "FaceTrunk", Vector3(0, 2.6, 0), 0.78, 5.2,
-		art._mat("bark", Vector3(3, 4, 1), Color(0.72, 0.66, 0.9)),
+		art._mat("bark", Vector3(3, 4, 1), Color(0.4, 0.33, 0.27)),
 		0.5, Vector3.ZERO, 10, true)
 	for root_i in 4:
 		var angle := TAU * float(root_i) / 4.0 + 0.4
 		art._sphere(tree, "TreeRoot",
 			Vector3(cos(angle) * 0.85, 0.28, sin(angle) * 0.85), 0.42,
 			art._mat("bark", Vector3(2, 1, 1)), Vector3(1.3, 0.55, 0.8))
-	var canopy := art._mat("leaves", Vector3(4, 4, 1), Color(0.55, 0.62, 1.15))
-	art._sphere(tree, "FaceCanopy", Vector3(0, 6.4, 0), 2.5, canopy)
-	art._sphere(tree, "FaceCanopySide", Vector3(1.5, 5.5, 0.4), 1.6, canopy)
-	art._sphere(tree, "FaceCanopySide", Vector3(-1.45, 5.6, -0.3), 1.5, canopy)
+	var canopy := art._mat("pine", Vector3(4, 4, 1),
+		Color(0.3, 0.46, 0.35))
+	art._cyl(tree, "FaceCanopy", Vector3(0, 6.6, 0), 2.6, 3.6, canopy,
+		0.7, Vector3.ZERO, 10)
+	art._cyl(tree, "FaceCanopySide", Vector3(1.6, 5.6, 0.4), 1.6, 2.4,
+		canopy, 0.5, Vector3.ZERO, 9)
+	art._cyl(tree, "FaceCanopySide", Vector3(-1.55, 5.7, -0.3), 1.5, 2.3,
+		canopy, 0.45, Vector3.ZERO, 9)
+	art._cyl(tree, "FaceCanopyTop", Vector3(0, 8.4, 0), 1.5, 2.6, canopy,
+		0.12, Vector3.ZERO, 9)
 	# Face on the local -Z side: glowing eyes, brows, knothole mouth.
 	for side in [-1.0, 1.0]:
 		art._sphere(tree, "TreeEye", Vector3(side * 0.34, 3.7, -0.68), 0.21,
@@ -957,7 +1029,7 @@ func _build_mushroom_forest(world: Node3D) -> void:
 	art._torch_light(forest, Vector3(39, 4.0, 91),
 		Color(0.75, 0.45, 1.0), 1.05, 14.0, 2)
 	# Monster camp in the east of the forest.
-	_camp(forest, Vector3(68, 0, 90))
+	_camp(forest, Vector3(70, 0, 108))
 	art._label(forest, "Glowing Mushroom Forest", Vector3(53, 9.5, 98),
 		Color(0.85, 0.72, 1), 0.009)
 	# --- Outpost hamlet at (48, 88): purple roofs, sage, guard ---
@@ -986,6 +1058,9 @@ func _build_mushroom_forest(world: Node3D) -> void:
 			0.3, 1.9, art._mat("bark", Vector3(2, 1, 1)),
 			-1.0, Vector3.ZERO, 10, true)
 		log_seat.rotation = Vector3(deg_to_rad(90), 0, -angle)
+		var seat_body := log_seat.get_meta("collision_body") as Node3D
+		if seat_body != null:
+			seat_body.rotation = log_seat.rotation
 	_stall(outpost, Vector3(52.8, 0, 84.2), deg_to_rad(-140),
 		Color(0.62, 0.4, 1.15), "Spore & Magic")
 	for i in 4:
@@ -1006,14 +1081,14 @@ func _build_mushroom_forest(world: Node3D) -> void:
 			"The Sage's hut is south of the fire. I'll keep the imps from the plaza."],
 		"guard")
 	# Forest monsters.
-	var imps := [Vector3(36, 0.2, 102), Vector3(58, 0.2, 96),
-		Vector3(70, 0.2, 104), Vector3(42, 0.2, 110)]
+	var imps := [Vector3(72, 0.2, 80), Vector3(70, 0.2, 98),
+		Vector3(70, 0.2, 104), Vector3(64, 0.2, 114)]
 	for i in imps.size():
 		_spawn_enemy(forest, "ForestImp%d" % i, imps[i], "imp",
 			45.0, 11.0, 4.6, 0.82)
-	_spawn_enemy(forest, "SporeBrute0", Vector3(66, 0.2, 92),
+	_spawn_enemy(forest, "SporeBrute0", Vector3(68, 0.2, 106),
 		"spore_brute", 170.0, 20.0, 2.4, 1.38)
-	_spawn_enemy(forest, "SporeBrute1", Vector3(48, 0.2, 100),
+	_spawn_enemy(forest, "SporeBrute1", Vector3(70, 0.2, 104),
 		"spore_brute", 170.0, 20.0, 2.4, 1.38)
 	_spawn_enemy(forest, "CursedTree", Vector3(70, 0.2, 84),
 		"cursed_tree", 220.0, 18.0, 1.8, 1.62)
@@ -1054,6 +1129,13 @@ func _build_mountain_town(world: Node3D) -> void:
 		terrace_stone, true)
 	art._box(town, "TerraceStep", Vector3(-63.4, 0.9, 18), Vector3(1.4, 1.8, 4.6),
 		terrace_stone, true)
+	# Smooth ramps over each terrace lip (rising toward -X).
+	art._ramp_collision(town, "TerraceRampLow", Vector3(-49.6, 0.18, 18),
+		Vector3(2.6, 0.25, 4.6), Vector3(0, 0, -atan2(0.6, 2.2)))
+	art._ramp_collision(town, "TerraceRampMid", Vector3(-56.4, 0.85, 18),
+		Vector3(2.6, 0.25, 4.6), Vector3(0, 0, -atan2(0.8, 2.2)))
+	art._ramp_collision(town, "TerraceRampHigh", Vector3(-63.4, 1.65, 18),
+		Vector3(2.6, 0.25, 4.6), Vector3(0, 0, -atan2(0.8, 2.2)))
 	# Stone houses, grey walls, blue/grey roofs.
 	var stone_wall := Color(0.78, 0.8, 0.86)
 	var blue_roof := Color(0.42, 0.58, 1.1)
@@ -1096,6 +1178,8 @@ func _build_mountain_town(world: Node3D) -> void:
 	art._sphere(town, "StonepeakCliff", Vector3(-86, 3.5, 18), 11.0,
 		art._mat("rock", Vector3(8, 6, 1), Color(0.62, 0.68, 0.85)),
 		Vector3(0.75, 1.05, 1.5), false)
+	art._sphere_collision(town, "StonepeakCliffBody", Vector3(-86, 3.5, 18),
+		11.0, Vector3(0.75, 1.05, 1.5))
 	art._sphere(town, "StonepeakCliffSnow", Vector3(-86, 13.2, 18), 5.2,
 		art._flat(Color(0.95, 0.96, 1.0)), Vector3(0.8, 0.42, 1.5), false)
 	# People: innkeeper (general shop), blacksmith, two guards.
@@ -1129,6 +1213,7 @@ func _palisade_ring(parent: Node, center: Vector3, radius: float,
 	var wood := art._mat("wood_planks", Vector3(1, 3, 1), Color(0.82, 0.68, 0.5))
 	var count := int(TAU * radius / spacing)
 	var placed: Array = []
+	var post_transforms: Array = []
 	for i in count:
 		var angle := TAU * float(i) / float(count)
 		var in_gap := false
@@ -1140,9 +1225,31 @@ func _palisade_ring(parent: Node, center: Vector3, radius: float,
 			continue
 		var pos := center + Vector3(cos(angle) * radius, 0, sin(angle) * radius)
 		var height := 3.1 + 0.35 * sin(float(i) * 2.7)
-		art._cyl(parent, "PalisadePost", pos + Vector3(0, height * 0.5, 0),
-			0.27, height, wood, 0.07, Vector3.ZERO, 8, true)
+		post_transforms.append(Transform3D(
+			Basis(Vector3.UP, -angle).scaled(Vector3(1, height, 1)),
+			pos + Vector3(0, height * 0.5, 0)))
 		placed.append([i, pos])
+	var post_mesh := CylinderMesh.new()
+	post_mesh.top_radius = 0.07
+	post_mesh.bottom_radius = 0.27
+	post_mesh.height = 1.0
+	post_mesh.radial_segments = 8
+	post_mesh.material = wood
+	var post_mm := MultiMesh.new()
+	post_mm.transform_format = MultiMesh.TRANSFORM_3D
+	post_mm.mesh = post_mesh
+	post_mm.instance_count = post_transforms.size()
+	for i in post_transforms.size():
+		post_mm.set_instance_transform(i, post_transforms[i])
+	var post_mmi := MultiMeshInstance3D.new()
+	post_mmi.name = "PalisadePosts"
+	post_mmi.multimesh = post_mm
+	post_mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	post_mmi.custom_aabb = AABB(center + Vector3(-radius - 2, -1,
+		-radius - 2), Vector3(radius * 2 + 4, 6, radius * 2 + 4))
+	post_mmi.visibility_range_end = 85.0
+	post_mmi.visibility_range_end_margin = 10.0
+	parent.add_child(post_mmi)
 	# Two horizontal rails, chord segments every 3 posts (skip gaps).
 	for rail_y in [1.05, 2.25]:
 		for k in placed.size():
@@ -1157,8 +1264,10 @@ func _palisade_ring(parent: Node, center: Vector3, radius: float,
 			var mid := (from_pos + to_pos) * 0.5
 			var length := from_pos.distance_to(to_pos)
 			var yaw := atan2(-(to_pos.x - from_pos.x), -(to_pos.z - from_pos.z))
+			# Solid: this chord wall is what actually seals the
+			# ring between posts; gate gaps skip segments above.
 			art._box(parent, "PalisadeRail", mid + Vector3(0, rail_y, 0),
-				Vector3(0.12, 0.2, length), wood, false, Vector3(0, yaw, 0))
+				Vector3(0.22, 0.55, length), wood, true, Vector3(0, yaw, 0))
 	return placed
 
 
@@ -1198,7 +1307,7 @@ func _build_palisades(world: Node3D) -> void:
 		Color(1.0, 0.72, 0.42), 1.05, 12.0, 1)
 	_npc(ember, "EmberfordGateGuard0", Vector3(-2.9, 0.2, 128.6), 0.0,
 		"Emberford Guard",
-		["Safe inside the palisade, {name}. Goblins keep to the road camps."],
+		["Safe inside the palisade, {name}. The nearest goblin camp is deep in the east woods, far from our gate."],
 		"guard")
 	_npc(ember, "EmberfordGateGuard1", Vector3(2.9, 0.2, 128.6), 0.0,
 		"Emberford Guard",
@@ -1418,6 +1527,9 @@ func _wagon(parent: Node, pos: Vector3, yaw: float, hay_load: bool) -> void:
 			float(wheel_data[2]), 0.14, art._mat("bark", Vector3(2, 1, 1)),
 			-1.0, Vector3.ZERO, 14, true)
 		wheel.rotation.z = deg_to_rad(90)
+		var wheel_body := wheel.get_meta("collision_body") as Node3D
+		if wheel_body != null:
+			wheel_body.rotation = wheel.rotation
 		art._sphere(wagon, "WheelHub",
 			Vector3(float(wheel_data[0]) * 1.06, float(wheel_data[2]),
 				wheel_data[1]), 0.13, art._flat(Color(0.3, 0.22, 0.14)),
@@ -1517,12 +1629,18 @@ func _build_terrain_features(world: Node3D) -> void:
 	art._cyl(terrain, "OverlookPlatform", Vector3(56, 2.55, 112), 7.0, 0.5,
 		art._mat("cobble", Vector3(8, 8, 1), Color(0.88, 0.88, 0.92)),
 		-1.0, Vector3.ZERO, 24, true)
+	# Solid core under the platform (plateau sphere was walk-through).
+	art._cylinder_collision(terrain, "OverlookCore",
+		Vector3(56, 1.25, 112), 6.8, 2.5)
 	# Stone steps climbing the west slope.
 	var step_stone := art._mat("castle_stone", Vector3(4, 1, 1))
 	for i in 4:
 		art._box(terrain, "OverlookStep",
 			Vector3(41.5 + i * 2.1, 0.35 + i * 0.7, 112),
 			Vector3(2.3, 0.7 + i * 1.4, 4.6), step_stone, true)
+	# One smooth ramp up the step run (rising toward +X).
+	art._ramp_collision(terrain, "OverlookRamp", Vector3(44.6, 1.22, 112),
+		Vector3(9.2, 0.25, 4.6), Vector3(0, 0, atan2(2.8, 8.6)))
 	_signpost(terrain, Vector3(39.5, 0, 108.5),
 		["Ember Overlook ↑", "Mushroom Forest →"])
 	_lamp(terrain, Vector3(52, 2.8, 108.5), true)
@@ -1540,13 +1658,19 @@ func _build_terrain_features(world: Node3D) -> void:
 		art._sphere(terrain, "Cliff",
 			Vector3(cliff_data[0], 1.2, cliff_data[1]), float(cliff_data[2]),
 			cliff_mat, Vector3(1.1, 0.85, 0.9), false)
+		art._sphere_collision(terrain, "CliffBody",
+			Vector3(cliff_data[0], 1.2, cliff_data[1]),
+			float(cliff_data[2]), Vector3(1.1, 0.85, 0.9))
 	for i in 12:
 		var pos := Vector3(rng.randf_range(-80, 80), 0.35,
 			rng.randf_range(-70, 180))
 		if absf(pos.x) < 8.0 or pos.distance_to(Vector3(0, 0, 150)) < 27.0:
 			continue
-		art._sphere(terrain, "Boulder", pos, rng.randf_range(0.6, 1.5),
+		var boulder_r := rng.randf_range(0.6, 1.5)
+		art._sphere(terrain, "Boulder", pos, boulder_r,
 			cliff_mat, Vector3(1, 0.72, 0.9))
+		art._sphere_collision(terrain, "BoulderBody", pos, boulder_r,
+			Vector3(1, 0.72, 0.9))
 	# Mirror Lake west at (-52, 58), widening the river.
 	art._cyl(terrain, "LakeSand", Vector3(-52, 0.05, 58), 13.5, 0.1,
 		art._mat("dirt_road", Vector3(12, 12, 1), Color(0.94, 0.88, 0.72)),
@@ -1566,9 +1690,13 @@ func _build_terrain_features(world: Node3D) -> void:
 				rng.randf_range(-0.12, 0.12)), 6, false, false)
 	for i in 5:
 		var angle := rng.randf_range(0, TAU)
-		art._sphere(terrain, "LakeRock",
-			Vector3(-52 + cos(angle) * 12.6, 0.4, 58 + sin(angle) * 12.6),
-			rng.randf_range(0.55, 1.0), cliff_mat, Vector3(1, 0.7, 0.9))
+		var lake_rock_pos := Vector3(-52 + cos(angle) * 12.6, 0.4,
+			58 + sin(angle) * 12.6)
+		var lake_rock_r := rng.randf_range(0.55, 1.0)
+		art._sphere(terrain, "LakeRock", lake_rock_pos,
+			lake_rock_r, cliff_mat, Vector3(1, 0.7, 0.9))
+		art._sphere_collision(terrain, "LakeRockBody", lake_rock_pos,
+			lake_rock_r, Vector3(1, 0.7, 0.9))
 	for i in 4:
 		art._box(terrain, "LakeDockPlank", Vector3(-41.5 + i * 1.15, 0.42, 58),
 			Vector3(1.1, 0.16, 2.6), art._mat("wood_planks", Vector3(1, 2, 1)),
@@ -1581,3 +1709,7 @@ func _build_terrain_features(world: Node3D) -> void:
 			float(data[2]), art._mat("grass", Vector3(14, 8, 1),
 				Color(0.6, 0.7, 0.58)),
 			Vector3(1.25, float(data[3]) / float(data[2]) * 1.7, 1.0), false)
+		art._sphere_collision(terrain, "HillBody",
+			Vector3(data[0], -float(data[3]) * 0.45, data[1]),
+			float(data[2]),
+			Vector3(1.25, float(data[3]) / float(data[2]) * 1.7, 1.0))

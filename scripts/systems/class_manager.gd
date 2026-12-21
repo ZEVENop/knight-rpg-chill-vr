@@ -225,8 +225,8 @@ func _apply_stats() -> void:
 	_player.set("sprint_speed", _base_sprint
 		* (1.0 + (float(d["speed_mult"]) - 1.0) * 0.8))
 	if _combat != null:
-		var expected_max := roundf((100.0
-			+ float(ProgressManager.level - 1) * 12.0)
+		var expected_max := roundf((140.0
+			+ float(ProgressManager.level - 1) * 14.0)
 			* float(d["hp_mult"]))
 		if absf(float(_combat.get("max_hp")) - expected_max) > 0.01:
 			_combat.set("max_hp", expected_max)
@@ -595,7 +595,7 @@ func _refresh_ui() -> void:
 	_mana_bar.max_value = max_mana()
 	_mana_bar.value = mana
 	var cooldown := ability_cooldown_left()
-	var ability_text := "%s %s (G)%s" % [def()["ability_icon"],
+	var ability_text := "%s %s%s" % [def()["ability_icon"],
 		def()["ability_name"],
 		" · %.0fs" % ceilf(cooldown) if cooldown > 0.0 else " · ready"]
 	var extra := ""
