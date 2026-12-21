@@ -36,7 +36,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		var paused := not get_tree().paused
 		get_tree().paused = paused
 		set_pause_visible(paused)
-		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if paused else Input.MOUSE_MODE_CAPTURED
+		if not TouchControls.is_touch_platform():
+			Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if paused else Input.MOUSE_MODE_CAPTURED
 
 
 func _process(delta: float) -> void:

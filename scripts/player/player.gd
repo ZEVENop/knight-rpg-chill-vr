@@ -67,8 +67,20 @@ func _set_fpp_mode() -> void:
 	input_provider.xr_active = false
 	camera.position = Vector3(0, 1.62, 0)
 	camera.rotation = Vector3(_pitch, 0, 0)
-	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	# Touch devices have no mouse to capture; the on-screen controls
+	# (scripts/ui/touch_controls.gd) drive look and movement instead.
+	if not TouchControls.is_touch_platform():
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	vr_mode_changed.emit(false)
+
+
+## Look input from the touch drag area, in radians (x = yaw, y = pitch).
+func apply_look_delta(delta: Vector2) -> void:
+	if vr_active:
+		return
+	rotate_y(-delta.x)
+	_pitch = clampf(_pitch - delta.y, -1.45, 1.45)
+	camera.rotation.x = _pitch
 
 
 ## Toggle between VR and FPP at runtime (V key). Turning VR on only
@@ -104,6 +116,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			_pitch = clampf(_pitch - motion.relative.y * mouse_sensitivity, -1.45, 1.45)
 			camera.rotation.x = _pitch
 		if event is InputEventMouseButton and event.pressed \
+				and not TouchControls.is_touch_platform() \
 				and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
 			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 

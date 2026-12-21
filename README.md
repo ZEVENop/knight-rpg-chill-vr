@@ -42,6 +42,25 @@ settings are already in `project.godot`, and
 All bindings live in `project.godot` under `[input]`; change them in
 Project Settings → Input Map.
 
+### Phone / tablet (touch)
+
+On touch devices an overlay appears automatically
+(`scripts/ui/touch_controls.gd`): left-thumb virtual joystick to
+move (push to the rim to sprint), drag the right side of the screen
+to look, and buttons for **ATK**, **BLK** (hold), **JUMP**, **USE**
+(talk / interact / advance dialogue), **CHILL** (Mission/Chill
+toggle), **HORSE** (mount/dismount), **CALL** (whistle) and pause.
+Buttons feed the same Input actions as keyboard/mouse. Force the
+overlay on desktop with the `--touch-controls` user argument.
+
+An Android preset is in `export_presets.cfg` (arm64-v8a, landscape,
+immersive). Export a debug APK with the Godot 4.3 templates and an
+Android SDK configured in Editor Settings:
+
+```sh
+godot --headless --path . --export-debug "Android" ../exports/knight-rpg-chill.apk
+```
+
 ## Mission Mode and Chill Mode
 
 Press **C** anywhere in free roam. One world, one player, two policies:

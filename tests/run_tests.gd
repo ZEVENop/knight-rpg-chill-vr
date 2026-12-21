@@ -163,5 +163,19 @@ func _initialize() -> void:
 	_check("live load succeeds", SS.load_game())
 	SS.save_path = "user://save.json"
 
+	# Touch controls: node present, joystick math, force-show toggle.
+	var touch: Node = main_scene.get_node_or_null("TouchLayer/TouchControls")
+	_check("touch controls exist in main scene", touch != null)
+	var touch_script: GDScript = load("res://scripts/ui/touch_controls.gd")
+	var forward: Vector2 = touch_script.compute_joystick_vector(Vector2(0, -110), 110.0)
+	_check("joystick up is full forward", absf(forward.y + 1.0) < 0.001)
+	var dead: Vector2 = touch_script.compute_joystick_vector(Vector2(5, 5), 110.0)
+	_check("joystick deadzone is zero", dead == Vector2.ZERO)
+	var clamped: Vector2 = touch_script.compute_joystick_vector(Vector2(300, 0), 110.0)
+	_check("joystick clamps to rim", absf(clamped.length() - 1.0) < 0.001)
+	touch.set_force_visible(true)
+	_check("touch controls force-show works", touch.visible)
+	touch.set_force_visible(false)
+
 	print("RESULT: %d passed, %d failed" % [_passed, _failed])
 	quit(1 if _failed > 0 else 0)

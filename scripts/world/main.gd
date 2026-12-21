@@ -8,6 +8,15 @@ extends Node3D
 
 func _ready() -> void:
 	_apply_pixel_materials(self)
+	# Phone/tablet controls overlay (hidden automatically on desktop).
+	var touch_layer := CanvasLayer.new()
+	touch_layer.name = "TouchLayer"
+	touch_layer.layer = 20
+	touch_layer.process_mode = Node.PROCESS_MODE_ALWAYS
+	add_child(touch_layer)
+	var touch_controls := TouchControls.new()
+	touch_controls.name = "TouchControls"
+	touch_layer.add_child(touch_controls)
 	# Start the story chain so the tracker has something to show.
 	if QuestManager.active_quest_id == "" \
 			and not QuestManager.is_completed("talk_to_elder"):
