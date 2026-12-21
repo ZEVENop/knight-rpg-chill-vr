@@ -1583,6 +1583,45 @@ func _initialize() -> void:
 	var cv036 = load("res://scripts/characters/character_visuals.gd")
 	_check("wooden sword is a longsword", float(cv036.weapon_style(0)[0]) >= 0.9)
 
+
+	# --- v0.3.7 Emberford night-street audit ----------------------
+	# Full storey above ground: wall/stall base (building origin)
+	# at least 0.39m over ground everywhere; Emberford NPC feet
+	# within 6cm of ground (never sunk/small in the street).
+	var storey_ok := true
+	var min_storey := 99.0
+	for b037 in buildings:
+		var n037 := b037 as Node3D
+		var lift037: float = n037.global_position.y - \
+			builder_script.ground_height_at(n037.global_position)
+		min_storey = minf(min_storey, lift037)
+		if lift037 < 0.39:
+			storey_ok = false
+			print("LOW_STOREY ", n037.name, " lift=", lift037)
+	print("MIN_WALL_BASE_LIFT_M=", snappedf(min_storey, 0.001))
+	_check("full storey above ground (wall base >=0.39m)", storey_ok)
+	var ember037: Node = main_scene.get_node_or_null(
+		"OpenWorld/EmberfordVillage")
+	var feet_ok := ember037 != null
+	var worst_feet := 0.0
+	var npc_count := 0
+	if ember037 != null:
+		for n037 in ember037.get_children():
+			if n037 is CharacterBody3D:
+				npc_count += 1
+				var err037: float = absf((n037 as Node3D).global_position.y - \
+					builder_script.ground_height_at(
+						(n037 as Node3D).global_position))
+				worst_feet = maxf(worst_feet, err037)
+				if err037 > 0.06:
+					feet_ok = false
+					print("NPC_FEET ", n037.name, " err=", err037)
+	print("EMBERFORD_NPC_FEET_WORST_M=", snappedf(worst_feet, 0.001),
+		" npcs=", npc_count)
+	_check("Emberford NPC feet on ground", feet_ok and npc_count >= 3)
+	_check("moon quad <= 84m (v0.3.7 smaller)", moon036 != null \
+		and (moon036.mesh as QuadMesh).size.x <= 84.0)
+
 	print("RESULT: %d passed, %d failed" % [_passed, _failed])
 	quit(1 if _failed > 0 else 0)
 

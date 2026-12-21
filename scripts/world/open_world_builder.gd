@@ -120,19 +120,19 @@ func _house(parent: Node, pos: Vector3, yaw: float, width: float,
 	# v0.3.6: walls sit ON a visible stone foundation (top at
 	# ground+0.36), never buried flush into the dirt where the
 	# wall base vanished and houses read sunk to the roof.
-	pos.y = ground_height_at(pos) + 0.36
+	pos.y = ground_height_at(pos) + 0.55
 	house.position = pos
 	house.rotation.y = yaw
-	house.set_meta("building_base_y", pos.y - 0.36)
+	house.set_meta("building_base_y", pos.y - 0.55)
 	house.set_meta("building_width", width)
 	house.set_meta("building_depth", depth)
 	parent.add_child(house)
-	art._box(house, "Foundation", Vector3(0, -0.7, 0),
-		Vector3(width + 0.55, 1.4, depth + 0.55),
+	art._box(house, "Foundation", Vector3(0, -0.85, 0),
+		Vector3(width + 0.55, 1.7, depth + 0.55),
 		art._mat("castle_stone", Vector3(3, 1, 1), Color(0.72, 0.68, 0.6)),
 		true)
 	var wall := art._mat("plaster_timber", Vector3(2.4, 1.6, 1), wall_tint)
-	art._box(house, "Walls", Vector3(0, 1.65, 0), Vector3(width, 3.3, depth),
+	art._box(house, "Walls", Vector3(0, 1.8, 0), Vector3(width, 3.6, depth),
 		wall, true)
 	# Pitched roof: two sloped slabs + ridge beam + gable triangles
 	# approximated by rotated boxes.
@@ -141,38 +141,38 @@ func _house(parent: Node, pos: Vector3, yaw: float, width: float,
 	var slab_len := sqrt(pow(depth * 0.5 + 0.45, 2) + 1.7 * 1.7)
 	for side in [-1.0, 1.0]:
 		art._box(house, "RoofSlab",
-			Vector3(0, 3.3 + 0.82, side * depth * 0.25),
+			Vector3(0, 3.6 + 0.82, side * depth * 0.25),
 			Vector3(width + 0.9, 0.16, slab_len), roof, true,
 			Vector3(side * slope, 0, 0))
-	art._box(house, "Ridge", Vector3(0, 5.08, 0), Vector3(width + 0.95, 0.2, 0.3),
+	art._box(house, "Ridge", Vector3(0, 5.38, 0), Vector3(width + 0.95, 0.2, 0.3),
 		art._mat("wood_planks", Vector3(4, 1, 1)))
-	art._box(house, "Door", Vector3(0, 1.05, -depth * 0.5 - 0.06),
-		Vector3(1.05, 2.1, 0.12), art._mat("door"))
-	art._sphere(house, "DoorKnob", Vector3(0.36, 1.05, -depth * 0.5 - 0.16),
+	art._box(house, "Door", Vector3(0, 1.1, -depth * 0.5 - 0.06),
+		Vector3(1.05, 2.2, 0.12), art._mat("door"))
+	art._sphere(house, "DoorKnob", Vector3(0.36, 1.1, -depth * 0.5 - 0.16),
 		0.055, art._mat("gold"), Vector3.ONE, false)
 	for side in [-1.0, 1.0]:
 		art._box(house, "WindowGlow",
-			Vector3(side * width * 0.3, 1.95, -depth * 0.5 - 0.05),
+			Vector3(side * width * 0.3, 2.15, -depth * 0.5 - 0.05),
 			Vector3(0.85, 1.0, 0.1),
 			art._mat("window_glow", Vector3.ONE, Color.WHITE, 0.85),
 			false, Vector3.ZERO, false)
 		art._box(house, "WindowFrame",
-			Vector3(side * width * 0.3, 1.95, -depth * 0.5 - 0.09),
+			Vector3(side * width * 0.3, 2.15, -depth * 0.5 - 0.09),
 			Vector3(0.08, 1.0, 0.05), art._flat(Color(0.3, 0.2, 0.12)),
 			false, Vector3.ZERO, false)
 		art._box(house, "FlowerBox",
-			Vector3(side * width * 0.3, 1.36, -depth * 0.5 - 0.22),
+			Vector3(side * width * 0.3, 1.56, -depth * 0.5 - 0.22),
 			Vector3(1.0, 0.24, 0.3), art._mat("wood_planks"),
 			false, Vector3.ZERO, false)
-	art._box(house, "Chimney", Vector3(width * 0.3, 5.2, 0.4),
+	art._box(house, "Chimney", Vector3(width * 0.3, 5.5, 0.4),
 		Vector3(0.75, 1.8, 0.75), art._mat("stone_brick", Vector3(1, 2, 1)),
 		true)
-	art._box(house, "Step", Vector3(0, -0.24, -depth * 0.5 - 0.62),
-		Vector3(1.7, 0.24, 1.0), art._mat("cobble", Vector3(2, 1, 1)), true)
+	art._box(house, "Step", Vector3(0, -0.3, -depth * 0.5 - 0.62),
+		Vector3(1.7, 0.5, 1.0), art._mat("cobble", Vector3(2, 1, 1)), true)
 	if sign != "":
-		art._box(house, "SignBoard", Vector3(0, 2.85, -depth * 0.5 - 0.28),
+		art._box(house, "SignBoard", Vector3(0, 3.1, -depth * 0.5 - 0.28),
 			Vector3(2.6, 0.62, 0.1), art._mat("wood_planks", Vector3(2, 1, 1)))
-		art._label(house, sign, Vector3(0, 2.85, -depth * 0.5 - 0.38),
+		art._label(house, sign, Vector3(0, 3.1, -depth * 0.5 - 0.38),
 			Color(1, 0.92, 0.7), 0.006)
 	return house
 
@@ -181,35 +181,35 @@ func _stall(parent: Node, pos: Vector3, yaw: float, awning_tint: Color,
 		sign: String) -> Node3D:
 	var stall := Node3D.new()
 	stall.name = "MarketStall"
-	pos.y = ground_height_at(pos) + 0.22
+	pos.y = ground_height_at(pos) + 0.4
 	stall.position = pos
 	stall.rotation.y = yaw
-	stall.set_meta("building_base_y", pos.y - 0.22)
+	stall.set_meta("building_base_y", pos.y - 0.4)
 	stall.set_meta("building_width", 3.8)
 	stall.set_meta("building_depth", 2.4)
 	parent.add_child(stall)
-	art._box(stall, "Foundation", Vector3(0, -0.5, 0),
-		Vector3(4.1, 1.0, 2.7),
+	art._box(stall, "Foundation", Vector3(0, -0.7, 0),
+		Vector3(4.1, 1.4, 2.7),
 		art._mat("castle_stone", Vector3(2, 1, 1), Color(0.7, 0.66, 0.58)),
 		true)
-	art._box(stall, "Counter", Vector3(0, 0.95, 0), Vector3(3.4, 1.9, 1.9),
+	art._box(stall, "Counter", Vector3(0, 1.05, 0), Vector3(3.4, 2.1, 1.9),
 		art._mat("wood_planks", Vector3(2, 1, 1)), true)
 	# Side + back panels: the booth is a closed solid, so the
 	# player/camera can never clip into the counter interior.
 	for side in [-1.0, 1.0]:
-		art._box(stall, "StallSide", Vector3(side * 1.76, 1.3, 0),
-			Vector3(0.12, 2.6, 1.9), art._mat("wood_planks", Vector3(1, 2, 1)),
+		art._box(stall, "StallSide", Vector3(side * 1.76, 1.45, 0),
+			Vector3(0.12, 2.9, 1.9), art._mat("wood_planks", Vector3(1, 2, 1)),
 			true)
-	art._box(stall, "StallBack", Vector3(0, 1.3, 0.98),
-		Vector3(3.64, 2.6, 0.12), art._mat("wood_planks", Vector3(2, 2, 1)),
+	art._box(stall, "StallBack", Vector3(0, 1.45, 0.98),
+		Vector3(3.64, 2.9, 0.12), art._mat("wood_planks", Vector3(2, 2, 1)),
 		true)
-	art._box(stall, "Awning", Vector3(0, 2.65, -0.2), Vector3(4.0, 0.14, 2.8),
+	art._box(stall, "Awning", Vector3(0, 3.0, -0.2), Vector3(4.0, 0.14, 2.8),
 		art._mat("awning", Vector3(3, 2, 1), awning_tint), true,
 		Vector3(deg_to_rad(9), 0, 0))
 	for side in [-1.0, 1.0]:
-		art._cyl(stall, "StallPost", Vector3(side * 1.8, 1.35, -1.05),
-			0.08, 2.7, art._mat("bark"), -1.0, Vector3.ZERO, 8, true)
-	art._label(stall, sign, Vector3(0, 3.25, -0.4), Color(1, 0.92, 0.7), 0.007)
+		art._cyl(stall, "StallPost", Vector3(side * 1.8, 1.5, -1.05),
+			0.08, 3.0, art._mat("bark"), -1.0, Vector3.ZERO, 8, true)
+	art._label(stall, sign, Vector3(0, 3.6, -0.4), Color(1, 0.92, 0.7), 0.007)
 	return stall
 
 
@@ -334,7 +334,7 @@ func _build_emberford(world: Node3D) -> void:
 		Color(0.65, 0.45, 1.15), "Potions & Goods")
 	for i in 5:
 		art._sphere(village, "PotionBottle",
-			Vector3(-11.9 + (i % 3) * 0.55, 2.08, 145.9 + (i / 3) * 0.8),
+			Vector3(-11.9 + (i % 3) * 0.55, 2.68, 145.9 + (i / 3) * 0.8),
 			0.17, art._flat([Color(0.95, 0.25, 0.35), Color(0.3, 0.75, 1.0),
 				Color(0.45, 0.95, 0.45)][i % 3], 0.9), Vector3(0.85, 1.25, 0.85),
 			false)
@@ -397,7 +397,7 @@ func _build_emberford(world: Node3D) -> void:
 		["Potions, tonics, fresh bread, {name} — everything a journey needs.",
 			"I also buy goblin ears and star crystals, if your travels turn up any."],
 		"alchemist", "general")
-	_npc(village, "InnkeeperTomas", Vector3(-11.6, 0.2, 156), deg_to_rad(-90),
+	_npc(village, "InnkeeperTomas", Vector3(-10.8, 0.2, 156), deg_to_rad(-90),
 		"Innkeeper Tomas",
 		["Welcome to Emberford, {name}. The capital is a fair ride north — rest here whenever you like.",
 			"Willowmere hamlet is halfway. Goblin camps hide deep in the east and west woods — stay on the road."],

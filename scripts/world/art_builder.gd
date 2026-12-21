@@ -443,21 +443,21 @@ func _retexture_existing(main: Node3D) -> void:
 	if hub_f != null:
 		for child in hub_f.get_children():
 			if child is Node3D and child.get_node_or_null("Walls") != null:
-				child.position.y = 0.36
+				child.position.y = 0.55
 				child.set_meta("building_base_y", 0.0)
 				child.set_meta("building_width", 5.4)
 				child.set_meta("building_depth", 4.6)
-				_box(child, "Foundation", Vector3(0, -0.7, 0),
-					Vector3(5.95, 1.4, 5.15),
+				_box(child, "Foundation", Vector3(0, -0.85, 0),
+					Vector3(5.95, 1.7, 5.15),
 					_mat("castle_stone", Vector3(3, 1, 1),
 						Color(0.72, 0.68, 0.6)), true)
 			elif child.name in ["StallA", "StallARoof"]:
-				(child as Node3D).position.y += 0.22
+				(child as Node3D).position.y += 0.4
 		var stall_a := hub_f.get_node_or_null("StallA") as Node3D
 		if stall_a != null:
 			_box(hub_f, "StallFoundation",
-				Vector3(stall_a.position.x, 0.11, stall_a.position.z),
-				Vector3(3.7, 0.22, 2.5),
+				Vector3(stall_a.position.x, 0.2, stall_a.position.z),
+				Vector3(3.7, 0.4, 2.5),
 				_mat("castle_stone", Vector3(2, 1, 1),
 					Color(0.7, 0.66, 0.58)), true)
 	# Move the two west houses clear of the throne-hall entrance.
@@ -466,10 +466,10 @@ func _retexture_existing(main: Node3D) -> void:
 		for child in hub.get_children():
 			if child is Node3D and child.get_node_or_null("Walls") != null and child.position.x < -9.0:
 				if child.position.z < 5.0:
-					child.position = Vector3(-14, 0.36, -18)
+					child.position = Vector3(-14, 0.55, -18)
 					child.rotation.y = deg_to_rad(24)
 				else:
-					child.position = Vector3(-15, 0.36, 18)
+					child.position = Vector3(-15, 0.55, 18)
 					child.rotation.y = deg_to_rad(96)
 	_retexture_walk(main)
 

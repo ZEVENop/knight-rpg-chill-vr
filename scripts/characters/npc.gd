@@ -232,7 +232,7 @@ func _emberford_route() -> void:
 	var well := Vector3(-5.8, y, 152)
 	var bakery := Vector3(8.5, y, 142.5)
 	var stall := Vector3(-8.0, y, 149.5)
-	var inn_door := Vector3(-11.4, y, 156)
+	var inn_door := Vector3(-10.6, y, 156)
 	var forge := Vector3(11.0, y, 151.5)
 	match _role:
 		"guard":

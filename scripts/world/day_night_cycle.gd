@@ -336,7 +336,7 @@ func _build_moon_and_stars() -> void:
 	_moon_mesh = MeshInstance3D.new()
 	_moon_mesh.name = "DemonMoon"
 	var moon_quad := QuadMesh.new()
-	moon_quad.size = Vector2(96, 96)
+	moon_quad.size = Vector2(80, 80)
 	_moon_material = ShaderMaterial.new()
 	var moon_shader := Shader.new()
 	moon_shader.code = MOON_SHADER
@@ -393,7 +393,7 @@ func _build_halo() -> void:
 	var halo := MeshInstance3D.new()
 	halo.name = "MoonHalo"
 	var quad := QuadMesh.new()
-	quad.size = Vector2(140, 140)
+	quad.size = Vector2(116, 116)
 	_halo_material = ShaderMaterial.new()
 	var shader := Shader.new()
 	shader.code = HALO_SHADER
@@ -441,7 +441,7 @@ func _update_moon_transform() -> void:
 	# looming above rooftops/trees, never cropped filling the
 	# top of the screen at street level (132 m at y=40 did).
 	var moon_pos := anchor + Vector3(-26.0,
-		58.0 + _moon_elevation * 24.0, -175.0)
+		68.0 + _moon_elevation * 24.0, -185.0)
 	var to_player := (anchor + Vector3(0, 2.0, 0) - moon_pos).normalized()
 	var basis := Basis.looking_at(to_player, Vector3.UP)
 	_moon_mesh.global_transform = Transform3D(basis, moon_pos)
