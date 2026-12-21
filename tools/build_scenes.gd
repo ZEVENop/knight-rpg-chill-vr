@@ -399,9 +399,12 @@ func _build_hud() -> Node:
 func _house(parent: Node, pos: Vector3, wall: Color, roof: Color, yaw: float = 0.0) -> void:
 	var house := Node3D.new()
 	house.name = "House"
+	pos.y += 0.36 # walls sit ON the stone foundation
 	house.position = pos
 	house.rotation.y = yaw
 	parent.add_child(house)
+	_box(house, "Foundation", Vector3(0, -0.7, 0), Vector3(5.95, 1.4, 5.15),
+		Color(0.55, 0.52, 0.46), true, "brick")
 	_box(house, "Walls", Vector3(0, 1.9, 0), Vector3(5.4, 3.8, 4.6), wall, true, "brick")
 	var roof_mesh := _cylinder(house, "Roof", Vector3(0, 4.7, 0), 3.6, 1.9, roof, 0.01)
 	roof_mesh.rotation.y = deg_to_rad(45)
@@ -441,8 +444,9 @@ func _build_kingdom_hub() -> Node:
 	_house(root, Vector3(14, 0, 11), Color(0.94, 0.86, 0.74), Color(0.62, 0.3, 0.24), deg_to_rad(-80))
 	# Well and market stalls.
 	_cylinder(root, "Well", Vector3(-4, 0.55, 4), 1.05, 1.1, Color(0.55, 0.55, 0.58))
-	_box(root, "StallA", Vector3(7, 1.0, 5), Vector3(3.2, 2.0, 2.0), Color(0.6, 0.42, 0.26), true, "planks")
-	_box(root, "StallARoof", Vector3(7, 2.35, 5), Vector3(3.7, 0.18, 2.5), Color(0.75, 0.3, 0.3), false, "checker")
+	_box(root, "StallAFoundation", Vector3(7, -0.28, 5), Vector3(3.7, 1.0, 2.5), Color(0.55, 0.52, 0.46), true, "brick")
+	_box(root, "StallA", Vector3(7, 1.22, 5), Vector3(3.2, 2.0, 2.0), Color(0.6, 0.42, 0.26), true, "planks")
+	_box(root, "StallARoof", Vector3(7, 2.57, 5), Vector3(3.7, 0.18, 2.5), Color(0.75, 0.3, 0.3), false, "checker")
 	# Torches: emissive tips on poles.
 	for pos in [Vector3(-3, 0, -10), Vector3(3, 0, -10), Vector3(-3, 0, 14), Vector3(3, 0, 14)]:
 		_cylinder(root, "TorchPole", pos + Vector3(0, 1.1, 0), 0.07, 2.2, Color(0.35, 0.22, 0.12))
@@ -523,11 +527,11 @@ func _build_main() -> Node:
 	root.set_script(load(MAIN_SCRIPT))
 
 	# Ground and road.
-	_box(root, "Ground", Vector3(0, -0.5, -45), Vector3(150, 1, 190),
+	_box(root, "Ground", Vector3(0, -0.5, 25), Vector3(260, 1, 400),
 		Color(0.36, 0.62, 0.32), true, "noise")
-	_box(root, "Road", Vector3(0, 0.03, -42), Vector3(6, 0.08, 150),
+	_box(root, "Road", Vector3(0, 0.03, 28), Vector3(6, 0.08, 300),
 		Color(0.72, 0.6, 0.44), false, "noise")
-	_box(root, "HubPlaza", Vector3(0, 0.04, 6), Vector3(34, 0.08, 34),
+	_box(root, "HubPlaza", Vector3(0, 0.04, 6), Vector3(34, 0.08, 34), # matches main.tscn
 		Color(0.68, 0.64, 0.58), false, "checker")
 
 	var hub := (load("res://scenes/world/kingdom_hub.tscn") as PackedScene).instantiate()

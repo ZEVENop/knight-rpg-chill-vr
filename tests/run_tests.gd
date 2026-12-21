@@ -1533,6 +1533,56 @@ func _initialize() -> void:
 		_check("environment glow off (UI safe)", not we.environment.glow_enabled)
 
 
+	# --- v0.3.6 building-base audit ---------------------------------
+	# Every house/stall: visible foundation, wall base above
+	# ground at all four corners (never buried to the roof).
+	var buildings: Array = []
+	var stack036: Array = [main_scene]
+	while not stack036.is_empty():
+		var n036: Node = stack036.pop_back()
+		if n036.has_meta("building_base_y"):
+			buildings.append(n036)
+		for c036 in n036.get_children():
+			stack036.append(c036)
+	_check("buildings found for base audit", buildings.size() >= 20)
+	var bases_ok := true
+	var worst036 := 0.0
+	for b036 in buildings:
+		var node036 := b036 as Node3D
+		if node036.get_node_or_null("Foundation") == null:
+			bases_ok = false
+			print("NO_FOUNDATION ", node036.name, " ", node036.global_position)
+		var w036 := float(node036.get_meta("building_width", 5.4))
+		var d036 := float(node036.get_meta("building_depth", 4.6))
+		var base036 := float(node036.get_meta("building_base_y",
+			node036.global_position.y - 0.36))
+		for sx036 in [-0.5, 0.5]:
+			for sz036 in [-0.5, 0.5]:
+				var corner036: Vector3 = node036.global_transform * Vector3(
+					sx036 * w036, 0, sz036 * d036)
+				var ground036: float = builder_script.ground_height_at(corner036)
+				# Foundation skirt reaches 1.04m below base; it
+				# must meet corner ground, walls must clear it.
+				var gap036: float = (base036 - 1.04) - ground036
+				if gap036 > worst036:
+					worst036 = gap036
+					print("BASE_WORST ", node036.name, " base=", base036, " ground=", ground036, " corner=", corner036, " pos=", node036.global_position)
+				if gap036 > 0.05 or node036.global_position.y < ground036 + 0.15:
+					bases_ok = false
+					print("BURIED ", node036.name, " base=", base036,
+						" ground=", ground036, " at ", corner036)
+	print("BUILDING_BASE_WORST_ERR_M=", snappedf(worst036, 0.001),
+		" buildings=", buildings.size())
+	_check("all buildings on foundations, none buried", bases_ok)
+	# Moon tasteful size/height, nameplates small, sword long.
+	var moon036 := main_scene.find_child("DemonMoon", true, false) as MeshInstance3D
+	_check("moon quad <= 100m", moon036 != null and moon036.mesh is QuadMesh \
+		and (moon036.mesh as QuadMesh).size.x <= 100.0)
+	var np036 = load("res://scripts/world/nameplate.gd")
+	_check("nameplate letters small", np036.FONT_SIZE * np036.PIXEL_SIZE < 0.09)
+	var cv036 = load("res://scripts/characters/character_visuals.gd")
+	_check("wooden sword is a longsword", float(cv036.weapon_style(0)[0]) >= 0.9)
+
 	print("RESULT: %d passed, %d failed" % [_passed, _failed])
 	quit(1 if _failed > 0 else 0)
 

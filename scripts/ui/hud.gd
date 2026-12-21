@@ -274,10 +274,11 @@ func _build_boss_bar() -> void:
 
 func _build_toast() -> void:
 	_toast_label = Label.new()
-	_toast_label.add_theme_font_size_override("font_size", 23)
+	_toast_label.add_theme_font_size_override("font_size", 20)
 	_toast_label.set_anchors_preset(Control.PRESET_CENTER_TOP)
-	_toast_label.position = Vector2(-300, 214)
-	_toast_label.size = Vector2(600, 36)
+	_toast_label.position = Vector2(-380, 248)
+	_toast_label.size = Vector2(760, 56)
+	_toast_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_toast_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_toast_label.visible = false
 	add_child(_toast_label)
@@ -355,7 +356,7 @@ func _build_clock_and_fps() -> void:
 	_clock_label.size = Vector2(150, 30)
 	add_child(_clock_label)
 	_fps_label = MenuStyle.make_label("", 18, Color(0.6, 1.0, 0.6))
-	_fps_label.position = Vector2(272, 20)
+	_fps_label.position = Vector2(20, 58) # clear of HP/stamina bars
 	_fps_label.visible = false
 	add_child(_fps_label)
 
@@ -443,12 +444,16 @@ func _on_mode_changed(new_mode: int) -> void:
 func _on_dialogue_line(speaker: String, line: String, _index: int, _total: int) -> void:
 	AudioManager.play_sfx("dialogue_blip", -9.0)
 	_dialogue_panel.visible = true
+	_prompt_label.visible = false
+	_status_label.visible = false
 	_dialogue_speaker.text = speaker
 	_dialogue_line.text = line
 
 
 func _on_dialogue_ended() -> void:
 	_dialogue_panel.visible = false
+	_prompt_label.visible = true
+	_status_label.visible = true
 
 
 func _build_gold_label() -> void:
@@ -587,13 +592,13 @@ func _build_compass_and_level() -> void:
 	add_child(_xp_bar)
 	_status_label = MenuStyle.make_label("", 17)
 	_status_label.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
-	_status_label.position = Vector2(-310, -40)
+	_status_label.position = Vector2(-310, -64)
 	_status_label.size = Vector2(620, 26)
 	_status_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	add_child(_status_label)
 	_zone_label = MenuStyle.make_label("", 18, Color(0.75, 1.0, 0.8))
 	_zone_label.set_anchors_preset(Control.PRESET_CENTER_TOP)
-	_zone_label.position = Vector2(-300, 142)
+	_zone_label.position = Vector2(-300, 148)
 	_zone_label.size = Vector2(600, 28)
 	_zone_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	add_child(_zone_label)

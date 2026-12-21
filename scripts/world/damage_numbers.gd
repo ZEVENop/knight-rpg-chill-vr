@@ -40,8 +40,8 @@ func _build_pool() -> void:
 		label.no_depth_test = true
 		label.shaded = false
 		label.double_sided = true
-		label.font_size = 64
-		label.pixel_size = 0.0042
+		label.font_size = 48
+		label.pixel_size = 0.0032
 		label.outline_size = 14
 		label.outline_modulate = Color(0.05, 0.03, 0.08, 0.95)
 		label.render_priority = 20
@@ -65,7 +65,7 @@ func spawn_number(world_pos: Vector3, amount: int, crit: bool = false,
 	if color == Color.WHITE and crit:
 		color = Color(1.0, 0.82, 0.15)
 	label.text = "%d%s" % [amount, "!" if crit else ""]
-	label.font_size = 96 if crit else 64
+	label.font_size = 64 if crit else 48
 	label.modulate = color
 	label.outline_modulate = Color(0.05, 0.03, 0.08, 0.95)
 	label.visible = true
@@ -76,7 +76,7 @@ func spawn_number(world_pos: Vector3, amount: int, crit: bool = false,
 		label.global_position = start
 	else:
 		label.position = start
-	var base_scale := 1.25 if crit else 1.0
+	var base_scale := 1.15 if crit else 1.0
 	label.scale = Vector3.ONE * base_scale * 0.4
 	_active.append({
 		"label": label,

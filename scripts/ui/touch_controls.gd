@@ -9,7 +9,7 @@ extends Control
 ## Only shown on touch devices; force with the --touch-controls
 ## user argument for desktop testing.
 
-const JOYSTICK_RADIUS := 110.0
+const JOYSTICK_RADIUS := 100.0
 const JOYSTICK_DEADZONE := 0.14
 const SPRINT_THRESHOLD := 0.92
 const LOOK_SENSITIVITY := 0.0042
@@ -57,7 +57,12 @@ static func is_emulated_mouse_event(event: InputEvent) -> bool:
 		or event is InputEventMouseMotion)
 
 
+static var _force_touch: bool = false
+
+
 static func is_touch_platform() -> bool:
+	if _force_touch:
+		return true
 	var features: Array = []
 	for feature in ["android", "ios", "mobile", "web_android", "web_ios"]:
 		if OS.has_feature(feature):
@@ -112,6 +117,7 @@ func _view_size() -> Vector2:
 
 func set_force_visible(value: bool) -> void:
 	force_visible = value
+	_force_touch = value
 	visible = value or is_touch_platform()
 	queue_redraw()
 
@@ -168,6 +174,11 @@ func _cached_buttons() -> Dictionary:
 ## BLK/POW hide in Chill Mode and while calmly riding: no
 ## combat buttons cluttering a peaceful ride (v0.3.4 declutter).
 func _button_hidden(id: String) -> bool:
+	# Dialogue panel owns the bottom of the screen; combat
+	# buttons would draw over it. USE stays for advancing.
+	if GameState.dialogue_active and id in ["attack", "block",
+			"jump", "draw", "power", "potion", "mount", "whistle"]:
+		return true
 	match id:
 		"block", "power":
 			if GameState.is_chill() or _mounted:
@@ -423,15 +434,15 @@ func _draw() -> void:
 	var gold := Color(0.78, 0.62, 0.34, 0.9)
 	var dark := Color(0.05, 0.05, 0.08, 0.55)
 	# Slim ornate top bar behind the menu icons.
-	var bar := Rect2(s.x - 448.0 * unit, 8.0 * unit,
-		440.0 * unit, 64.0 * unit)
+	var bar := Rect2(s.x - 366.0 * unit, 8.0 * unit,
+		358.0 * unit, 64.0 * unit) # clear of CREW button
 	draw_rect(bar, Color(0.04, 0.04, 0.07, 0.45))
 	draw_line(bar.position, bar.position + Vector2(bar.size.x, 0),
 		gold, 2.0)
 	draw_line(bar.position + Vector2(0, bar.size.y),
 		bar.position + bar.size, gold, 2.0)
 	# Joystick: stone/iron ring with gold trim, no text clutter.
-	var home := Vector2(160.0 * unit, s.y - 160.0 * unit)
+	var home := Vector2(150.0 * unit, s.y - 140.0 * unit)
 	var base := _joy_origin if _joy_touch != -1 else home
 	var knob := _joy_knob if _joy_touch != -1 else home
 	draw_circle(base, JOYSTICK_RADIUS * unit, dark)

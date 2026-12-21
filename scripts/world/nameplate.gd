@@ -19,8 +19,8 @@ const SHOW_RANGE: float = 7.5
 const FADE_START: float = 4.5
 const LOOK_RANGE: float = 10.0
 const DAMAGED_RANGE: float = 13.0
-const FONT_SIZE: int = 36
-const PIXEL_SIZE: float = 0.0028
+const FONT_SIZE: int = 32
+const PIXEL_SIZE: float = 0.0022
 const NPC_COLOR := Color(0.96, 0.90, 0.76)
 const ENEMY_COLOR := Color(0.98, 0.72, 0.64)
 
@@ -76,9 +76,11 @@ static func update(label: Label3D, player_pos: Vector3,
 			/ maxf(range_m - FADE_START, 0.01), 0.0, 1.0)
 		# Ease so plates soften early instead of popping at range.
 		alpha = alpha * alpha * (3.0 - 2.0 * alpha)
-	# Face-to-face plates must not fill the screen.
-	if dist < 1.8:
-		alpha *= clampf((dist - 0.5) / 1.3, 0.2, 1.0)
+	# Face-to-face plates must not fill the screen (v0.3.6 phone:
+	# companion at <1 m showed a HUD-sized "Ser Alden"). Fully
+	# hidden inside 2.2 m, fading in by 3.2 m.
+	if dist < 3.2:
+		alpha *= clampf((dist - 2.2) / 1.0, 0.0, 1.0)
 	# Never sit over the HUD: fade hard in the top button/bar
 	# band and the bottom touch-button band (v0.3.4 video fix:
 	# Borin / Innkeeper Tomas / Villager Marta overlapped HUD).

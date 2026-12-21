@@ -74,8 +74,8 @@ void sky() {
 	vec3 night_hor = vec3(0.048, 0.058, 0.108);
 	vec3 top = mix(night_top, day_top, daylight);
 	vec3 hor = mix(night_hor, day_hor, daylight);
-	hor = mix(hor, vec3(0.82, 0.44, 0.26), dusk * 0.62);
-	top = mix(top, vec3(0.17, 0.15, 0.27), dusk * 0.45);
+	hor = mix(hor, vec3(0.72, 0.38, 0.24), dusk * 0.34);
+	top = mix(top, vec3(0.17, 0.15, 0.27), dusk * 0.30);
 	float t = pow(clamp(1.0 - max(h, 0.0), 0.0, 1.0), 1.6);
 	vec3 col = mix(top, hor, t);
 	col = mix(col, hor * 0.45, smoothstep(0.0, -0.25, h));
@@ -97,7 +97,7 @@ void sky() {
 	col += vec3(0.45, 0.09, 0.12) * moon_glow * darkness * 0.055;
 	// Sun disc + warm halo (strongest at sunset/sunrise).
 	float s = clamp(dot(dir, normalize(sun_dir)), 0.0, 1.0);
-	col += vec3(1.0, 0.55, 0.25) * pow(s, 16.0) * (0.2 + dusk * 0.95);
+	col += vec3(1.0, 0.55, 0.25) * pow(s, 28.0) * (0.08 + dusk * 0.45);
 	col += vec3(1.0, 0.85, 0.55) * pow(s, 320.0) * 2.2
 		* clamp(daylight + dusk, 0.0, 1.0);
 	// Twinkling shader stars on top of the MultiMesh star dome.
@@ -305,6 +305,7 @@ func _setup_environment() -> void:
 	# No glow/bloom ever: it made white touch UI (BAG/QUEST)
 	# bloom and costs phone FPS. UI stays flat/unshaded.
 	env.glow_enabled = false
+	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 
 
 func _fogless(color: Color, emission: Color = Color.BLACK,
@@ -335,7 +336,7 @@ func _build_moon_and_stars() -> void:
 	_moon_mesh = MeshInstance3D.new()
 	_moon_mesh.name = "DemonMoon"
 	var moon_quad := QuadMesh.new()
-	moon_quad.size = Vector2(132, 132)
+	moon_quad.size = Vector2(96, 96)
 	_moon_material = ShaderMaterial.new()
 	var moon_shader := Shader.new()
 	moon_shader.code = MOON_SHADER
@@ -392,7 +393,7 @@ func _build_halo() -> void:
 	var halo := MeshInstance3D.new()
 	halo.name = "MoonHalo"
 	var quad := QuadMesh.new()
-	quad.size = Vector2(195, 195)
+	quad.size = Vector2(140, 140)
 	_halo_material = ShaderMaterial.new()
 	var shader := Shader.new()
 	shader.code = HALO_SHADER
@@ -436,8 +437,11 @@ func _update_moon_transform() -> void:
 	var anchor := Vector3(0, 1.2, 162)
 	if _player != null:
 		anchor = _player.global_position
-	var moon_pos := anchor + Vector3(-30.0,
-		40.0 + _moon_elevation * 38.0, -165.0)
+	# v0.3.6: 76 m quad centred ~64-92 m up at 185 m: large and
+	# looming above rooftops/trees, never cropped filling the
+	# top of the screen at street level (132 m at y=40 did).
+	var moon_pos := anchor + Vector3(-26.0,
+		58.0 + _moon_elevation * 24.0, -175.0)
 	var to_player := (anchor + Vector3(0, 2.0, 0) - moon_pos).normalized()
 	var basis := Basis.looking_at(to_player, Vector3.UP)
 	_moon_mesh.global_transform = Transform3D(basis, moon_pos)
@@ -529,6 +533,10 @@ func clear_moon_phase_override() -> void:
 	_refresh_moon_eerie()
 
 
+func get_moon_elevation() -> float:
+	return _moon_elevation
+
+
 func get_moon_phase() -> float:
 	return _moon_phase
 
@@ -613,7 +621,7 @@ func _apply(force: bool = false) -> void:
 	# 18:00 (height 0), full night by ~19:00, dawn mirrors it.
 	_darkness = clampf((0.12 - sun_height) / 0.30, 0.0, 1.0)
 	_darkness = _darkness * _darkness * (3.0 - 2.0 * _darkness)
-	var dusk := clampf(1.0 - absf(sun_height) / 0.38, 0.0, 1.0)
+	var dusk := clampf(1.0 - absf(sun_height) / 0.26, 0.0, 1.0)
 	dusk = dusk * dusk * (3.0 - 2.0 * dusk)
 	_moon_elevation = clampf(-sun_height, 0.0, 1.0)
 	if _sun != null:
@@ -665,11 +673,11 @@ func _apply(force: bool = false) -> void:
 		# is what turned the ground neon red/magenta.
 		var sky := Color(0.075, 0.095, 0.14).lerp(
 			Color(0.52, 0.57, 0.55), daylight)
-		sky = sky.lerp(Color(0.80, 0.46, 0.30), dusk * 0.45)
+		sky = sky.lerp(Color(0.62, 0.44, 0.36), dusk * 0.25)
 		env.background_color = sky
 		env.ambient_light_color = Color(0.32, 0.36, 0.48).lerp(
 			Color(0.70, 0.72, 0.69), daylight).lerp(
-			Color(0.85, 0.58, 0.44), dusk * 0.30)
+			Color(0.72, 0.58, 0.5), dusk * 0.18)
 		env.ambient_light_energy = lerpf(0.55, 0.70, daylight) # readable ground, not solid dark blue
 		env.fog_light_color = sky
 		# Desaturate at night so earthy ground stays earthy and

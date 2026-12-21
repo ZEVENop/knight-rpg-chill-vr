@@ -61,8 +61,21 @@ func _initialize() -> void:
 			if quality == 2:
 				await _save_shot("user://shots/perf_village_high.png")
 		_cycle.set_time_hours(22.5)
+		_settings.set_value("quality", 0)
+		await _measure("night_village_q0")
 		_settings.set_value("quality", 1)
 		await _measure("night_q1")
+		# FPS-2 spot: night north road in rain, Low + Medium.
+		var weather: Node = get_first_node_in_group("weather_system_v2")
+		if weather != null:
+			weather.set("force_rain", true)
+		_place(Vector3(0, 1.2, 132), 0.0)
+		_settings.set_value("quality", 0)
+		await _measure("night_road_rain_q0")
+		_settings.set_value("quality", 1)
+		await _measure("night_road_rain_q1")
+		if weather != null:
+			weather.set("force_rain", false)
 		_cycle.set_time_hours(10.0)
 		paused = true
 		await _measure("paused_menu")

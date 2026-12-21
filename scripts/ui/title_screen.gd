@@ -97,7 +97,7 @@ class TitleBackdrop:
 		if w < 10.0 or h < 10.0:
 			return
 		var top := Color(0.05, 0.08, 0.20)
-		var horizon := Color(0.85, 0.45, 0.28)
+		var horizon := Color(0.52, 0.31, 0.24) # muted dusk, no salmon wash
 		var bands := 16
 		for i in bands:
 			var t := float(i) / float(bands - 1)
@@ -201,7 +201,7 @@ func _build_menu() -> void:
 	var settings_button := MenuStyle.make_button("Settings", 28, 66)
 	settings_button.pressed.connect(func() -> void: _settings_menu.open())
 	vbox.add_child(settings_button)
-	var version := MenuStyle.make_label("v0.3.4 · Godot 4", 18,
+	var version := MenuStyle.make_label("v%s · Godot 4" % ProjectSettings.get_setting("application/config/version", "0.3.6"), 18,
 		Color(1, 1, 1, 0.5))
 	version.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	vbox.add_child(version)

@@ -254,7 +254,7 @@ static func get_rest_pose(grip: String) -> Transform3D:
 			# v0.3.1: pushed further out (z -0.86) so the gauntlet
 			# and forearm sit in the bottom-right corner instead of
 			# looming in the middle of the screen.
-			return _pose(Vector3(0.52, -0.52, -0.82), Vector3(-0.28, 0.78, -0.42))
+			return _pose(Vector3(0.52, -0.55, -0.9), Vector3(0.05, 0.86, -0.38))
 
 
 ## Keyframed swing pose at progress 0..1 for a combo step + grip.
@@ -319,11 +319,11 @@ static func blade_tip(pose: Transform3D) -> Vector3:
 ## a heater shield in the corner, not a round ball.
 static func get_shield_pose(blend: float, grip: String) -> Transform3D:
 	var t := _ease_in_out(clampf(blend, 0.0, 1.0))
-	var rest_pos := Vector3(-0.55, -0.56, -0.92)
+	var rest_pos := Vector3(-0.58, -0.62, -1.0)
 	if grip == "two_hand":
 		rest_pos = Vector3(-0.6, -0.68, -0.86)
-	var pos := rest_pos.lerp(Vector3(-0.34, -0.3, -0.8), t)
-	var rot := Vector3(0.08, -0.38, -0.06).lerp(Vector3(-0.02, -0.1, -0.02), t)
+	var pos := rest_pos.lerp(Vector3(-0.36, -0.34, -0.85), t)
+	var rot := Vector3(0.18, -0.55, -0.06).lerp(Vector3(-0.02, -0.1, -0.02), t)
 	return Transform3D(Basis.from_euler(rot), pos)
 
 

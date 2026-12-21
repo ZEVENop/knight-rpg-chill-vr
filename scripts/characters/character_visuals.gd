@@ -210,11 +210,11 @@ static func strip_old_visuals(body: Node) -> void:
 ## Visible weapon-tier styling: [blade length, tint, glow].
 static func weapon_style(tier: int) -> Array:
 	match clampi(tier, 0, 4):
-		0: return [0.78, Color(0.42, 0.44, 0.47), 0.0]
-		1: return [0.85, Color(0.50, 0.52, 0.55), 0.0]
-		2: return [0.92, Color(0.58, 0.60, 0.62), 0.0]
-		3: return [0.98, Color(0.62, 0.56, 0.42), 0.25]
-		_: return [1.04, Color(0.72, 0.42, 0.26), 1.1]
+		0: return [0.95, Color(0.42, 0.44, 0.47), 0.0]
+		1: return [1.0, Color(0.50, 0.52, 0.55), 0.0]
+		2: return [1.05, Color(0.58, 0.60, 0.62), 0.0]
+		3: return [1.1, Color(0.62, 0.56, 0.42), 0.25]
+		_: return [1.15, Color(0.72, 0.42, 0.26), 1.1]
 
 
 static func build_sword_tier(parent: Node, pos: Vector3, rot: Vector3,
@@ -262,9 +262,9 @@ static func build_sword(parent: Node, pos: Vector3, rot: Vector3,
 	guard.scale = Vector3(1.0, 1.0, 0.75)
 	# Two-hand leather grip with wrap rings + pommel. Grip centre
 	# is the node origin: parents pivot the sword at the fist.
-	_cyl(sword, "Grip", Vector3(0, -0.09, 0), 0.026, 0.21, _flat(LEATHER),
-		0.024, Vector3.ZERO, 12)
-	_sphere(sword, "Pommel", Vector3(0, -0.225, 0), 0.04,
+	_cyl(sword, "Grip", Vector3(0, -0.08, 0), 0.023, 0.18, _flat(LEATHER),
+		0.021, Vector3.ZERO, 12)
+	_sphere(sword, "Pommel", Vector3(0, -0.19, 0), 0.028,
 		_brass(), Vector3(1, 0.85, 1))
 	return sword
 

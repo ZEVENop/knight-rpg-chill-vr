@@ -6,6 +6,7 @@ config_version=5
 [application]
 
 config/name="Knight RPG - Chill Mode"
+config/version="0.3.6"
 config/description="Knightbound: Chill Kingdom — open-world medieval knight RPG: Mission & Chill Mode, FPP/TPP/VR, intro story and name entry."
 run/main_scene="res://scenes/main.tscn"
 config/icon="res://icon.svg"

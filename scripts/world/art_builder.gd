@@ -342,7 +342,7 @@ func _label(parent: Node, text: String, pos: Vector3, color: Color,
 	label.text = text
 	label.position = pos
 	label.font_size = 52
-	label.pixel_size = pixel_size
+	label.pixel_size = pixel_size * 0.62 # v0.3.6 signs not HUD-sized
 	label.modulate = Color(color.r, color.g, color.b,
 		minf(color.a, 0.94))
 	label.outline_size = 8
@@ -426,10 +426,10 @@ func _retexture_existing(main: Node3D) -> void:
 	# Lower them flush (tops 0.03/0.04).
 	var road := main.get_node_or_null("Road") as Node3D
 	if road != null:
-		road.position.y = -0.035 # top 0.005 flush
+		road.position.y = -0.032 # top 0.008, below plaza (no z-fight)
 	var plaza := main.get_node_or_null("HubPlaza") as Node3D
 	if plaza != null:
-		plaza.position.y = -0.035 # top 0.005 flush
+		plaza.position.y = -0.02 # top 0.02, above road (no z-fight)
 	# Capital well + torch poles had visuals but no collision.
 	var hub0 := main.get_node_or_null("KingdomHub")
 	if hub0 != null:
@@ -437,16 +437,39 @@ func _retexture_existing(main: Node3D) -> void:
 		for torch_pos in [Vector3(-3, 1.1, -10), Vector3(3, 1.1, -10),
 				Vector3(-3, 1.1, 14), Vector3(3, 1.1, 14)]:
 			_cylinder_collision(hub0, "TorchPoleBody", torch_pos, 0.14, 2.2)
+	# v0.3.6: hub houses/stall sit ON stone foundations, walls
+	# fully above ground (were flush/buried-looking).
+	var hub_f := main.get_node_or_null("KingdomHub")
+	if hub_f != null:
+		for child in hub_f.get_children():
+			if child is Node3D and child.get_node_or_null("Walls") != null:
+				child.position.y = 0.36
+				child.set_meta("building_base_y", 0.0)
+				child.set_meta("building_width", 5.4)
+				child.set_meta("building_depth", 4.6)
+				_box(child, "Foundation", Vector3(0, -0.7, 0),
+					Vector3(5.95, 1.4, 5.15),
+					_mat("castle_stone", Vector3(3, 1, 1),
+						Color(0.72, 0.68, 0.6)), true)
+			elif child.name in ["StallA", "StallARoof"]:
+				(child as Node3D).position.y += 0.22
+		var stall_a := hub_f.get_node_or_null("StallA") as Node3D
+		if stall_a != null:
+			_box(hub_f, "StallFoundation",
+				Vector3(stall_a.position.x, 0.11, stall_a.position.z),
+				Vector3(3.7, 0.22, 2.5),
+				_mat("castle_stone", Vector3(2, 1, 1),
+					Color(0.7, 0.66, 0.58)), true)
 	# Move the two west houses clear of the throne-hall entrance.
 	var hub := main.get_node_or_null("KingdomHub")
 	if hub != null:
 		for child in hub.get_children():
-			if child.name == "House" and child.position.x < -9.0:
+			if child is Node3D and child.get_node_or_null("Walls") != null and child.position.x < -9.0:
 				if child.position.z < 5.0:
-					child.position = Vector3(-14, 0, -18)
+					child.position = Vector3(-14, 0.36, -18)
 					child.rotation.y = deg_to_rad(24)
 				else:
-					child.position = Vector3(-15, 0, 18)
+					child.position = Vector3(-15, 0.36, 18)
 					child.rotation.y = deg_to_rad(96)
 	_retexture_walk(main)
 
@@ -463,7 +486,7 @@ func _retexture_walk(node: Node) -> void:
 			"Road":
 				mi.set_surface_override_material(0, _mat("dirt_road", Vector3(2, 80, 1)))
 			"HubPlaza":
-				mi.set_surface_override_material(0, _mat("cobble", Vector3(20, 20, 1), Color(0.64, 0.58, 0.5)))
+				mi.set_surface_override_material(0, _mat("cobble", Vector3(20, 20, 1), Color(0.78, 0.68, 0.54)))
 			"Walls":
 				mi.set_surface_override_material(0, _mat("plaster_timber", Vector3(2, 1.5, 1)))
 			"Roof":
@@ -521,32 +544,16 @@ func _retexture_walk(node: Node) -> void:
 
 
 func _upgrade_environment(main: Node3D) -> void:
+	# v0.3.6: DayNightCycle owns sky/ambient/fog outright. This
+	# used to swap in a fixed blue ProceduralSky + sky ambient +
+	# saturation 1.12 after the cycle's _ready, so title/intro
+	# rendered a different (pink-washed) environment and the
+	# cycle had to reclaim it every _apply. Tonemap only now.
 	var env_node := main.get_node_or_null(
 		"DayNightCycle/WorldEnvironment") as WorldEnvironment
 	if env_node == null or env_node.environment == null:
 		return
-	var env := env_node.environment
-	var sky := Sky.new()
-	var sky_material := ProceduralSkyMaterial.new()
-	sky_material.sky_top_color = Color(0.16, 0.42, 0.85)
-	sky_material.sky_horizon_color = Color(0.72, 0.85, 0.98)
-	sky_material.ground_bottom_color = Color(0.2, 0.3, 0.2)
-	sky_material.ground_horizon_color = Color(0.72, 0.85, 0.98)
-	sky_material.sun_angle_max = 24.0
-	sky_material.sun_curve = 0.08
-	sky.sky_material = sky_material
-	env.background_mode = Environment.BG_SKY
-	env.sky = sky
-	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	env.ambient_light_energy = 0.85
-	env.fog_enabled = true
-	env.fog_density = 0.0028
-	env.fog_sky_affect = 0.35
-	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
-	env.adjustment_enabled = true
-	env.adjustment_brightness = 1.04
-	env.adjustment_contrast = 1.07
-	env.adjustment_saturation = 1.12
+	env_node.environment.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 
 
 # ------------------------------------------------------------------
@@ -583,6 +590,13 @@ func _build_throne_hall(main: Node3D) -> void:
 	_box(hall, "WallNorth", Vector3(-34, 4.5, -13), Vector3(29, 9, 1.4), stone_side, true)
 	_box(hall, "WallSouth", Vector3(-34, 4.5, 13), Vector3(29, 9, 1.4), stone_side, true)
 	_box(hall, "WallWest", Vector3(-48, 4.5, 0), Vector3(1.4, 9, 27.4), stone, true)
+	# Stone skirting course: walls sit ON a plinth, never flush.
+	for skirt in [[Vector3(-19.55, 0.12, -8), Vector3(2.3, 0.85, 10.6)],
+			[Vector3(-19.55, 0.12, 8), Vector3(2.3, 0.85, 10.6)],
+			[Vector3(-34, 0.12, -13.45), Vector3(29.6, 0.85, 2.1)],
+			[Vector3(-34, 0.12, 13.45), Vector3(29.6, 0.85, 2.1)],
+			[Vector3(-48.45, 0.12, 0), Vector3(2.1, 0.85, 28)]]:
+		_box(hall, "HallSkirting", skirt[0], skirt[1], castle, true)
 	# Gold trim + battlements on the facade.
 	_box(hall, "FacadeTrim", Vector3(-19.1, 6.15, 0), Vector3(0.25, 0.35, 7.4), gold,
 		false, Vector3.ZERO, false)
@@ -620,6 +634,8 @@ func _build_throne_hall(main: Node3D) -> void:
 	# Corner towers with red cone roofs + flags (exterior castle).
 	for tower_pos in [Vector3(-20, 0, -14.5), Vector3(-20, 0, 14.5),
 			Vector3(-48, 0, -14.5), Vector3(-48, 0, 14.5)]:
+		_cyl(hall, "CastleTowerPlinth", tower_pos + Vector3(0, 0.05, 0),
+			3.55, 0.9, castle, -1.0, Vector3.ZERO, 14, true)
 		_cyl(hall, "CastleTower", tower_pos + Vector3(0, 7, 0), 3.1, 14,
 			castle, -1.0, Vector3.ZERO, 14, true)
 		_cyl(hall, "TowerCollar", tower_pos + Vector3(0, 14.1, 0), 3.5, 0.7,
@@ -1091,14 +1107,17 @@ func _build_exterior(main: Node3D) -> void:
 				Color(1.0, 0.75, 0.45), 1.0, 12.0)
 
 	# Second market stall, crates, barrels, well roof.
-	_box(world, "StallB", Vector3(-8.5, 1.0, 8), Vector3(3.2, 2.0, 2.0),
+	_box(world, "StallBFoundation", Vector3(-8.5, -0.28, 8),
+		Vector3(3.7, 1.0, 2.5),
+		_mat("castle_stone", Vector3(2, 1, 1), Color(0.7, 0.66, 0.58)), true)
+	_box(world, "StallB", Vector3(-8.5, 1.22, 8), Vector3(3.2, 2.0, 2.0),
 		_mat("wood_planks", Vector3(2, 1, 1)), true)
-	_box(world, "StallBRoof", Vector3(-8.5, 2.4, 8), Vector3(3.8, 0.16, 2.6),
+	_box(world, "StallBRoof", Vector3(-8.5, 2.62, 8), Vector3(3.8, 0.16, 2.6),
 		_mat("awning", Vector3(3, 2, 1), Color(0.52, 0.66, 1.05)), false,
 		Vector3(deg_to_rad(7), 0, 0))
 	for i in 6:
 		_sphere(world, "MarketFruit",
-			Vector3(-9.7 + (i % 3) * 1.1, 2.15, 7.5 + (i / 3) * 0.9), 0.3,
+			Vector3(-9.7 + (i % 3) * 1.1, 2.37, 7.5 + (i / 3) * 0.9), 0.3,
 			_flat([Color(0.9, 0.3, 0.2), Color(0.98, 0.7, 0.2),
 				Color(0.55, 0.85, 0.3)][i % 3]), Vector3.ONE, false)
 	for crate_pos in [Vector3(9.5, 0.45, 2.5), Vector3(10.4, 0.45, 3.4),
@@ -1127,7 +1146,7 @@ func _build_exterior(main: Node3D) -> void:
 	var hub := main.get_node_or_null("KingdomHub")
 	if hub != null:
 		for child in hub.get_children():
-			if child.name == "House":
+			if child is Node3D and child.get_node_or_null("Walls") != null:
 				_box(child, "Chimney", Vector3(1.7, 5.6, 0.8),
 					Vector3(0.8, 1.9, 0.8), _mat("stone_brick", Vector3(1, 2, 1)))
 				_box(child, "FlowerBox", Vector3(0, 1.55, -2.55),
@@ -1146,6 +1165,19 @@ func _build_exterior(main: Node3D) -> void:
 				Vector3(-22, 6, -116), Vector3(22, 6, -116)]:
 			_cylinder_collision(fortress, "FortressTowerBody",
 				tower_pos, 3.2, 12.0)
+			_cyl(fortress, "FortressTowerPlinth",
+				Vector3(tower_pos.x, 0.05, tower_pos.z), 3.65, 0.9,
+				_mat("castle_stone", Vector3(5, 1, 1), Color(0.5, 0.48, 0.56)),
+				-1.0, Vector3.ZERO, 14, true)
+		for skirt in [[Vector3(-13, 0.12, -88), Vector3(18.6, 0.85, 2.7)],
+				[Vector3(13, 0.12, -88), Vector3(18.6, 0.85, 2.7)],
+				[Vector3(0, 0.12, -116), Vector3(44.6, 0.85, 2.7)],
+				[Vector3(-22, 0.12, -102), Vector3(2.7, 0.85, 30.6)],
+				[Vector3(22, 0.12, -102), Vector3(2.7, 0.85, 30.6)],
+				[Vector3(0, 0.12, -112), Vector3(16.6, 0.85, 7.6)]]:
+			_box(fortress, "FortressSkirting", skirt[0], skirt[1],
+				_mat("castle_stone", Vector3(8, 1, 1), Color(0.5, 0.48, 0.56)),
+				true)
 		_banner(fortress, Vector3(-8, 8.6, -86.7), 0.0, true, 1.5)
 		_banner(fortress, Vector3(8, 8.6, -86.7), 0.0, true, 1.5)
 		_banner(fortress, Vector3(0, 9.6, -108.2), 0.0, true, 1.7)
@@ -1479,9 +1511,9 @@ func _upgrade_player_viewmodel(main: Node3D) -> void:
 		# v0.3.1 view-model sizing: sword/hand/shield scaled and
 		# placed like a proper FPS (see combat.gd rest poses) —
 		# the old 1.05 sword + close blue sleeve filled the screen.
-		sword.scale = Vector3.ONE * 0.9
+		sword.scale = Vector3.ONE * 1.0 # full longsword in hand
 		var sword_hand := CharacterVisuals.build_hand(sword_pivot, 1.0)
-		sword_hand.scale = Vector3.ONE * 0.85
+		sword_hand.scale = Vector3.ONE * 0.75
 	var shield_pivot := combat.get_node_or_null("ShieldPivot")
 	if shield_pivot != null:
 		var old_shield := shield_pivot.get_node_or_null("Shield")
@@ -1490,7 +1522,7 @@ func _upgrade_player_viewmodel(main: Node3D) -> void:
 			old_shield.queue_free()
 		var shield := CharacterVisuals.build_shield(
 			shield_pivot, Vector3.ZERO, Vector3.ZERO)
-		shield.scale = Vector3.ONE * 0.62
+		shield.scale = Vector3.ONE * 0.78 # heater shield, low-left partial
 		# Board built facing -Z (for TPP arms); flip it in the
 		# view-model so the emblem face reads in FPP, hand behind.
 		shield.rotation.y = PI

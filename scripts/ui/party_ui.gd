@@ -27,7 +27,7 @@ func setup(manager: Node) -> void:
 func _build() -> void:
 	_root = VBoxContainer.new()
 	_root.name = "PartyCards"
-	_root.position = Vector2(16, 342)
+	_root.position = Vector2(16, 322)
 	_root.add_theme_constant_override("separation", 6)
 	add_child(_root)
 
@@ -152,7 +152,7 @@ func _make_card(companion: Companion) -> PanelContainer:
 	style.border_color = companion.portrait_color
 	style.set_border_width_all(2)
 	style.set_corner_radius_all(8)
-	style.set_content_margin_all(7)
+	style.set_content_margin_all(5)
 	panel.add_theme_stylebox_override("panel", style)
 	panel.custom_minimum_size = Vector2(176, 0)
 

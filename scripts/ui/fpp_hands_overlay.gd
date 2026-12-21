@@ -130,7 +130,9 @@ func _poll_state() -> void:
 		if _main != null else null
 	if sheathe != null:
 		sheathed = bool(sheathe.get("is_sheathed"))
-	var base := HandState.EMPTY if sheathed else HandState.SWORD
+	# v0.3.6: no painted sword sprite — it overlapped ATK and
+	# doubled the 3D viewmodel. Goblet/fire states still show.
+	var base := HandState.EMPTY
 	if _state != base:
 		set_hand_state(base)
 	elif not _hand.visible and base != HandState.EMPTY:

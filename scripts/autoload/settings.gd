@@ -12,7 +12,7 @@ const CONFIG_PATH: String = "user://settings.cfg"
 const GRIPS: Array[String] = ["one_hand", "two_hand", "reverse"]
 const QUALITY_NAMES: Array[String] = ["Low", "Medium", "High", "Ultra"]
 ## Resolution scale per effective tier (Low/Medium/High/Ultra).
-const QUALITY_SCALE: Array[float] = [0.55, 0.65, 0.8, 1.0]
+const QUALITY_SCALE: Array[float] = [0.5, 0.62, 0.8, 1.0]
 
 ## -1 = Auto (FPS governor in PerfManager), 0 = Low, 1 = Medium,
 ## 2 = High, 3 = Ultra. Old saves (0/1/2) keep their meaning;
@@ -22,6 +22,7 @@ var quality: int = -1
 ## Start at Low: a weak phone must be smooth from the first
 ## frame; PerfManager's governor only steps UP on proven FPS.
 var auto_tier: int = 0
+var emergency_scale: float = 1.0 # governor rescue, <1 when FPS collapses
 ## 0 = unlimited, otherwise 30 / 60 / 120.
 var fps_limit: int = 60
 ## "fpp" or "tpp" — preferred camera, applied on spawn/load.
@@ -229,7 +230,7 @@ func apply_quality() -> void:
 	var tier := effective_tier()
 	var viewport := get_viewport()
 	if viewport != null:
-		viewport.scaling_3d_scale = QUALITY_SCALE[tier]
+		viewport.scaling_3d_scale = QUALITY_SCALE[tier] * emergency_scale
 		# MSAA is a phone killer in Compatibility; only the manual
 		# Ultra (desktop) tier pays for it.
 		viewport.msaa_3d = Viewport.MSAA_2X if tier >= 3 \

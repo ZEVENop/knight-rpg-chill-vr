@@ -273,7 +273,7 @@ const BAT_VISIBLE := [9, 11, 14, 14]
 # Moon sits at player + (-30, ~78, -165); this is the same axis
 # at ~56 m, so the bat circle stays centred on the moon disc
 # wherever the player stands (the moon follows the player too).
-const BAT_ANCHOR_OFFSET := Vector3(-9.0, 23.0, -51.0)
+const BAT_ANCHOR_OFFSET := Vector3(-7.8, 19.2, -55.5) # moon axis at ~56m; +8.4*elevation in _update_flock
 
 const FLOCK_SHADER := """
 shader_type spatial;
@@ -546,7 +546,12 @@ func _update_flock(delta: float) -> void:
 		var player := get_tree().get_first_node_in_group("player") \
 			as Node3D
 		if player != null:
-			var target := player.global_position + BAT_ANCHOR_OFFSET
+			var elev := 0.0
+			var cycle := get_tree().get_first_node_in_group("day_night")
+			if cycle != null and cycle.has_method("get_moon_elevation"):
+				elev = float(cycle.get_moon_elevation())
+			var target := player.global_position + BAT_ANCHOR_OFFSET \
+				+ Vector3(0, 8.4 * elev, 0)
 			if not _bat_center_init \
 					or _bat_center.distance_to(target) > 40.0:
 				_bat_center = target
@@ -583,7 +588,7 @@ func _darkness() -> float:
 
 func _apply_quality() -> void:
 	var tier := Settings.effective_tier()
-	_rain.amount = [50, 90, 160, 260][tier]
+	_rain.amount = [30, 55, 90, 140][tier]
 	if _birds != null:
 		_birds.multimesh.visible_instance_count = BIRD_VISIBLE[tier]
 		_bats.multimesh.visible_instance_count = BAT_VISIBLE[tier]

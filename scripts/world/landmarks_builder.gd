@@ -546,7 +546,7 @@ func _build_castle_vista() -> void:
 	# Cobblestone path up the fortress road + flanking tall pines,
 	# so the castle/moon vista is framed like the reference frame.
 	var cobble := _named_mat("cobble", Vector3(3, 26, 1),
-		Color(0.62, 0.64, 0.74))
+		Color(0.66, 0.62, 0.55))
 	_box(vista, "CastlePath", Vector3(0, 0.015, -58), Vector3(5.2, 0.05, 52),
 		cobble, Vector3.ZERO, 170.0)
 	_build_castle_approach(vista, dark, window)
@@ -570,7 +570,7 @@ func _build_castle_approach(vista: Node3D, dark: Material,
 	approach.name = "DarkCastleApproach"
 	vista.add_child(approach)
 	var cobble := _named_mat("cobble", Vector3(3, 10, 1),
-		Color(0.58, 0.60, 0.70))
+		Color(0.62, 0.59, 0.52))
 	var rock := _named_mat("rock", Vector3(4, 3, 1),
 		Color(0.45, 0.47, 0.58))
 	var route := [Vector3(-3, 0, -70), Vector3(-16, 0, -74),
@@ -661,6 +661,9 @@ func _build_castle_approach(vista: Node3D, dark: Material,
 			[-43.0, -135.0, 0.9]]:
 		var hx: float = house_data[0]
 		var hz: float = house_data[1]
+		_box(approach, "CastleCityPlinth", Vector3(hx, 0.12, hz),
+			Vector3(6.1, 0.85, 5.6), rock,
+			Vector3(0, float(house_data[2]), 0), 220.0)
 		_box(approach, "CastleCityHouse", Vector3(hx, 2.2, hz),
 			Vector3(5.5, 4.4, 5.0), dark,
 			Vector3(0, float(house_data[2]), 0), 220.0)
@@ -674,6 +677,8 @@ func _build_castle_approach(vista: Node3D, dark: Material,
 				Vector3(hx + 2.2, wy, hz + 1.2), Vector3(0.16, 0.8, 0.55),
 				window, Vector3.ZERO, 220.0)
 	# Gatehouse protruding west from KeepShoulderL (face x=-23).
+	_box(approach, "GatehousePlinth", Vector3(-25.5, 0.55, -118),
+		Vector3(5.7, 1.9, 8.7), rock, Vector3.ZERO, 200.0)
 	_box(approach, "CastleGatehouse", Vector3(-25.5, 3.0, -118),
 		Vector3(5.0, 6.0, 8.0), dark, Vector3.ZERO, 200.0)
 	_collide(approach, Vector3(-25.5, 3.0, -118),

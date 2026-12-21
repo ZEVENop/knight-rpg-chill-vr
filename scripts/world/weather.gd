@@ -66,7 +66,7 @@ func _build_fog() -> void:
 		var pos: Vector3 = spot[0]
 		var radius: float = spot[1]
 		var material := StandardMaterial3D.new()
-		material.albedo_color = Color(0.82, 0.86, 0.92, 0.16)
+		material.albedo_color = Color(0.82, 0.86, 0.92, 0.09)
 		material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 		material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 		material.no_depth_test = false
@@ -82,7 +82,7 @@ func _build_fog() -> void:
 		patch.position = pos
 		patch.scale = Vector3(1.25, 0.16, 0.8)
 		patch.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		patch.visibility_range_end = 75.0
+		patch.visibility_range_end = 55.0
 		patch.visibility_range_end_margin = 20.0
 		# Alternate patches are quality decor (hidden on Low).
 		if i % 2 == 1:
@@ -239,7 +239,9 @@ func gust_at(pos: Vector3) -> void:
 
 func _apply_quality() -> void:
 	var tier := Settings.effective_tier()
-	_precip.amount = [48, 90, 150, 220][tier]
+	_precip.amount = 1
+	_precip.emitting = false
+	_precip.visible = false # v0.3.6: WeatherSystem owns rain
 	for emitter in _wind_emitters:
 		emitter.amount = [8, 16, 28, 42][tier]
 	_gust_emitter.amount = [12, 24, 40, 60][tier]

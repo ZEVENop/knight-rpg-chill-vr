@@ -117,9 +117,20 @@ func _house(parent: Node, pos: Vector3, yaw: float, width: float,
 		sign: String = "") -> Node3D:
 	var house := Node3D.new()
 	house.name = "VillageHouse"
+	# v0.3.6: walls sit ON a visible stone foundation (top at
+	# ground+0.36), never buried flush into the dirt where the
+	# wall base vanished and houses read sunk to the roof.
+	pos.y = ground_height_at(pos) + 0.36
 	house.position = pos
 	house.rotation.y = yaw
+	house.set_meta("building_base_y", pos.y - 0.36)
+	house.set_meta("building_width", width)
+	house.set_meta("building_depth", depth)
 	parent.add_child(house)
+	art._box(house, "Foundation", Vector3(0, -0.7, 0),
+		Vector3(width + 0.55, 1.4, depth + 0.55),
+		art._mat("castle_stone", Vector3(3, 1, 1), Color(0.72, 0.68, 0.6)),
+		true)
 	var wall := art._mat("plaster_timber", Vector3(2.4, 1.6, 1), wall_tint)
 	art._box(house, "Walls", Vector3(0, 1.65, 0), Vector3(width, 3.3, depth),
 		wall, true)
@@ -156,7 +167,7 @@ func _house(parent: Node, pos: Vector3, yaw: float, width: float,
 	art._box(house, "Chimney", Vector3(width * 0.3, 5.2, 0.4),
 		Vector3(0.75, 1.8, 0.75), art._mat("stone_brick", Vector3(1, 2, 1)),
 		true)
-	art._box(house, "Step", Vector3(0, 0.12, -depth * 0.5 - 0.55),
+	art._box(house, "Step", Vector3(0, -0.24, -depth * 0.5 - 0.62),
 		Vector3(1.7, 0.24, 1.0), art._mat("cobble", Vector3(2, 1, 1)), true)
 	if sign != "":
 		art._box(house, "SignBoard", Vector3(0, 2.85, -depth * 0.5 - 0.28),
@@ -170,9 +181,17 @@ func _stall(parent: Node, pos: Vector3, yaw: float, awning_tint: Color,
 		sign: String) -> Node3D:
 	var stall := Node3D.new()
 	stall.name = "MarketStall"
+	pos.y = ground_height_at(pos) + 0.22
 	stall.position = pos
 	stall.rotation.y = yaw
+	stall.set_meta("building_base_y", pos.y - 0.22)
+	stall.set_meta("building_width", 3.8)
+	stall.set_meta("building_depth", 2.4)
 	parent.add_child(stall)
+	art._box(stall, "Foundation", Vector3(0, -0.5, 0),
+		Vector3(4.1, 1.0, 2.7),
+		art._mat("castle_stone", Vector3(2, 1, 1), Color(0.7, 0.66, 0.58)),
+		true)
 	art._box(stall, "Counter", Vector3(0, 0.95, 0), Vector3(3.4, 1.9, 1.9),
 		art._mat("wood_planks", Vector3(2, 1, 1)), true)
 	# Side + back panels: the booth is a closed solid, so the
@@ -262,7 +281,7 @@ func _build_emberford(world: Node3D) -> void:
 	village.name = "EmberfordVillage"
 	world.add_child(village)
 	# Dirt plaza + paths.
-	art._cyl(village, "EmberfordPlaza", Vector3(0, -0.015, 150), 13.0, 0.04,
+	art._cyl(village, "EmberfordPlaza", Vector3(0, 0.0, 150), 13.0, 0.04,
 		art._mat("dirt_road", Vector3(10, 10, 1), Color(0.9, 0.84, 0.72)),
 		-1.0, Vector3.ZERO, 28, false, false)
 	# Well at the plaza heart.
@@ -335,8 +354,8 @@ func _build_emberford(world: Node3D) -> void:
 	_fence_run(village, Vector3(21, 0, 138), Vector3(21, 0, 164))
 	# Wheat fields east + west (MultiMesh cones, one draw call each).
 	for field_center in [Vector3(-30, 0, 152), Vector3(31, 0, 154)]:
-		art._box(village, "FieldSoil", field_center + Vector3(0, 0.02, 0),
-			Vector3(17, 0.06, 21),
+		art._box(village, "FieldSoil", field_center + Vector3(0, -0.002, 0),
+			Vector3(17, 0.04, 21),
 			art._mat("dirt_road", Vector3(6, 8, 1), Color(0.72, 0.55, 0.38)),
 			false, Vector3.ZERO, false)
 		var transforms: Array = []
@@ -398,7 +417,7 @@ func _build_willowmere(world: Node3D) -> void:
 	var village := Node3D.new()
 	village.name = "WillowmereHamlet"
 	world.add_child(village)
-	art._cyl(village, "WillowmerePlaza", Vector3(-27, -0.015, 82), 10.5, 0.04,
+	art._cyl(village, "WillowmerePlaza", Vector3(-27, 0.0, 82), 10.5, 0.04,
 		art._mat("dirt_road", Vector3(8, 8, 1), Color(0.86, 0.8, 0.68)),
 		-1.0, Vector3.ZERO, 26, false, false)
 	_house(village, Vector3(-36, 0, 74), deg_to_rad(55), 6.0, 5.2,
@@ -539,6 +558,8 @@ func _build_capital_gates(world: Node3D) -> void:
 	world.add_child(gates)
 	var stone := art._mat("castle_stone", Vector3(8, 3, 1))
 	for side in [-1.0, 1.0]:
+		art._box(gates, "GateWallPlinth", Vector3(side * 13.5, 0.1, 24),
+			Vector3(19.5, 0.9, 2.8), stone, true)
 		art._box(gates, "GateWall", Vector3(side * 13.5, 3.2, 24),
 			Vector3(19, 6.4, 2.2), stone, true)
 		art._box(gates, "GateWallTop", Vector3(side * 13.5, 6.75, 24),
@@ -547,6 +568,8 @@ func _build_capital_gates(world: Node3D) -> void:
 			art._box(gates, "Battlement",
 				Vector3(side * (6.2 + i * 2.6), 7.55, 24),
 				Vector3(1.3, 0.95, 2.4), stone)
+		art._cyl(gates, "GateTowerPlinth", Vector3(side * 5.2, 0.05, 24),
+			2.7, 0.9, stone, 2.55, Vector3.ZERO, 14, true)
 		art._cyl(gates, "GateTower", Vector3(side * 5.2, 5.0, 24), 2.3, 10.0,
 			art._mat("castle_stone", Vector3(5, 5, 1)), 2.05,
 			Vector3.ZERO, 14, true)
@@ -625,6 +648,9 @@ func _build_pois(world: Node3D) -> void:
 	tower.name = "Watchtower"
 	tower.position = Vector3(34, 0, 70)
 	pois.add_child(tower)
+	art._cyl(tower, "TowerPlinth", Vector3(0, 0.05, 0), 2.9, 0.9,
+		art._mat("castle_stone", Vector3(4, 1, 1), Color(0.72, 0.68, 0.6)),
+		2.7, Vector3.ZERO, 14, true)
 	art._cyl(tower, "TowerBody", Vector3(0, 4.5, 0), 2.5, 9.0,
 		art._mat("castle_stone", Vector3(5, 5, 1)), 2.15, Vector3.ZERO, 14, true)
 	art._cyl(tower, "TowerTop", Vector3(0, 9.45, 0), 3.0, 0.9,
@@ -966,12 +992,12 @@ func _giant_mushroom(parent: Node, pos: Vector3, scale_factor: float,
 	parent.add_child(shroom)
 	var s := scale_factor
 	art._cyl(shroom, "MushroomStem", Vector3(0, 2.3 * s, 0), 0.95 * s,
-		4.6 * s, art._flat(Color(0.93, 0.86, 0.72), 0.35), 0.62 * s,
+		4.6 * s, art._flat(Color(0.78, 0.72, 0.62), 0.05), 0.62 * s,
 		Vector3.ZERO, 12, true)
 	art._sphere(shroom, "MushroomCap", Vector3(0, 4.75 * s, 0), 2.7 * s,
-		art._flat(cap_color, 0.95), Vector3(1, 0.46, 1))
+		art._flat(cap_color, 0.28), Vector3(1, 0.46, 1))
 	art._cyl(shroom, "MushroomGills", Vector3(0, 4.35 * s, 0), 2.15 * s,
-		0.35 * s, art._flat(Color(0.98, 0.8, 0.95), 0.8), 1.5 * s,
+		0.35 * s, art._flat(Color(0.66, 0.58, 0.7), 0.18), 1.5 * s,
 		Vector3.ZERO, 14, false, false)
 	for i in 7:
 		var angle := rng.randf_range(0, TAU)
@@ -981,7 +1007,7 @@ func _giant_mushroom(parent: Node, pos: Vector3, scale_factor: float,
 			Vector3(cos(angle) * 2.7 * s * frac, spot_y,
 				sin(angle) * 2.7 * s * frac),
 			rng.randf_range(0.28, 0.5) * s,
-			art._flat(Color(1, 0.98, 0.95), 0.7), Vector3(1, 0.4, 1), false)
+			art._flat(Color(0.92, 0.9, 0.86), 0.15), Vector3(1, 0.4, 1), false)
 
 
 func _face_tree(parent: Node, pos: Vector3, yaw: float) -> void:
@@ -1028,8 +1054,8 @@ func _build_mushroom_forest(world: Node3D) -> void:
 	forest.name = "MushroomForest"
 	world.add_child(forest)
 	# Violet-tinted forest floor.
-	art._cyl(forest, "MushroomForestFloor", Vector3(53, 0.01, 96), 23.0, 0.04,
-		art._mat("grass", Vector3(16, 16, 1), Color(0.62, 0.58, 1.05)),
+	art._cyl(forest, "MushroomForestFloor", Vector3(53, -0.01, 96), 23.0, 0.04,
+		art._mat("grass", Vector3(16, 16, 1), Color(0.55, 0.58, 0.72)),
 		-1.0, Vector3.ZERO, 30, false, false)
 	# Orange-lit winding path from the north road into the forest.
 	var path_points := [Vector3(4, 0, 96), Vector3(12, 0, 93),
@@ -1055,8 +1081,8 @@ func _build_mushroom_forest(world: Node3D) -> void:
 		["Glowing Mushroom Forest →", "↑ Willowmere"])
 	# Giant glowing spotted mushrooms (kept clear of the outpost,
 	# the path and the eastern overlook plateau).
-	var cap_colors := [Color(0.62, 0.3, 0.98), Color(0.95, 0.28, 0.34),
-		Color(0.45, 0.4, 1.0), Color(0.85, 0.32, 0.85)]
+	var cap_colors := [Color(0.42, 0.3, 0.62), Color(0.5, 0.3, 0.48),
+		Color(0.36, 0.34, 0.6), Color(0.46, 0.32, 0.58)]
 	var giants := [[38, 106, 1.25], [68, 96, 1.45], [38, 84, 1.1],
 		[64, 82, 1.3], [70, 112, 1.2], [36, 98, 0.95], [60, 90, 1.0],
 		[44, 114, 1.05], [54, 102, 0.85]]
@@ -1085,8 +1111,8 @@ func _build_mushroom_forest(world: Node3D) -> void:
 			basis.scaled(Vector3(s, s, s)), pos + Vector3(0, 0.35 * s, 0)))
 		cap_transforms.append(Transform3D(
 			basis.scaled(Vector3(s, s * 0.55, s)), pos + Vector3(0, 0.78 * s, 0)))
-		cap_colors_small.append([Color(0.75, 0.45, 1.0), Color(0.4, 0.65, 1.0),
-			Color(1.0, 0.5, 0.75), Color(0.45, 0.95, 0.9)][i % 4])
+		cap_colors_small.append([Color(0.38, 0.3, 0.56), Color(0.3, 0.38, 0.56),
+			Color(0.44, 0.32, 0.5), Color(0.3, 0.48, 0.47)][i % 4])
 	for i in 130:
 		var pos := Vector3(rng.randf_range(34, 72), 0.32, rng.randf_range(76, 116))
 		if pos.distance_to(Vector3(48, 0, 88)) < 7.5:
@@ -1094,8 +1120,8 @@ func _build_mushroom_forest(world: Node3D) -> void:
 		flower_transforms.append(Transform3D(Basis.from_euler(
 			Vector3(0, rng.randf_range(0, TAU), 0)).scaled(
 			Vector3.ONE * rng.randf_range(0.8, 1.5)), pos))
-		flower_colors.append([Color(0.35, 0.6, 1.0), Color(0.45, 0.9, 1.0),
-			Color(0.65, 0.5, 1.0)][i % 3])
+		flower_colors.append([Color(0.3, 0.48, 0.78), Color(0.36, 0.68, 0.78),
+			Color(0.5, 0.4, 0.78)][i % 3])
 	var glow_mat := StandardMaterial3D.new()
 	glow_mat.vertex_color_use_as_albedo = true
 	glow_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
@@ -1126,11 +1152,11 @@ func _build_mushroom_forest(world: Node3D) -> void:
 		flower_colors)
 	# Purple/blue ambience (tier 2, three lights max).
 	art._torch_light(forest, Vector3(48, 4.5, 102),
-		Color(0.62, 0.4, 1.0), 1.25, 17.0, 2)
+		Color(0.55, 0.42, 0.85), 0.65, 15.0, 2)
 	art._torch_light(forest, Vector3(62, 4.5, 90),
-		Color(0.35, 0.55, 1.0), 1.15, 16.0, 2)
+		Color(0.38, 0.52, 0.85), 0.6, 14.0, 2)
 	art._torch_light(forest, Vector3(39, 4.0, 91),
-		Color(0.75, 0.45, 1.0), 1.05, 14.0, 2)
+		Color(0.62, 0.45, 0.85), 0.55, 13.0, 2)
 	# Monster camp in the east of the forest.
 	_camp(forest, Vector3(70, 0, 108))
 	art._label(forest, "Glowing Mushroom Forest", Vector3(53, 9.5, 98),
@@ -1139,15 +1165,15 @@ func _build_mushroom_forest(world: Node3D) -> void:
 	var outpost := Node3D.new()
 	outpost.name = "MushroomOutpost"
 	forest.add_child(outpost)
-	art._cyl(outpost, "OutpostPlaza", Vector3(48, -0.015, 88), 8.5, 0.04,
-		art._mat("dirt_road", Vector3(7, 7, 1), Color(0.92, 0.8, 0.95)),
+	art._cyl(outpost, "OutpostPlaza", Vector3(48, 0.01, 88), 8.5, 0.04,
+		art._mat("dirt_road", Vector3(7, 7, 1), Color(0.88, 0.78, 0.66)),
 		-1.0, Vector3.ZERO, 24, false, false)
 	_house(outpost, Vector3(40.5, 0, 91), deg_to_rad(-90), 5.2, 4.6,
-		Color(0.96, 0.92, 1.0), Color(0.58, 0.34, 1.05), "Spore Cottage")
+		Color(0.96, 0.92, 1.0), Color(0.45, 0.32, 0.62), "Spore Cottage")
 	_house(outpost, Vector3(55.5, 0, 91), deg_to_rad(90), 5.2, 4.6,
-		Color(0.93, 0.9, 0.98), Color(0.68, 0.38, 1.1))
+		Color(0.9, 0.87, 0.92), Color(0.52, 0.36, 0.66))
 	_house(outpost, Vector3(48, 0, 79.5), deg_to_rad(180), 5.6, 4.8,
-		Color(0.97, 0.93, 0.9), Color(0.5, 0.42, 1.12), "Sage's Hut")
+		Color(0.97, 0.93, 0.9), Color(0.42, 0.38, 0.64), "Sage's Hut")
 	# Fire pit at the plaza heart.
 	art._cyl(outpost, "OutpostFirePit", Vector3(48, 0.24, 88), 0.95, 0.48,
 		art._mat("rock", Vector3(3, 1, 1)), 0.78, Vector3.ZERO, 12, true)
@@ -1165,7 +1191,7 @@ func _build_mushroom_forest(world: Node3D) -> void:
 		if seat_body != null:
 			seat_body.rotation = log_seat.rotation
 	_stall(outpost, Vector3(52.8, 0, 84.2), deg_to_rad(-140),
-		Color(0.62, 0.4, 1.15), "Spore & Magic")
+		Color(0.5, 0.38, 0.72), "Spore & Magic")
 	for i in 4:
 		art._sphere(outpost, "GlowPotion",
 			Vector3(52.2 + (i % 2) * 0.7, 2.05, 83.6 + (i / 2) * 0.7),
@@ -1210,13 +1236,13 @@ func _build_mountain_town(world: Node3D) -> void:
 	# Path west from the capital road, north of the throne hall.
 	_path_segments(town, [Vector3(-6, 0, 19), Vector3(-20, 0, 19.5),
 		Vector3(-34, 0, 18.5), Vector3(-49, 0, 18)], 3.8,
-		art._mat("cobble", Vector3(10, 2, 1), Color(0.9, 0.92, 0.98)),
+		art._mat("cobble", Vector3(10, 2, 1), Color(0.82, 0.76, 0.66)),
 		"StonepeakPath")
 	_signpost(town, Vector3(-46, 0, 21.6),
 		["← Stonepeak Town", "Capital →"])
 	# Three stone terraces rising to the west.
 	var terrace_stone := art._mat("castle_stone", Vector3(12, 2, 1),
-		Color(0.82, 0.86, 0.95))
+		Color(0.74, 0.7, 0.64))
 	art._box(town, "TerraceLow", Vector3(-64, 0.3, 18), Vector3(28, 0.6, 24),
 		terrace_stone, true)
 	art._box(town, "TerraceMid", Vector3(-67, 0.7, 18), Vector3(20, 1.4, 21),
@@ -1246,11 +1272,11 @@ func _build_mountain_town(world: Node3D) -> void:
 		Vector3(4.1, 0.25, 4.6), Vector3(0, 0, -atan2(0.89, 4.0)))
 	# Stone houses, grey walls, blue/grey roofs.
 	var stone_wall := Color(0.78, 0.8, 0.86)
-	var blue_roof := Color(0.42, 0.58, 1.1)
+	var blue_roof := Color(0.36, 0.46, 0.66)
 	var grey_roof := Color(0.5, 0.54, 0.62)
-	_house(town, Vector3(-71, 2.2, 12.5), deg_to_rad(-90), 6.2, 5.4,
+	_house(town, Vector3(-71, 2.2, 13.3), deg_to_rad(-90), 6.2, 5.4,
 		stone_wall, blue_roof, "Stonepeak Inn")
-	_house(town, Vector3(-71, 2.2, 23.5), deg_to_rad(-90), 5.8, 5.0,
+	_house(town, Vector3(-71, 2.2, 22.7), deg_to_rad(-90), 5.8, 5.0,
 		Color(0.82, 0.84, 0.88), grey_roof)
 	_house(town, Vector3(-60, 1.4, 10.5), deg_to_rad(180), 5.8, 5.0,
 		stone_wall, blue_roof)
@@ -1264,7 +1290,7 @@ func _build_mountain_town(world: Node3D) -> void:
 	# Stall south of the ramp corridor (z=18 must stay clear
 	# from the low ramp through to the high terrace).
 	_stall(town, Vector3(-52.5, 0.6, 23), deg_to_rad(-90),
-		Color(0.45, 0.55, 0.95), "Stonepeak Smithy")
+		Color(0.42, 0.5, 0.72), "Stonepeak Smithy")
 	art._box(town, "StonepeakForge", Vector3(-55.2, 1.35, 15.2),
 		Vector3(1.6, 1.5, 1.3), art._mat("stone_brick", Vector3(2, 2, 1)), true)
 	art._box(town, "StonepeakForgeFire", Vector3(-55.2, 1.7, 14.5),
@@ -1385,6 +1411,9 @@ func _gate_towers(parent: Node, left: Vector3, right: Vector3,
 		sign_text: String, sign_pos: Vector3) -> void:
 	var wood := art._mat("wood_planks", Vector3(3, 4, 1), Color(0.78, 0.62, 0.45))
 	for tower_pos in [left, right]:
+		art._cyl(parent, "GateTowerPlinth", tower_pos + Vector3(0, 0.0, 0),
+			1.9, 0.8, art._mat("castle_stone", Vector3(3, 1, 1),
+			Color(0.72, 0.68, 0.6)), 1.75, Vector3.ZERO, 12, true)
 		art._cyl(parent, "GateTower", tower_pos + Vector3(0, 2.75, 0), 1.55, 5.5,
 			wood, 1.35, Vector3.ZERO, 12, true)
 		art._cyl(parent, "GateTowerRoof", tower_pos + Vector3(0, 6.4, 0),
@@ -1477,6 +1506,13 @@ func _build_dungeon(world: Node3D) -> void:
 		Vector3(3, 5, 1), stone, true)
 	art._box(dungeon, "DungeonWallSouthE", Vector3(41.5, 2.5, -85),
 		Vector3(23, 5, 1), stone, true)
+	for skirt in [[Vector3(38, 0.12, -99.35), Vector3(30.6, 0.85, 0.7)],
+			[Vector3(53.35, 0.12, -92), Vector3(0.7, 0.85, 15.6)],
+			[Vector3(22.65, 0.12, -92), Vector3(0.7, 0.85, 15.6)],
+			[Vector3(24.5, 0.12, -84.65), Vector3(3.4, 0.85, 0.7)],
+			[Vector3(41.5, 0.12, -84.65), Vector3(23.4, 0.85, 0.7)]]:
+		art._box(dungeon, "DungeonSkirting", skirt[0], skirt[1],
+			dark_stone, true)
 	art._box(dungeon, "DungeonEntranceLintel", Vector3(28, 4.4, -85),
 		Vector3(4.4, 1.2, 1.1), stone, true)
 	# Partial roof slabs + beams (centre strip open for light/camera).

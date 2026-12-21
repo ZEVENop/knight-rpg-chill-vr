@@ -100,7 +100,7 @@ func _ready() -> void:
 	_cam_yaw_target = rotation.y
 	_yaw_target = rotation.y
 	_model_yaw = rotation.y
-	camera.far = 280.0
+	camera.far = 420.0
 	camera.near = 0.08
 	input_provider.register_controllers(left_controller, right_controller)
 	interactor.setup(self)

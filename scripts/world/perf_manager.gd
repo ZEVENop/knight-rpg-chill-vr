@@ -23,20 +23,20 @@ extends Node
 ## Created and owned by main.gd; talks to Settings for tier values.
 
 ## Effective-tier tables, indexed 0 Low / 1 Medium / 2 High / 3 Ultra.
-const LIGHT_CAP: Array[int] = [3, 4, 5, 6]
-const LIGHT_RANGE: Array[float] = [26.0, 34.0, 44.0, 60.0]
+const LIGHT_CAP: Array[int] = [2, 3, 4, 6]
+const LIGHT_RANGE: Array[float] = [20.0, 28.0, 38.0, 55.0]
 const ACTOR_SLEEP_RANGE: Array[float] = [34.0, 46.0, 60.0, 80.0]
-const BIG_MESH_RANGE: Array[float] = [55.0, 68.0, 85.0, 110.0]
+const BIG_MESH_RANGE: Array[float] = [42.0, 55.0, 72.0, 100.0]
 const LABEL_RANGE: Array[float] = [18.0, 24.0, 32.0, 45.0]
 ## Smallest mesh (max dimension, metres) that still casts a shadow.
 ## 5.5k casters were submitting to the shadow pass every frame.
 const SHADOW_MIN_SIZE: Array[float] = [999.0, 999.0, 999.0, 1.2] # casters only on Ultra
 const SWEEP_SECONDS: float = 0.25
-const REGISTRY_SECONDS: float = 2.0
+const REGISTRY_SECONDS: float = 10.0 # was 2s: full 13k-node walk = CPU spike
 ## Auto governor: evaluate over a window, then cool down so tier
 ## changes never oscillate frame to frame.
-const AUTO_WINDOW: float = 1.2
-const AUTO_COOLDOWN: float = 5.0
+const AUTO_WINDOW: float = 0.8
+const AUTO_COOLDOWN: float = 2.5
 const AUTO_UP_COOLDOWN: float = 12.0
 
 var _world: Node3D
@@ -445,8 +445,10 @@ func _clamp_camera_far() -> void:
 ## steps it up (never above High automatically — Ultra is a manual
 ## choice). Target follows the FPS limit (30 limit => 30 target).
 func _update_auto_governor(delta: float) -> void:
-	if Settings.quality >= 0:
-		return
+	# Manual tiers are respected for tier choice, but a collapse
+	# to single-digit FPS (user screenshot: FPS 2) triggers an
+	# emergency resolution rescue regardless of tier.
+	var manual := Settings.quality >= 0
 	if _auto_cooldown > 0.0:
 		_auto_cooldown -= delta
 		_auto_window_time = 0.0
@@ -463,7 +465,20 @@ func _update_auto_governor(delta: float) -> void:
 	if Settings.fps_limit > 0:
 		target = float(Settings.fps_limit)
 	var auto_max := 1 if OS.has_feature("mobile") else 2
-	if fps < target * 0.88 and Settings.auto_tier > 0:
+	if fps < 20.0 and (manual or Settings.auto_tier == 0):
+		# Already at the floor tier (or manual): cut resolution
+		# in steps until frames recover. Smoothness is #1.
+		var next_scale := 0.8 if Settings.emergency_scale > 0.85 else 0.65
+		if fps < 12.0:
+			next_scale = 0.55
+		if next_scale < Settings.emergency_scale:
+			Settings.emergency_scale = next_scale
+			_auto_cooldown = AUTO_COOLDOWN
+			Settings.apply_quality()
+	elif fps >= 45.0 and Settings.emergency_scale < 1.0:
+		Settings.emergency_scale = 1.0
+		Settings.apply_quality()
+	if not manual and fps < target * 0.88 and Settings.auto_tier > 0:
 		# Very slow (the 5-17 FPS phone report): drop two tiers
 		# at once instead of crawling down one window at a time.
 		Settings.auto_tier = maxi(0, Settings.auto_tier
@@ -473,7 +488,7 @@ func _update_auto_governor(delta: float) -> void:
 		Settings.apply_quality()
 		_apply_big_mesh_ranges()
 		_culling_sweep()
-	elif fps >= target - 1.0 and Settings.auto_tier < auto_max \
+	elif not manual and fps >= target - 1.0 and Settings.auto_tier < auto_max \
 			and Engine.max_fps != 0:
 		# Step up only on sustained, cap-proven headroom: two
 		# consecutive full-FPS windows, then a long cooldown.

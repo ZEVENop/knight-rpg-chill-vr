@@ -167,16 +167,10 @@ func setup(data: Dictionary, manager: Node) -> void:
 	_label.name = "NameLabel"
 	_label.text = display_name
 	_label.position = Vector3(0, 2.08, 0)
-	_label.font_size = 40
-	_label.pixel_size = 0.0034
-	_label.visibility_range_end = 9.0
-	_label.visibility_range_end_margin = 2.0
-	_label.modulate = Color(1, 0.92, 0.7)
-	_label.outline_size = 8
-	_label.outline_modulate = Color(0, 0, 0, 0.75)
-	_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	_label.no_depth_test = false
 	add_child(_label)
+	# v0.3.6: companion plates use the shared small Nameplate
+	# style/update (was raw 40pt/0.0034, HUD-sized up close).
+	Nameplate.style(_label)
 
 	_hp_bar = HealthBar3D.new()
 	_hp_bar.position = Vector3(0, 1.94, 0)
@@ -354,19 +348,30 @@ func _physics_process(delta: float) -> void:
 		if _attack_cooldown <= 0.0 and dist <= attack_range:
 			attack_target(_target)
 	elif recruited and command in ["follow", "attack"] and player != null:
-		var slot_pos := _formation_position(player)
-		var to_slot := slot_pos - global_position
-		to_slot.y = 0.0
-		var dist := to_slot.length()
-		if dist > 0.7:
-			desired = to_slot.normalized()
-			# Match the player's pace, sprint to catch up.
-			speed = move_speed if dist < 5.0 else move_speed * 1.9
+		if global_position.distance_to(player.global_position) < 1.9:
+			# Separation wins over formation: back out of the
+			# player's face/camera instead of crowding it.
+			desired = (global_position - player.global_position)
+			desired.y = 0.0
+			if desired.length() < 0.05:
+				desired = Basis(Vector3.UP, player.rotation.y) * Vector3(-1, 0, 1)
+			desired = desired.normalized()
+			speed = move_speed * 1.3
 			_face_toward(global_position + desired, delta, 8.0)
-		elif player != null:
-			_face_toward(player.global_position
-				+ Basis(Vector3.UP, player.rotation.y) * Vector3(0, 0, -6),
-				delta, 3.0)
+		if desired == Vector3.ZERO:
+			var slot_pos := _formation_position(player)
+			var to_slot := slot_pos - global_position
+			to_slot.y = 0.0
+			var dist := to_slot.length()
+			if dist > 0.7:
+				desired = to_slot.normalized()
+				# Match the player's pace, sprint to catch up.
+				speed = move_speed if dist < 5.0 else move_speed * 1.9
+				_face_toward(global_position + desired, delta, 8.0)
+			elif player != null:
+				_face_toward(player.global_position
+					+ Basis(Vector3.UP, player.rotation.y) * Vector3(0, 0, -6),
+					delta, 3.0)
 	elif not recruited:
 		desired = _idle_wander(delta)
 		speed = 1.1
@@ -379,12 +384,18 @@ func _physics_process(delta: float) -> void:
 	_apply_gravity(delta)
 	move_and_slide()
 	_animate(delta, player)
+	# v0.3.6: companion must not fill/block the camera when
+	# formation crosses the TPP camera or crowds the player.
+	var cam := get_viewport().get_camera_3d()
+	if cam != null and _model != null:
+		_model.visible = cam.global_position.distance_to(
+			global_position + Vector3(0, 1.2, 0)) > 2.2
 	_label_timer -= delta
 	if _label_timer <= 0.0:
 		_label_timer = 0.5
 		if _label != null and player != null:
-			_label.visible = global_position.distance_to(
-				player.global_position) < 26.0
+			Nameplate.update(_label, player.global_position)
+
 
 
 func _apply_gravity(delta: float) -> void:
@@ -401,8 +412,8 @@ func _face_toward(point: Vector3, delta: float, rate: float) -> void:
 
 
 func _formation_position(player: Node3D) -> Vector3:
-	var offsets := [Vector3(-1.7, 0, 2.0), Vector3(1.7, 0, 2.0),
-		Vector3(0.0, 0, 3.4)]
+	var offsets := [Vector3(-2.6, 0, 3.4), Vector3(2.6, 0, 3.4),
+		Vector3(-3.6, 0, 1.0)] # never centre-behind (TPP camera)
 	var offset: Vector3 = offsets[clampi(formation_slot, 0, 2)]
 	return player.global_position \
 		+ Basis(Vector3.UP, player.rotation.y) * offset

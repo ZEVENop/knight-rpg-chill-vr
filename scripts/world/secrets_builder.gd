@@ -533,6 +533,8 @@ func _build_beacon(parent: Node, beacon_id: String) -> void:
 	_add_collision(tower, Vector3(0, 1.43, 6.7), Vector3(2.6, 0.25, 6.95),
 		Vector3(atan2(3.14, 6.2), 0, 0))
 	# Tower body, platform, brazier.
+	_cyl(tower, "BeaconPlinth", Vector3(0, 3.25, 0), 2.7, 0.9, stone,
+		2.5, Vector3.ZERO, 14, true, true)
 	_cyl(tower, "BeaconTower", Vector3(0, 7.5, 0), 2.3, 9.0, stone,
 		1.95, Vector3.ZERO, 14, true, true)
 	_cyl(tower, "BeaconPlatform", Vector3(0, 12.25, 0), 3.1, 0.55,
@@ -863,6 +865,8 @@ func _build_gorge() -> void:
 	outpost.name = "GorgeOutpost"
 	outpost.position = Vector3(16, 4.1, 211)
 	gorge.add_child(outpost)
+	_cyl(outpost, "OutpostPlinth", Vector3(0, 0.15, 0), 3.85, 0.9,
+		stone, 3.65, Vector3.ZERO, 16, true, true)
 	_cyl(outpost, "OutpostTower", Vector3(0, 5.5, 0), 3.4, 11.0,
 		stone, 2.9, Vector3.ZERO, 16, true, true)
 	_cyl(outpost, "OutpostTop", Vector3(0, 11.3, 0), 3.9, 0.7,
