@@ -226,8 +226,8 @@ func _on_quest_completed(quest_id: String) -> void:
 ## Chill Mode — the promise is no mission UI at all while chilling.
 ## Downward-ray surface snap (intersect_ray, layer 1): player,
 ## NPCs, companions, horse and campfires land on the exact
-## collision surface under them. Hits far above the analytic
-## ground height are roofs/props and are ignored.
+## collision surface under them. Slope hits count; only
+## near-vertical faces (hit normal y < 0.5) are skipped.
 func _snap_to_surface() -> void:
 	await get_tree().physics_frame
 	await get_tree().physics_frame
@@ -248,8 +248,10 @@ func _snap_to_surface() -> void:
 		if hit.is_empty():
 			continue
 		var hit_pos: Vector3 = hit["position"]
-		var analytic := OpenWorldBuilder.ground_height_at(body.global_position)
-		if hit_pos.y > analytic + 0.65 or hit_pos.y < analytic - 1.2:
+		var hit_normal: Vector3 = hit["normal"]
+		# Slope hits count (analytic height ignores mountains);
+		# only near-vertical faces (walls/roof edges) are skipped.
+		if hit_normal.y < 0.5:
 			continue
 		body.global_position.y = hit_pos.y + 0.02
 

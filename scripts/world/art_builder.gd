@@ -875,6 +875,7 @@ func _mountain(parent: Node, pos: Vector3, radius: float,
 	var tag := "_%d_%d" % [int(pos.x), int(pos.z)]
 	skirt.name = "MountainSkirt" + tag
 	# Shoulder peaks around the main summit.
+	var solid_parts: Array = [skirt]
 	for side in [-1.0, 1.0]:
 		var off := Vector3(cos(yaw) * side * radius * 0.45, 0,
 			sin(yaw) * side * radius * 0.45)
@@ -886,6 +887,7 @@ func _mountain(parent: Node, pos: Vector3, radius: float,
 			Vector3(0, yaw + side * 0.7, 0), 7, false, false)
 		shoulder.scale = Vector3(1.25, 1.0, 0.8)
 		shoulder.name = "MountainShoulder" + tag + str(int(side))
+		solid_parts.append(shoulder)
 	# Main peak: wider and blunter than the old pyramid cone.
 	var peak_h := height * 0.94
 	var peak := _cyl(parent, "Mountain",
@@ -902,11 +904,17 @@ func _mountain(parent: Node, pos: Vector3, radius: float,
 		Vector3(0, yaw + 0.4, 0), 7, false, false)
 	cap.scale = Vector3(1.2, 1.0, 0.85)
 	cap.name = "SnowCap" + tag
-	# Mountains sit OUTSIDE playable ground (flatten-zone audit);
-	# one cheap cylinder collider (layer 1) stops anyone walking
-	# inside the slope. Trimesh here only cost physics time.
-	_cylinder_collision(parent, "MountainBody" + tag,
-		pos + Vector3(0, height * 0.25, 0), radius * 0.82, height * 0.5)
+	# Exact trimesh collision on EVERY solid part — skirt, both
+	# shoulders and peak (shoulders were walk-through before).
+	# Generated StaticBody3D on layer 1, mask 1 (player mask
+	# includes layer 1).
+	solid_parts.append(peak)
+	for part in solid_parts:
+		part.create_trimesh_collision()
+		var body := part.get_child(part.get_child_count() - 1) as StaticBody3D
+		if body != null:
+			body.collision_layer = 1
+			body.collision_mask = 1
 
 
 func _build_exterior(main: Node3D) -> void:

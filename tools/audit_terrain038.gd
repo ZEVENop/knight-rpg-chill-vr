@@ -2,9 +2,9 @@ extends SceneTree
 ## Enumerate decorative slope meshes overlapping playable flat areas.
 const ZONES := [
 	["emberford", Vector2(0, 150), 24.0], ["willowmere", Vector2(-27, 82), 19.0],
-	["mushroom", Vector2(48, 88), 15.0], ["stonepeak", Vector2(-58, 18), 21.0],
+	["mushroom", Vector2(48, 88), 15.0], ["stonepeak", Vector2(-62, 18), 21.0],
 	["capital", Vector2(-8, 4), 30.0], ["fortress", Vector2(0, -80), 16.0],
-	["dungeon", Vector2(30, -92), 18.0], ["castle_approach", Vector2(-30, -111), 14.0],
+	["dungeon", Vector2(38, -92), 18.0], ["darkcastle", Vector2(-30, -118), 14.0],
 ]
 const KEYS := ["Mountain", "Hill", "Cliff", "Plateau", "Boulder", "CaveCliff", "NorthRim", "SouthRim"]
 
