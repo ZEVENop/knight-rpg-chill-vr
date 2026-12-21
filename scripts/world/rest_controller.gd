@@ -116,7 +116,7 @@ void fragment() {
 	_hint_label.add_theme_constant_override("shadow_offset_y", 2)
 	_hint_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_hint_label.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
-	_hint_label.position = Vector2(-520, -118)
+	_hint_label.position = Vector2(-520, -176)
 	_hint_label.size = Vector2(1040, 44)
 	_hint_label.visible = false
 	layer.add_child(_hint_label)
@@ -175,6 +175,11 @@ func sit_at_campfire(fire: Node3D, player: Node3D) -> bool:
 	player.set("_model_yaw", _sit_yaw)
 	player.set("velocity", Vector3.ZERO)
 	player.set_physics_process(false)
+	player.set_meta("seated", true)
+	var shape := player.get_node_or_null("CollisionShape3D") \
+		as CollisionShape3D
+	if shape != null:
+		shape.disabled = true
 	var combat: Node = player.get_node_or_null(
 		"XROrigin3D/XRCamera3D/Combat")
 	if combat != null and combat.has_method("set_blocking"):
@@ -219,6 +224,11 @@ func stand_up(restore_position: bool = true) -> void:
 	if model != null:
 		model.position.y = 0.0
 		model.rotation.y = 0.0
+	player.set_meta("seated", false)
+	var shape := player.get_node_or_null("CollisionShape3D") \
+		as CollisionShape3D
+	if shape != null:
+		shape.disabled = false
 	player.set_physics_process(true)
 	if not bool(player.get("vr_active")) \
 			and player.has_method("set_camera_mode"):
@@ -434,7 +444,7 @@ func _process(delta: float) -> void:
 	if not is_sitting:
 		warmth = maxf(0.0, warmth - delta / 45.0)
 	(_warmth_rect.material as ShaderMaterial).set_shader_parameter(
-		"alpha", warmth * 0.55)
+		"alpha", warmth * 0.2)
 	if _drink_timer > 0.0:
 		_drink_timer -= delta
 		_apply_drink_pose()
@@ -529,7 +539,7 @@ func _apply_sit_pose() -> void:
 		return
 	var b := _sit_blend
 	var breathe := sin(_time * 1.6) * 0.03
-	model.position.y = lerpf(model.position.y, -0.40, b)
+	model.position = Vector3(0, lerpf(0.0, -0.33, b), 0)
 	_pose_limb(model, "LegL", lerpf(0.0, 1.38, b), 0.16 * b)
 	_pose_limb(model, "LegR", lerpf(0.0, 1.38, b), -0.16 * b)
 	_pose_joint(model, "LegL", "ShinPivot", -1.34 * b)

@@ -160,14 +160,22 @@ func _bar(color: Color) -> ProgressBar:
 	bar.min_value = 0.0
 	bar.max_value = 100.0
 	bar.value = 100.0
-	bar.custom_minimum_size = Vector2(240, 18)
+	bar.custom_minimum_size = Vector2(260, 15)
 	bar.show_percentage = false
+	# Ornate stone/iron frame with gold trim (v0.3.5).
+	var frame := StyleBoxFlat.new()
+	frame.bg_color = Color(0.05, 0.05, 0.08, 0.72)
+	frame.border_color = Color(0.78, 0.62, 0.34, 0.9)
+	frame.set_border_width_all(2)
+	frame.set_corner_radius_all(3)
+	frame.content_margin_left = 3
+	frame.content_margin_right = 3
+	frame.content_margin_top = 2
+	frame.content_margin_bottom = 2
+	bar.add_theme_stylebox_override("background", frame)
 	var fill := StyleBoxFlat.new()
 	fill.bg_color = color
-	fill.corner_radius_top_left = 4
-	fill.corner_radius_top_right = 4
-	fill.corner_radius_bottom_left = 4
-	fill.corner_radius_bottom_right = 4
+	fill.set_corner_radius_all(2)
 	bar.add_theme_stylebox_override("fill", fill)
 	return bar
 
@@ -177,9 +185,9 @@ func _build_bars() -> void:
 	vbox.position = Vector2(20, 20)
 	vbox.add_theme_constant_override("separation", 5)
 	add_child(vbox)
-	_hp_bar = _bar(Color(0.85, 0.22, 0.22))
+	_hp_bar = _bar(Color(0.72, 0.2, 0.2))
 	vbox.add_child(_hp_bar)
-	_stamina_bar = _bar(Color(0.25, 0.8, 0.35))
+	_stamina_bar = _bar(Color(0.3, 0.62, 0.34))
 	vbox.add_child(_stamina_bar)
 
 
@@ -669,13 +677,9 @@ func _update_compass_and_status() -> void:
 		power_text = "%s %s%s" % [ProgressManager.POWERS[power_id]["icon"],
 			ProgressManager.POWERS[power_id]["name"],
 			"" if cooldown <= 0.0 else " (%ds)" % int(ceil(cooldown))]
-	if GameState.is_chill():
-		_status_label.text = "Potion %d" % \
-			ProgressManager.item_count("health_potion")
-	else:
-		_status_label.text = "Potion %d    %s    %s" % [
-			ProgressManager.item_count("health_potion"), power_text,
-			ProgressManager.weapon()["name"]]
+	# v0.3.5 declutter: potion/power live on their touch buttons;
+	# bottom status is just the equipped weapon, small and clean.
+	_status_label.text = String(ProgressManager.weapon()["name"])
 
 
 ## Boss bar only while actually in the arena (bug fix): leaving or

@@ -612,14 +612,14 @@ static func build_mage(parent: Node, opts: Dictionary = {}) -> Node3D:
 	root.name = "Visuals"
 	root.scale = Vector3.ONE * float(opts.get("scale", 1.0))
 	parent.add_child(root)
-	var robe := Color(0.24, 0.22, 0.36)
+	var robe: Color = opts.get("robe_color", Color(0.24, 0.22, 0.36))
 	var robe_dark := robe.darkened(0.28)
-	var trim := Color(0.58, 0.48, 0.3)
+	var trim: Color = opts.get("trim_color", Color(0.58, 0.48, 0.3))
 	var armor_tier := int(opts.get("armor_tier", 0))
 	if armor_tier >= 2:
-		robe = Color(0.3, 0.26, 0.44)
+		robe = robe.lightened(0.12)
 	if armor_tier >= 3:
-		trim = Color(0.66, 0.55, 0.34)
+		trim = trim.lightened(0.1)
 	# Legs mostly hidden under the robe; boots peek out when walking.
 	var leg_opts := {"hip_y": 0.95, "hip_x": 0.14, "leg_len": 0.91,
 		"thigh_r": 0.09, "shin_r": 0.068,
@@ -682,8 +682,8 @@ static func build_mage(parent: Node, opts: Dictionary = {}) -> Node3D:
 		int(opts.get("weapon_tier", 0)))
 	staff.scale = Vector3.ONE * 0.92
 	# Head, long white beard, bushy brows, pointed hat.
-	_head(root, 1.66, SKIN, Color(0.66, 0.65, 0.63))
-	_beard(root, 1.6, Color(0.66, 0.65, 0.63), 0.55, 0.12)
+	_head(root, 1.66, SKIN, opts.get("hair_color", Color(0.66, 0.65, 0.63)))
+	_beard(root, 1.6, opts.get("hair_color", Color(0.66, 0.65, 0.63)), 0.55, 0.12)
 	for side in [-1.0, 1.0]:
 		_capsule(root, "Brow", Vector3(side * 0.045, 1.71, -0.11),
 			0.02, 0.09, _flat(Color(0.68, 0.67, 0.65)),
@@ -714,9 +714,9 @@ static func build_elf(parent: Node, opts: Dictionary = {}) -> Node3D:
 	root.name = "Visuals"
 	root.scale = Vector3.ONE * float(opts.get("scale", 1.0))
 	parent.add_child(root)
-	var tunic := Color(0.26, 0.38, 0.27)
-	var cloak := Color(0.18, 0.3, 0.21)
-	var hair := Color(0.72, 0.62, 0.42)
+	var tunic: Color = opts.get("tunic_color", Color(0.26, 0.38, 0.27))
+	var cloak: Color = opts.get("cloak_color", Color(0.18, 0.3, 0.21))
+	var hair: Color = opts.get("hair_color", Color(0.72, 0.62, 0.42))
 	var armor_tier := int(opts.get("armor_tier", 0))
 	if armor_tier >= 2:
 		tunic = Color(0.3, 0.44, 0.3)
@@ -814,11 +814,11 @@ static func build_dwarf(parent: Node, opts: Dictionary = {}) -> Node3D:
 	root.scale = Vector3.ONE * float(opts.get("scale", 1.0))
 	parent.add_child(root)
 	root.scale = Vector3.ONE * (float(opts.get("scale", 1.0)) * 0.88)
-	var beard_color := Color(0.55, 0.32, 0.18)
+	var beard_color: Color = opts.get("beard_color", Color(0.55, 0.32, 0.18))
 	var armor_tier := int(opts.get("armor_tier", 0))
 	var steel := _armor(Color(0.55, 0.52, 0.48) if armor_tier < 2
 		else Color(0.68, 0.65, 0.58))
-	var tunic := Color(0.42, 0.26, 0.19)
+	var tunic: Color = opts.get("tunic_color", Color(0.42, 0.26, 0.19))
 	# Short, thick legs in armoured greaves, heavy boots.
 	var leg_opts := {"hip_y": 0.64, "hip_x": 0.17, "leg_len": 0.6,
 		"thigh_r": 0.13, "shin_r": 0.105,

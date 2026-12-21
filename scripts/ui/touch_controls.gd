@@ -24,6 +24,12 @@ var _joy_vector: Vector2 = Vector2.ZERO
 var _look_touch: int = -1
 var _button_touches: Dictionary = {} # touch index -> button id
 var _pressed_buttons: Dictionary = {} # button id -> true
+# Contextual visibility (v0.3.5 declutter): USE only near an
+# interactable, HORSE near/mounted, CALL when the horse is away,
+# POW only with an unlocked power, POTION only when carried.
+var _near_interactable: bool = false
+var _near_horse: bool = false
+var _mounted: bool = false
 
 
 ## Pure platform check, unit-tested headless. Android/iOS must always
@@ -127,23 +133,23 @@ func _find_player() -> void:
 func _buttons() -> Dictionary:
 	var s := _view_size()
 	var unit := minf(s.x / 1280.0, s.y / 720.0)
-	var top_y := 64.0 * unit
+	var top_y := 40.0 * unit
 	return {
-		"attack": [Vector2(s.x - 140.0 * unit, s.y - 140.0 * unit), 76.0 * unit, "ATK"],
-		"block": [Vector2(s.x - 300.0 * unit, s.y - 100.0 * unit), 58.0 * unit, "BLK"],
-		"jump": [Vector2(s.x - 115.0 * unit, s.y - 315.0 * unit), 56.0 * unit, "JUMP"],
-		"use": [Vector2(s.x - 285.0 * unit, s.y - 265.0 * unit), 54.0 * unit, "USE"],
-		"draw": [Vector2(s.x - 445.0 * unit, s.y - 235.0 * unit), 54.0 * unit, "DRAW"],
-		"power": [Vector2(s.x - 460.0 * unit, s.y - 100.0 * unit), 54.0 * unit, "POW"],
-		"mount": [Vector2(330.0 * unit, s.y - 100.0 * unit), 52.0 * unit, "HORSE"],
-		"whistle": [Vector2(330.0 * unit, s.y - 235.0 * unit), 46.0 * unit, "CALL"],
-		"potion": [Vector2(465.0 * unit, s.y - 100.0 * unit), 50.0 * unit, "POTION"],
-		"chill": [Vector2(s.x - 62.0 * unit, top_y), 42.0 * unit, "CHILL"],
-		"pause": [Vector2(s.x - 158.0 * unit, top_y), 42.0 * unit, "II"],
-		"camera": [Vector2(s.x - 254.0 * unit, top_y), 42.0 * unit, "CAM"],
-		"quests": [Vector2(s.x - 350.0 * unit, top_y), 42.0 * unit, "QUEST"],
-		"bag": [Vector2(s.x - 446.0 * unit, top_y), 42.0 * unit, "BAG"],
-		"map": [Vector2(s.x - 542.0 * unit, top_y), 42.0 * unit, "MAP"],
+		"attack": [Vector2(s.x - 122.0 * unit, s.y - 122.0 * unit), 66.0 * unit, "ATK"],
+		"block": [Vector2(s.x - 248.0 * unit, s.y - 92.0 * unit), 44.0 * unit, "BLK"],
+		"jump": [Vector2(s.x - 96.0 * unit, s.y - 248.0 * unit), 44.0 * unit, "JUMP"],
+		"use": [Vector2(s.x - 232.0 * unit, s.y - 218.0 * unit), 46.0 * unit, "USE"],
+		"draw": [Vector2(s.x - 338.0 * unit, s.y - 168.0 * unit), 34.0 * unit, "DRAW"],
+		"power": [Vector2(s.x - 352.0 * unit, s.y - 86.0 * unit), 40.0 * unit, "POW"],
+		"mount": [Vector2(292.0 * unit, s.y - 92.0 * unit), 40.0 * unit, "HORSE"],
+		"whistle": [Vector2(292.0 * unit, s.y - 188.0 * unit), 34.0 * unit, "CALL"],
+		"potion": [Vector2(382.0 * unit, s.y - 92.0 * unit), 36.0 * unit, "POTION"],
+		"chill": [Vector2(s.x - 40.0 * unit, top_y), 27.0 * unit, "CHILL"],
+		"pause": [Vector2(s.x - 98.0 * unit, top_y), 27.0 * unit, "II"],
+		"camera": [Vector2(s.x - 156.0 * unit, top_y), 27.0 * unit, "CAM"],
+		"quests": [Vector2(s.x - 214.0 * unit, top_y), 27.0 * unit, "QUEST"],
+		"bag": [Vector2(s.x - 272.0 * unit, top_y), 27.0 * unit, "BAG"],
+		"map": [Vector2(s.x - 330.0 * unit, top_y), 27.0 * unit, "MAP"],
 	}
 
 
@@ -162,12 +168,45 @@ func _cached_buttons() -> Dictionary:
 ## BLK/POW hide in Chill Mode and while calmly riding: no
 ## combat buttons cluttering a peaceful ride (v0.3.4 declutter).
 func _button_hidden(id: String) -> bool:
-	if id != "block" and id != "power":
-		return false
-	if GameState.is_chill():
-		return true
-	return _player != null and is_instance_valid(_player) \
+	match id:
+		"block", "power":
+			if GameState.is_chill() or _mounted:
+				return true
+			if id == "power":
+				return _player == null or not is_instance_valid(_player) \
+					or String(_player.get("selected_power")) == "" \
+					or not ProgressManager.is_power_unlocked(
+						String(_player.get("selected_power")))
+			return false
+		"use":
+			return not _near_interactable
+		"mount":
+			return not (_near_horse or _mounted)
+		"whistle":
+			return _mounted or _near_horse
+		"potion":
+			return ProgressManager.item_count("health_potion") <= 0
+		_:
+			return false
+
+
+## Refresh contextual visibility from the world (throttled by
+## the redraw timer in _process).
+func _refresh_context() -> void:
+	_mounted = _player != null and is_instance_valid(_player) \
 		and _player.get("mounted_horse") != null
+	_near_interactable = false
+	if _player != null and is_instance_valid(_player):
+		var interactor: Node = _player.get_node_or_null(
+			"XROrigin3D/XRCamera3D/Interactor")
+		if interactor != null:
+			_near_interactable = String(
+				interactor.get("_current_prompt")) != ""
+	_near_horse = false
+	var horse := get_tree().get_first_node_in_group("horse")
+	if horse != null and _player != null and is_instance_valid(_player):
+		_near_horse = (horse as Node3D).global_position.distance_to(
+			(_player as Node3D).global_position) < 7.0
 
 
 func _button_at(point: Vector2) -> String:
@@ -364,7 +403,8 @@ func _process(delta: float) -> void:
 			_apply_move_actions(Vector2.ZERO)
 	if _player == null or not is_instance_valid(_player):
 		_find_player()
-	for id in ["block", "power"]:
+	_refresh_context()
+	for id in _cached_buttons():
 		if _button_hidden(id) and _pressed_buttons.has(id):
 			_pressed_buttons.erase(id)
 			_release_button(id)
@@ -380,19 +420,31 @@ func _draw() -> void:
 	var s := _view_size()
 	var unit := minf(s.x / 1280.0, s.y / 720.0)
 	var font := get_theme_default_font()
-	# Joystick: fixed home position when idle so the player can see
-	# where to put their thumb; follows the thumb while held.
-	var home := Vector2(175.0 * unit, s.y - 175.0 * unit)
+	var gold := Color(0.78, 0.62, 0.34, 0.9)
+	var dark := Color(0.05, 0.05, 0.08, 0.55)
+	# Slim ornate top bar behind the menu icons.
+	var bar := Rect2(s.x - 448.0 * unit, 8.0 * unit,
+		440.0 * unit, 64.0 * unit)
+	draw_rect(bar, Color(0.04, 0.04, 0.07, 0.45))
+	draw_line(bar.position, bar.position + Vector2(bar.size.x, 0),
+		gold, 2.0)
+	draw_line(bar.position + Vector2(0, bar.size.y),
+		bar.position + bar.size, gold, 2.0)
+	# Joystick: stone/iron ring with gold trim, no text clutter.
+	var home := Vector2(160.0 * unit, s.y - 160.0 * unit)
 	var base := _joy_origin if _joy_touch != -1 else home
 	var knob := _joy_knob if _joy_touch != -1 else home
-	draw_circle(base, JOYSTICK_RADIUS * unit, Color(0, 0, 0, 0.35))
-	draw_arc(base, JOYSTICK_RADIUS * unit, 0, TAU, 48, Color(1, 1, 1, 0.85), 3.0)
-	draw_circle(knob, 48.0 * unit, Color(1, 1, 1, 0.55))
-	draw_arc(knob, 48.0 * unit, 0, TAU, 48, Color(1, 1, 1, 0.85), 2.0)
-	if _joy_touch == -1:
-		var move_size := font.get_string_size("MOVE", HORIZONTAL_ALIGNMENT_LEFT, -1, int(26.0 * unit))
-		draw_string(font, home - Vector2(move_size.x * 0.5, -move_size.y * 0.35),
-			"MOVE", HORIZONTAL_ALIGNMENT_LEFT, -1, int(26.0 * unit), Color(0, 0, 0, 0.85))
+	draw_circle(base, JOYSTICK_RADIUS * unit, dark)
+	draw_arc(base, JOYSTICK_RADIUS * unit, 0, TAU, 64, gold, 3.0)
+	draw_arc(base, JOYSTICK_RADIUS * unit * 0.82, 0, TAU, 64,
+		Color(0.78, 0.62, 0.34, 0.35), 2.0)
+	for i in 4:
+		var dir := Vector2.from_angle(i * PI * 0.5)
+		draw_circle(base + dir * JOYSTICK_RADIUS * unit * 0.91,
+			4.0 * unit, gold)
+	draw_circle(knob, 44.0 * unit, Color(0.12, 0.11, 0.14, 0.75))
+	draw_arc(knob, 44.0 * unit, 0, TAU, 48, gold, 2.5)
+	draw_circle(knob, 10.0 * unit, Color(0.78, 0.62, 0.34, 0.5))
 	for id in _cached_buttons():
 		if _button_hidden(id):
 			continue
@@ -400,15 +452,14 @@ func _draw() -> void:
 		var center: Vector2 = entry[0]
 		var radius: float = entry[1]
 		var active := _pressed_buttons.has(id)
-		# Flat 0.85-alpha UI, never pure blown white: dark fill,
-		# 0.85 ring/text, dark text shadow (bloom is off in the
-		# environment too, so BAG/QUEST cannot glow).
 		draw_circle(center, radius,
-			Color(1, 0.85, 0.4, 0.85) if active else Color(0, 0, 0, 0.62))
-		draw_arc(center, radius, 0, TAU, 48, Color(1, 1, 1, 0.85), 3.0)
+			Color(0.85, 0.68, 0.38, 0.85) if active else dark)
+		draw_arc(center, radius, 0, TAU, 56, gold, 2.5)
+		draw_arc(center, radius * 0.86, 0, TAU, 48,
+			Color(0.78, 0.62, 0.34, 0.3), 1.5)
 		var label: String = entry[2]
 		if id == "potion":
-			label = "Potion %d" % ProgressManager.item_count("health_potion")
+			label = "POT %d" % ProgressManager.item_count("health_potion")
 		elif id == "draw":
 			var sheathed := true
 			if _player != null and _player.has_meta("weapon_sheathed"):
@@ -421,20 +472,21 @@ func _draw() -> void:
 			label = "POW" if cooldown <= 0.0 else "%ds" % int(ceil(cooldown))
 			if cooldown > 0.0:
 				var total := float(ProgressManager.POWERS[power_id]["cooldown"])
-				draw_arc(center, radius * 0.82, -PI / 2.0,
+				draw_arc(center, radius * 0.8, -PI / 2.0,
 					-PI / 2.0 + TAU * (1.0 - cooldown / total), 40,
-					Color(1, 0.85, 0.4, 0.95), 6.0)
-		# Fit the label inside its circle: long words (SHEATHE,
-		# QUEST, POTION) shrink instead of spilling over neighbours.
-		var font_size := int(26.0 * unit)
-		var text_size := font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size)
-		while text_size.x > radius * 1.72 and font_size > 11:
+					Color(1, 0.85, 0.4, 0.95), 5.0)
+		var font_size := int(24.0 * unit)
+		var text_size := font.get_string_size(label,
+			HORIZONTAL_ALIGNMENT_LEFT, -1, font_size)
+		while text_size.x > radius * 1.7 and font_size > 10:
 			font_size -= 2
-			text_size = font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size)
+			text_size = font.get_string_size(label,
+				HORIZONTAL_ALIGNMENT_LEFT, -1, font_size)
 		var text_pos := center \
 			- Vector2(text_size.x, -text_size.y * 0.35) * 0.5
 		draw_string(font, text_pos + Vector2(1.5, 1.5), label,
 			HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, Color(0, 0, 0, 0.7))
 		draw_string(font, text_pos, label,
 			HORIZONTAL_ALIGNMENT_LEFT, -1, font_size,
-			Color(1, 1, 1, 0.85))
+			Color(0.08, 0.06, 0.03, 0.95) if active
+			else Color(0.92, 0.88, 0.78, 0.95))

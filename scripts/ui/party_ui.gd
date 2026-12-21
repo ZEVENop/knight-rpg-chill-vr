@@ -59,21 +59,21 @@ func _build() -> void:
 	# floating over the right-hand action cluster.
 	_crew_touch_button = Button.new()
 	_crew_touch_button.name = "CrewButton"
-	_crew_touch_button.text = "👥\nCREW"
-	_crew_touch_button.custom_minimum_size = Vector2(84, 84)
+	_crew_touch_button.text = "CREW"
+	_crew_touch_button.custom_minimum_size = Vector2(54, 54)
 	_crew_touch_button.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-	_crew_touch_button.position = Vector2(-680, 22)
-	_crew_touch_button.size = Vector2(84, 84)
-	_crew_touch_button.add_theme_font_size_override("font_size", 17)
+	_crew_touch_button.position = Vector2(-442, 13)
+	_crew_touch_button.size = Vector2(54, 54)
+	_crew_touch_button.add_theme_font_size_override("font_size", 13)
 	_crew_touch_button.add_theme_color_override("font_color",
 		Color(1, 1, 1, 0.85))
 	for state in ["normal", "hover", "pressed", "focus"]:
 		var circle := StyleBoxFlat.new()
-		circle.bg_color = Color(0, 0, 0, 0.62) if state != "pressed" \
-			else Color(1, 0.85, 0.4, 0.85)
-		circle.border_color = Color(1, 1, 1, 0.85)
+		circle.bg_color = Color(0.05, 0.05, 0.08, 0.55) if state != "pressed" \
+			else Color(0.85, 0.68, 0.38, 0.85)
+		circle.border_color = Color(0.78, 0.62, 0.34, 0.9)
 		circle.set_border_width_all(2)
-		circle.set_corner_radius_all(42)
+		circle.set_corner_radius_all(27)
 		_crew_touch_button.add_theme_stylebox_override(state, circle)
 	_crew_touch_button.pressed.connect(func() -> void:
 		if _manager != null:

@@ -426,10 +426,10 @@ func _retexture_existing(main: Node3D) -> void:
 	# Lower them flush (tops 0.03/0.04).
 	var road := main.get_node_or_null("Road") as Node3D
 	if road != null:
-		road.position.y = -0.01
+		road.position.y = -0.035 # top 0.005 flush
 	var plaza := main.get_node_or_null("HubPlaza") as Node3D
 	if plaza != null:
-		plaza.position.y = 0.0
+		plaza.position.y = -0.035 # top 0.005 flush
 	# Capital well + torch poles had visuals but no collision.
 	var hub0 := main.get_node_or_null("KingdomHub")
 	if hub0 != null:
@@ -459,17 +459,31 @@ func _retexture_walk(node: Node) -> void:
 			original = (mi.mesh.material as StandardMaterial3D).albedo_color
 		match mi.name:
 			"Ground":
-				mi.set_surface_override_material(0, _mat("grass", Vector3(70, 100, 1), Color(0.68, 0.74, 0.62)))
+				mi.set_surface_override_material(0, _mat("grass", Vector3(70, 100, 1), Color(0.52, 0.72, 0.48)))
 			"Road":
 				mi.set_surface_override_material(0, _mat("dirt_road", Vector3(2, 80, 1)))
 			"HubPlaza":
-				mi.set_surface_override_material(0, _mat("cobble", Vector3(20, 20, 1), Color(0.52, 0.52, 0.58)))
+				mi.set_surface_override_material(0, _mat("cobble", Vector3(20, 20, 1), Color(0.64, 0.58, 0.5)))
 			"Walls":
 				mi.set_surface_override_material(0, _mat("plaster_timber", Vector3(2, 1.5, 1)))
 			"Roof":
 				var tint := Color(minf(original.r * 1.7, 1.2),
 					minf(original.g * 1.7, 1.2), minf(original.b * 1.7, 1.2))
 				mi.set_surface_override_material(0, _mat("shingles", Vector3(7, 3, 1), tint))
+				# Roofs were walk-through (inside-roof bug): solid box.
+				if mi.get_parent() != null and mi.get_parent() \
+						.get_node_or_null("RoofBody") == null \
+						and mi.mesh != null:
+					var body := StaticBody3D.new()
+					body.name = "RoofBody"
+					body.transform = mi.transform
+					var shape := CollisionShape3D.new()
+					var box := BoxShape3D.new()
+					box.size = mi.mesh.get_aabb().size
+					shape.shape = box
+					shape.position = mi.mesh.get_aabb().get_center()
+					body.add_child(shape)
+					mi.get_parent().add_child(body)
 			"Door":
 				mi.set_surface_override_material(0, _mat("door"))
 			"WindowL", "WindowR":
@@ -772,34 +786,36 @@ func _make_npc(parent: Node, node_name: String, pos: Vector3, yaw: float,
 	for line in lines:
 		typed_lines.append(String(line))
 	npc.set("lines", typed_lines)
+	# v0.3.5 outfit identity: guards wear settlement livery,
+	# everyone else gets a name-varied outfit (no clones).
+	var outfit := CharacterVisuals.villager_outfit(npc_name)
 	match kind:
 		"king":
 			CharacterVisuals.build_king(npc)
 		"guard":
 			CharacterVisuals.build_knight(npc,
-				{"spear": true, "cape": true, "plume": Color(0.16, 0.3, 0.75)})
+				CharacterVisuals.guard_outfit(npc_name, node_name))
 		"blacksmith":
-			CharacterVisuals.build_villager(npc, {
-				"tunic": Color(0.32, 0.3, 0.34), "hair": Color(0.16, 0.12, 0.1),
-				"apron": true, "beard": true})
+			outfit.merge({"tunic": Color(0.32, 0.3, 0.34),
+				"apron": true, "beard": true}, true)
+			CharacterVisuals.build_villager(npc, outfit)
 		"alchemist":
-			CharacterVisuals.build_villager(npc, {
-				"tunic": Color(0.42, 0.3, 0.68), "hair": Color(0.75, 0.4, 0.85),
-				"robe": true, "staff": true})
+			outfit.merge({"tunic": Color(0.42, 0.3, 0.68),
+				"hair": Color(0.75, 0.4, 0.85),
+				"robe": true, "staff": true}, true)
+			CharacterVisuals.build_villager(npc, outfit)
 		"innkeeper":
-			CharacterVisuals.build_villager(npc, {
-				"tunic": Color(0.55, 0.36, 0.2), "hair": Color(0.4, 0.26, 0.14),
-				"apron": true})
+			outfit.merge({"apron": true}, true)
+			CharacterVisuals.build_villager(npc, outfit)
 		"farmer":
-			CharacterVisuals.build_villager(npc, {
-				"tunic": Color(0.45, 0.55, 0.3), "hair": Color(0.55, 0.42, 0.2),
-				"hat": true, "basket": true})
+			outfit.merge({"hat": true, "basket": true}, true)
+			CharacterVisuals.build_villager(npc, outfit)
 		"fisher":
-			CharacterVisuals.build_villager(npc, {
-				"tunic": Color(0.25, 0.45, 0.62), "hair": Color(0.25, 0.2, 0.16),
-				"hat": true})
+			outfit.merge({"tunic": Color(0.25, 0.45, 0.62),
+				"hat": true}, true)
+			CharacterVisuals.build_villager(npc, outfit)
 		_:
-			CharacterVisuals.build_villager(npc, {})
+			CharacterVisuals.build_villager(npc, outfit)
 	_label(npc, npc_name, Vector3(0, 2.55 if kind == "king" else 2.45, 0),
 		Color(1, 0.92, 0.7))
 	return npc
@@ -1155,8 +1171,7 @@ func _build_exterior(main: Node3D) -> void:
 					_flat(Color(0.16, 0.13, 0.16)), 0.02, Vector3.ZERO, 6)
 				b.rotation.z = deg_to_rad(48 + branch * 26) * (1 if branch % 2 == 0 else -1)
 	# Campfire log seats.
-	var campfire := main.get_node_or_null("Campfire")
-	if campfire != null:
+	for campfire in main.get_tree().get_nodes_in_group("campfires"):
 		for i in 3:
 			var angle := TAU * float(i) / 3.0 + 0.5
 			var log_seat := _cyl(campfire, "LogSeat",
@@ -1375,9 +1390,10 @@ func _upgrade_characters(main: Node3D) -> void:
 			"Fresh bread, {name}! Still warm from the oven.",
 			"If you are heading to the fortress, take a loaf for the road. And mind the goblins, dear."] as Array[String])
 		CharacterVisuals.strip_old_visuals(mira)
-		CharacterVisuals.build_villager(mira, {
-			"tunic": Color(0.72, 0.42, 0.3), "hair": Color(0.45, 0.26, 0.12),
-			"apron": true, "basket": true})
+		var mira_outfit := CharacterVisuals.villager_outfit("Mira the Baker")
+		mira_outfit.merge({"tunic": Color(0.72, 0.42, 0.3),
+			"apron": true, "basket": true, "hair_long": true}, true)
+		CharacterVisuals.build_villager(mira, mira_outfit)
 	for enemy in get_tree().get_nodes_in_group("enemies"):
 		var enemy_shape := enemy.get_node_or_null(
 			"CollisionShape3D") as CollisionShape3D

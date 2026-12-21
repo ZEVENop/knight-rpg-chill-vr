@@ -116,17 +116,50 @@ func setup(data: Dictionary, manager: Node) -> void:
 	shape.position = Vector3(0, 0.875, 0)
 	add_child(shape)
 
-	if class_id == "knight":
-		_model = CharacterVisuals.build_knight(self, {
-			"cape": true, "weapon_tier": 1, "armor_tier": 2,
-			"plume": Color(0.36, 0.13, 0.14)})
-	elif class_id == "healer":
-		_model = CharacterVisuals.build_villager(self, {
-			"tunic": Color(0.66, 0.62, 0.52), "hair": Color(0.45, 0.3, 0.18),
-			"robe": true, "staff": true})
-	else:
-		_model = ClassVisuals.build_class_model(class_id, self, {
-			"weapon_tier": 1, "armor_tier": 1})
+	# v0.3.5: each crew member has a unique outfit, distinct
+	# from the player knight and from each other.
+	match companion_id:
+		"alden": # blue-and-silver Emberford shield-knight
+			_model = CharacterVisuals.build_knight(self, {
+				"cape": true, "weapon_tier": 1, "armor_tier": 2,
+				"plume": Color(0.75, 0.72, 0.62),
+				"plume_style": "feather",
+				"tabard_color": Color(0.2, 0.3, 0.55),
+				"cape_color": Color(0.16, 0.24, 0.46),
+				"shield_chief": Color(0.2, 0.3, 0.55),
+				"shield_emblem": Color(0.78, 0.66, 0.34),
+				"trim_color": Color(0.78, 0.66, 0.34),
+				"armor_tint": Color(0.72, 0.74, 0.78)})
+		"sylvaris": # teal-cloaked elf, silver hair
+			_model = ClassVisuals.build_class_model(class_id, self, {
+				"weapon_tier": 1, "armor_tier": 1,
+				"tunic_color": Color(0.16, 0.42, 0.4),
+				"cloak_color": Color(0.12, 0.32, 0.34),
+				"hair_color": Color(0.82, 0.84, 0.86)})
+		"elowen": # violet-and-teal mage, dark hair
+			_model = ClassVisuals.build_class_model(class_id, self, {
+				"weapon_tier": 1, "armor_tier": 1,
+				"robe_color": Color(0.36, 0.22, 0.5),
+				"trim_color": Color(0.3, 0.65, 0.62),
+				"hair_color": Color(0.2, 0.14, 0.24)})
+		"borin": # rust-red dwarf, fiery beard
+			_model = ClassVisuals.build_class_model(class_id, self, {
+				"weapon_tier": 1, "armor_tier": 1,
+				"tunic_color": Color(0.5, 0.24, 0.16),
+				"beard_color": Color(0.72, 0.34, 0.14)})
+		_:
+			if class_id == "knight":
+				_model = CharacterVisuals.build_knight(self, {
+					"cape": true, "weapon_tier": 1, "armor_tier": 2,
+					"plume": Color(0.36, 0.13, 0.14)})
+			elif class_id == "healer":
+				_model = CharacterVisuals.build_villager(self, {
+					"tunic": Color(0.66, 0.62, 0.52),
+					"hair": Color(0.45, 0.3, 0.18),
+					"robe": true, "staff": true})
+			else:
+				_model = ClassVisuals.build_class_model(class_id, self, {
+					"weapon_tier": 1, "armor_tier": 1})
 	_loco = LocomotionScript.new()
 	_loco.setup(_model, {"amplitude_scale": 0.95})
 

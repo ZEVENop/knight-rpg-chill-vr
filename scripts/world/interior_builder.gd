@@ -433,7 +433,9 @@ func _actor(parent: Node, node_name: String, role: String,
 	actor.set("line", line)
 	for key in extra:
 		actor.set(key, extra[key])
-	CharacterVisuals.build_villager(actor, opts)
+	var outfit := CharacterVisuals.villager_outfit(display_name)
+	outfit.merge(opts, true)
+	CharacterVisuals.build_villager(actor, outfit)
 	parent.add_child(actor)
 	art._label(actor, display_name, Vector3(0, 2.35, 0),
 		Color(1, 0.92, 0.7), 0.005)

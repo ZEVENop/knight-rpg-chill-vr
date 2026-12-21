@@ -260,23 +260,19 @@ static func build_sword(parent: Node, pos: Vector3, rot: Vector3,
 	var guard := _cyl(sword, "Guard", Vector3(0, 0.045, 0), 0.02, 0.24,
 		_brass(), 0.02, Vector3(0, 0, deg_to_rad(90)), 10)
 	guard.scale = Vector3(1.0, 1.0, 0.75)
-	for side in [-1.0, 1.0]:
-		_sphere(sword, "GuardEnd", Vector3(side * 0.13, 0.045, 0), 0.03,
-			_brass())
 	# Two-hand leather grip with wrap rings + pommel. Grip centre
 	# is the node origin: parents pivot the sword at the fist.
 	_cyl(sword, "Grip", Vector3(0, -0.09, 0), 0.026, 0.21, _flat(LEATHER),
 		0.024, Vector3.ZERO, 12)
-	for i in 4:
-		_torus(sword, "GripWrap", Vector3(0, -0.165 + i * 0.05, 0),
-			0.026, 0.037, _flat(LEATHER.darkened(0.3)))
 	_sphere(sword, "Pommel", Vector3(0, -0.225, 0), 0.04,
 		_brass(), Vector3(1, 0.85, 1))
 	return sword
 
 
 static func build_shield(parent: Node, pos: Vector3, rot: Vector3,
-		face: String = "shield_face") -> Node3D:
+		face: String = "shield_face",
+		chief_color: Color = Color(0.42, 0.13, 0.14),
+		emblem_color: Color = Color(0.42, 0.13, 0.14)) -> Node3D:
 	# Heater shield ~0.65 m tall, ~0.52 m wide: weathered wood
 	# boards, muted crimson chief + cross, dark iron rim and boss.
 	# No neon blue, no gold toy trim.
@@ -288,7 +284,8 @@ static func build_shield(parent: Node, pos: Vector3, rot: Vector3,
 	var wood := PixelMaterials.named("wood_planks", Vector3.ONE,
 		Color(0.52, 0.44, 0.36))
 	var iron := _armor(Color(0.42, 0.44, 0.48))
-	var crimson := _flat(Color(0.42, 0.13, 0.14))
+	var crimson := _flat(chief_color)
+	var emblem := _flat(emblem_color)
 	# Iron rim plate behind, slightly larger heater outline.
 	var rim_top := _cyl(shield, "RimTop", Vector3(0, 0.14, 0.012), 0.27,
 		0.28, iron, 0.27, Vector3.ZERO, 18)
@@ -308,18 +305,12 @@ static func build_shield(parent: Node, pos: Vector3, rot: Vector3,
 		0.11, crimson, 0.245, Vector3.ZERO, 18)
 	chief.scale = Vector3(0.98, 1.0, 0.16)
 	_capsule(shield, "EmblemV", Vector3(0, -0.04, -0.052), 0.028, 0.4,
-		crimson, Vector3.ZERO, Vector3(1, 1, 0.45))
+		emblem, Vector3.ZERO, Vector3(1, 1, 0.45))
 	_capsule(shield, "EmblemH", Vector3(0, 0.05, -0.052), 0.028, 0.3,
-		crimson, Vector3(0, 0, deg_to_rad(90)), Vector3(1, 1, 0.45))
+		emblem, Vector3(0, 0, deg_to_rad(90)), Vector3(1, 1, 0.45))
 	# Iron boss + rivets + grime scuffs.
 	_sphere(shield, "Boss", Vector3(0, 0.05, -0.06), 0.055,
 		iron, Vector3(1, 1, 0.55))
-	for rivet in [Vector3(-0.19, 0.24, -0.05), Vector3(0.19, 0.24, -0.05),
-			Vector3(-0.17, -0.08, -0.05), Vector3(0.17, -0.08, -0.05),
-			Vector3(0, -0.28, -0.045)]:
-		_sphere(shield, "Rivet", rivet, 0.016, _edge(), Vector3(1, 1, 0.5))
-	_sphere(shield, "Scuff", Vector3(-0.12, -0.16, -0.048), 0.07,
-		_flat(Color(0.2, 0.16, 0.12)), Vector3(1.2, 0.7, 0.25))
 	# Leather arm strap on the back.
 	_torus(shield, "Strap", Vector3(0, 0.0, 0.07), 0.07, 0.105,
 		_flat(LEATHER), Vector3(0, deg_to_rad(90), 0), Vector3(1, 1, 0.6))
@@ -331,7 +322,7 @@ static func build_shield(parent: Node, pos: Vector3, rot: Vector3,
 # ------------------------------------------------------------------
 
 static func _helmet(parent: Node, y: float, plume: Color,
-		dark: bool = false, feathers: bool = false) -> void:
+		dark: bool = false, plume_style: String = "comb") -> void:
 	# Closed visor helm, ~0.22 m wide, ~0.30 m tall: rounded skull
 	# sweeping to a tail at the back, pointed visor plate, narrow
 	# sight slit, vertical breath slits, bevor over the gorget.
@@ -359,12 +350,7 @@ static func _helmet(parent: Node, y: float, plume: Color,
 				Vector3(side * (0.028 + i * 0.026), y - 0.095, -0.142),
 				0.007, 0.045, _flat(DARK), Vector3.ZERO,
 				Vector3(1, 1, 0.5))
-	# Central ridge + brow reinforcing band with worn edge.
-	_capsule(parent, "Nasal", Vector3(0, y - 0.01, -0.148), 0.014, 0.15, _edge(),
-		Vector3.ZERO, Vector3(1, 1, 0.6))
-	_torus(parent, "BrowBand", Vector3(0, y + 0.075, 0.005), 0.105, 0.128,
-		steel, Vector3(deg_to_rad(90), 0, 0), Vector3(0.94, 1.04, 0.5))
-	if feathers:
+	if plume_style == "feather":
 		# Dark-red feather plume: flattened tapered feathers in a
 		# sagittal fan, tallest at the crown, sweeping back-down
 		# like the reference sheet. One "Plume" node so Locomotion's
@@ -387,9 +373,16 @@ static func _helmet(parent: Node, y: float, plume: Color,
 			_capsule(plume_node, "PlumeFeather", centre, float(f[3]),
 				len_f, feather_mat if int(f[2]) % 2 == 0 else feather_dark,
 				Vector3(tilt, 0, 0), Vector3(0.38, 1, 1))
+	elif plume_style == "crest":
+		# Tall smooth crest fin (royal / capital guards).
+		_capsule(parent, "Plume", Vector3(0, y + 0.2, 0.02), 0.045, 0.34,
+			_flat(plume), Vector3(deg_to_rad(72), 0, 0), Vector3(0.32, 1, 1))
+	elif plume_style == "none":
+		pass
 	else:
-		# Low comb where a plume would sit, muted cloth colour.
-		var comb := plume.lerp(Color(0.16, 0.13, 0.14), 0.72)
+		# Low comb where a plume would sit, cloth colour kept
+		# recognisable so villages read by plume colour.
+		var comb := plume.lerp(Color(0.16, 0.13, 0.14), 0.38)
 		_capsule(parent, "Plume", Vector3(0, y + 0.165, 0.03), 0.028, 0.2,
 			_flat(comb), Vector3(deg_to_rad(78), 0, 0), Vector3(0.45, 1, 1))
 	# Bevor: plate wrapping jaw/throat into the gorget.
@@ -464,7 +457,6 @@ static func _armored_arm(parent: Node, side_name: String, side: float,
 	_sphere(arm, "Elbow", Vector3(0, -0.36, 0.012), 0.07, steel)
 	_cyl(arm, "Vambrace", Vector3(0, -0.52, 0), 0.06, 0.3, steel, 0.078,
 		Vector3.ZERO, 12)
-	_torus(arm, "Cuff", Vector3(0, -0.66, 0), 0.052, 0.078, steel)
 	_gauntlet(arm, Vector3(0, -0.74, 0), steel)
 	return arm
 
@@ -555,10 +547,6 @@ static func build_scabbard(parent: Node, pos: Vector3) -> Node3D:
 		0.052, Vector3.ZERO, 10, Vector3(1.25, 1, 0.62))
 	_cyl(sc, "ScabbardTip", Vector3(0, -0.72, 0), 0.012, 0.09, _armor(),
 		0.034, Vector3.ZERO, 10, Vector3(1.2, 1, 0.6))
-	for i in 3:
-		_torus(sc, "ScabbardBand", Vector3(0, -0.14 - i * 0.22, 0),
-			0.036, 0.052, _flat(LEATHER.darkened(0.25)),
-			Vector3(deg_to_rad(90), 0, 0), Vector3(1.2, 0.62, 0.5))
 	# Hilt above the throat: grip, guard, pommel.
 	_cyl(sc, "Grip", Vector3(0, 0.15, 0), 0.026, 0.17, _flat(LEATHER),
 		0.024, Vector3.ZERO, 10)
@@ -567,6 +555,111 @@ static func build_scabbard(parent: Node, pos: Vector3) -> Node3D:
 	_sphere(sc, "Pommel", Vector3(0, 0.26, 0), 0.04, _brass(),
 		Vector3(1, 0.85, 1))
 	return sc
+
+
+
+# ------------------------------------------------------------------
+# Outfit identity (v0.3.5): deterministic per-character palettes
+# so no two adjacent NPCs wear the same outfit. Guards wear
+# settlement livery; villagers/shops vary by name hash.
+# ------------------------------------------------------------------
+
+static func _pick(seed_text: String, count: int) -> int:
+	return absi(hash(seed_text)) % count
+
+
+## Guard livery by settlement (from the NPC name), with a small
+## per-guard shade variation from the node name.
+static func guard_outfit(npc_name: String, node_name: String = "") -> Dictionary:
+	var n := npc_name.to_lower()
+	var base: Dictionary
+	if n.contains("royal"):
+		base = {"plume": Color(0.62, 0.48, 0.18), "plume_style": "crest",
+			"tabard_color": Color(0.18, 0.24, 0.48),
+			"cape_color": Color(0.16, 0.2, 0.42),
+			"shield_chief": Color(0.62, 0.48, 0.18),
+			"shield_emblem": Color(0.18, 0.24, 0.48),
+			"trim_color": Color(0.72, 0.58, 0.3),
+			"armor_tint": Color(0.78, 0.76, 0.7)}
+	elif n.contains("capital"):
+		base = {"plume": Color(0.2, 0.3, 0.62), "plume_style": "crest",
+			"tabard_color": Color(0.22, 0.3, 0.55),
+			"cape_color": Color(0.18, 0.24, 0.46),
+			"shield_chief": Color(0.22, 0.3, 0.55),
+			"shield_emblem": Color(0.7, 0.66, 0.55),
+			"trim_color": Color(0.7, 0.66, 0.55),
+			"armor_tint": Color(0.7, 0.72, 0.76)}
+	elif n.contains("willowmere") or n.contains("river"):
+		base = {"plume": Color(0.16, 0.45, 0.42), "plume_style": "comb",
+			"tabard_color": Color(0.16, 0.4, 0.38),
+			"cape_color": Color(0.13, 0.32, 0.3),
+			"shield_chief": Color(0.16, 0.4, 0.38),
+			"shield_emblem": Color(0.75, 0.72, 0.6),
+			"trim_color": Color(0.75, 0.72, 0.6),
+			"armor_tint": Color(0.6, 0.66, 0.66)}
+	elif n.contains("forest") or n.contains("mushroom"):
+		base = {"plume": Color(0.42, 0.3, 0.55), "plume_style": "comb",
+			"tabard_color": Color(0.34, 0.26, 0.46),
+			"cape_color": Color(0.26, 0.2, 0.38),
+			"shield_chief": Color(0.34, 0.26, 0.46),
+			"shield_emblem": Color(0.62, 0.8, 0.6),
+			"trim_color": Color(0.62, 0.8, 0.6),
+			"armor_tint": Color(0.55, 0.52, 0.62)}
+	elif n.contains("stonepeak") or n.contains("mountain"):
+		base = {"plume": Color(0.62, 0.36, 0.16), "plume_style": "comb",
+			"tabard_color": Color(0.45, 0.3, 0.2),
+			"cape_color": Color(0.34, 0.24, 0.18),
+			"shield_chief": Color(0.45, 0.3, 0.2),
+			"shield_emblem": Color(0.72, 0.6, 0.42),
+			"trim_color": Color(0.72, 0.6, 0.42),
+			"armor_tint": Color(0.66, 0.6, 0.54)}
+	else: # Emberford and any other village guard: ember crimson
+		base = {"plume": Color(0.55, 0.2, 0.14), "plume_style": "comb",
+			"tabard_color": Color(0.48, 0.2, 0.15),
+			"cape_color": Color(0.36, 0.15, 0.12),
+			"shield_chief": Color(0.48, 0.2, 0.15),
+			"shield_emblem": Color(0.78, 0.62, 0.34),
+			"trim_color": Color(0.78, 0.62, 0.34),
+			"armor_tint": Color(0.66, 0.62, 0.58)}
+	# Per-guard shade shift so paired guards are not clones.
+	var shade := 0.92 + 0.05 * float(_pick(node_name + npc_name, 4))
+	for key in ["tabard_color", "cape_color", "plume"]:
+		base[key] = (base[key] as Color) * shade
+	base["spear"] = true
+	base["cape"] = true
+	return base
+
+
+## Villager/shopkeeper outfit varied by name: tunic, trousers,
+## hair, skin, hat, apron and sash colours all rotate.
+static func villager_outfit(npc_name: String) -> Dictionary:
+	var tunics := [Color(0.5, 0.34, 0.22), Color(0.3, 0.44, 0.34),
+		Color(0.34, 0.36, 0.55), Color(0.58, 0.44, 0.26),
+		Color(0.48, 0.28, 0.34), Color(0.4, 0.5, 0.52),
+		Color(0.62, 0.52, 0.36), Color(0.36, 0.3, 0.44)]
+	var trousers := [Color(0.38, 0.3, 0.22), Color(0.3, 0.32, 0.36),
+		Color(0.44, 0.36, 0.26), Color(0.34, 0.28, 0.24)]
+	var hairs := [Color(0.35, 0.22, 0.12), Color(0.16, 0.12, 0.1),
+		Color(0.55, 0.42, 0.2), Color(0.66, 0.65, 0.63),
+		Color(0.45, 0.26, 0.12), Color(0.25, 0.2, 0.16)]
+	var skins := [Color(0.78, 0.58, 0.44), Color(0.68, 0.48, 0.36),
+		Color(0.84, 0.66, 0.5), Color(0.6, 0.42, 0.3)]
+	var hats := [Color(0.58, 0.48, 0.3), Color(0.42, 0.34, 0.24),
+		Color(0.5, 0.4, 0.28), Color(0.36, 0.4, 0.34)]
+	var aprons := [Color(0.72, 0.68, 0.58), Color(0.62, 0.58, 0.5),
+		Color(0.78, 0.72, 0.62), Color(0.55, 0.5, 0.44)]
+	var sashes := [Color(0.55, 0.2, 0.16), Color(0.2, 0.42, 0.4),
+		Color(0.62, 0.48, 0.2), Color(0.36, 0.3, 0.52)]
+	return {
+		"tunic": tunics[_pick(npc_name + "t", tunics.size())],
+		"trousers": trousers[_pick(npc_name + "p", trousers.size())],
+		"hair": hairs[_pick(npc_name + "h", hairs.size())],
+		"skin": skins[_pick(npc_name + "s", skins.size())],
+		"hat_color": hats[_pick(npc_name + "hat", hats.size())],
+		"apron_color": aprons[_pick(npc_name + "a", aprons.size())],
+		"sash_color": sashes[_pick(npc_name + "sash", sashes.size())],
+		"hair_long": _pick(npc_name + "long", 3) == 0,
+	}
 
 
 ## Full plate knight, 1.80 m, 7.5 heads. Animation pivots:
@@ -591,11 +684,17 @@ static func build_knight(parent: Node, opts: Dictionary = {}) -> Node3D:
 	# cleaner steel -> faintly warm parade steel. All matte/dark.
 	var armor_tints := [Color(0.52, 0.44, 0.36), Color(0.5, 0.5, 0.54),
 		Color(0.62, 0.65, 0.7), Color(0.72, 0.7, 0.66)]
-	var steel := _armor(Color(0.3, 0.32, 0.4) if dark
-		else armor_tints[clampi(armor_tier, 0, 3)])
+	var steel := _armor(opts.get("armor_tint",
+		Color(0.3, 0.32, 0.4) if dark
+		else armor_tints[clampi(armor_tier, 0, 3)]))
 	var mail := _flat(Color(0.2, 0.2, 0.22))
-	var cloth := _flat(Color(0.36, 0.13, 0.14) if not dark
-		else Color(0.16, 0.14, 0.18)) # muted crimson / charcoal
+	# Outfit identity (v0.3.5): every knight carries its own
+	# tabard / cape / plume / shield heraldry colours so no two
+	# adjacent knights read as clones.
+	var cloth := _flat(opts.get("tabard_color",
+		Color(0.36, 0.13, 0.14) if not dark
+		else Color(0.16, 0.14, 0.18)))
+	var trim := _flat(opts.get("trim_color", Color(0.62, 0.58, 0.48)))
 	# Empty anchor for a future modelled (.glb) knight: instance
 	# it here, hide procedural children, keep named pivots.
 	var glb_anchor := Node3D.new()
@@ -604,20 +703,13 @@ static func build_knight(parent: Node, opts: Dictionary = {}) -> Node3D:
 
 	_armored_leg(root, "LegL", -1.0, steel)
 	_armored_leg(root, "LegR", 1.0, steel)
-	# Faulds: three overlapping lames flaring over the hips, then
-	# tassets hanging over each thigh front.
-	for i in 3:
-		_cyl(root, "Faulds", Vector3(0, 1.02 - i * 0.075, 0),
-			0.215 + i * 0.02, 0.1, steel, 0.2 + i * 0.018,
-			Vector3.ZERO, 18, Vector3(1, 1, 0.78))
-	_torus(root, "FauldRim", Vector3(0, 0.845, 0), 0.215, 0.26, _edge(),
-		Vector3(deg_to_rad(90), 0, 0), Vector3(1, 0.78, 0.45))
+	# Smooth fauld skirt: one continuous curved plate flaring
+	# over the hips (v0.3.5: no stacked lame rings / bumps).
+	_cyl(root, "Faulds", Vector3(0, 0.94, 0), 0.225, 0.26, steel, 0.185,
+		Vector3.ZERO, 22, Vector3(1, 1, 0.78))
 	for side in [-1.0, 1.0]:
-		_sphere(root, "Tasset", Vector3(side * 0.14, 0.8, -0.13), 0.11,
+		_sphere(root, "Tasset", Vector3(side * 0.13, 0.8, -0.12), 0.095,
 			steel, Vector3(0.95, 1.3, 0.5), Vector3(deg_to_rad(10), 0, 0))
-		_torus(root, "TassetRim", Vector3(side * 0.14, 0.7, -0.155),
-			0.07, 0.1, _edge(), Vector3(deg_to_rad(90), 0, 0),
-			Vector3(1, 0.6, 0.4))
 	if opts.get("tabard", not reference):
 		# Narrow worn cloth strip down the front, between the legs —
 		# not a bright red bib covering the cuirass.
@@ -625,37 +717,25 @@ static func build_knight(parent: Node, opts: Dictionary = {}) -> Node3D:
 			cloth, Vector3(deg_to_rad(5), 0, 0), Vector3(1.15, 1, 0.28))
 	# Cuirass: narrow waist (0.36 m) swelling to chest/shoulders
 	# (0.52 m), plackart below, globose breast above, back plate.
-	_cyl(root, "Plackart", Vector3(0, 1.12, 0), 0.185, 0.26, steel, 0.225,
+	_cyl(root, "Plackart", Vector3(0, 1.12, 0), 0.17, 0.26, steel, 0.2,
 		Vector3.ZERO, 18, Vector3(1, 1, 0.76))
-	_sphere(root, "Breastplate", Vector3(0, 1.33, -0.01), 0.235, steel,
-		Vector3(1.08, 1.02, 0.8))
-	_sphere(root, "Backplate", Vector3(0, 1.33, 0.07), 0.22, steel,
-		Vector3(1.04, 1.0, 0.72))
-	_capsule(root, "ChestRidge", Vector3(0, 1.33, -0.185), 0.032, 0.4,
-		_edge(), Vector3.ZERO, Vector3(1, 1, 0.5))
+	_sphere(root, "Breastplate", Vector3(0, 1.33, -0.01), 0.225, steel,
+		Vector3(0.94, 1.04, 0.76))
+	_sphere(root, "Backplate", Vector3(0, 1.33, 0.07), 0.21, steel,
+		Vector3(0.92, 1.0, 0.68))
 	if reference:
 		# Reference cuirass: paired fluting ridges sweeping from
 		# the centre ridge down to the waist, plain dark plate
 		# (no tabard bib), mail skirt showing between tassets.
-		for side in [-1.0, 1.0]:
-			_capsule(root, "CuirassFlute",
-				Vector3(side * 0.105, 1.28, -0.165), 0.016, 0.34,
-				_edge(), Vector3(0, 0, side * deg_to_rad(14)),
-				Vector3(1, 1, 0.45))
 		_capsule(root, "MailSkirt", Vector3(0, 0.74, -0.1), 0.09, 0.34,
 			mail, Vector3(deg_to_rad(4), 0, 0), Vector3(1.15, 1, 0.4))
-	# Grime / rust scuffs low on the cuirass and faulds.
-	for scuff in [Vector3(-0.13, 1.16, -0.15), Vector3(0.16, 0.96, -0.14),
-			Vector3(0.1, 1.42, -0.17)]:
-		_sphere(root, "Scuff", scuff, 0.055, _flat(Color(0.24, 0.18, 0.13)),
-			Vector3(1.2, 0.8, 0.3))
 	if opts.get("tabard", not reference):
 		_capsule(root, "TabardChest", Vector3(0, 1.3, -0.175), 0.075, 0.44,
 			cloth, Vector3.ZERO, Vector3(1.2, 1, 0.3))
 		_capsule(root, "TabardCrossV", Vector3(0, 1.32, -0.205), 0.02, 0.3,
-			_flat(Color(0.62, 0.58, 0.48)), Vector3.ZERO, Vector3(1, 1, 0.4))
+			trim, Vector3.ZERO, Vector3(1, 1, 0.4))
 		_capsule(root, "TabardCrossH", Vector3(0, 1.4, -0.205), 0.02, 0.17,
-			_flat(Color(0.62, 0.58, 0.48)),
+			trim,
 			Vector3(0, 0, deg_to_rad(90)), Vector3(1, 1, 0.4))
 	# Belt with aged-brass buckle, pouch and dagger on the right.
 	_torus(root, "Belt", Vector3(0, 1.04, 0), 0.175, 0.225, _flat(LEATHER),
@@ -675,9 +755,10 @@ static func build_knight(parent: Node, opts: Dictionary = {}) -> Node3D:
 	_torus(root, "Gorget", Vector3(0, 1.52, 0), 0.105, 0.155, steel,
 		Vector3(deg_to_rad(90), 0, 0), Vector3(1, 0.88, 0.6))
 	if opts.get("cape", false):
-		var cape_mat := _flat(Color(0.27, 0.085, 0.095) if reference
+		var cape_mat := _flat(opts.get("cape_color",
+			Color(0.27, 0.085, 0.095) if reference
 			else Color(0.3, 0.11, 0.12) if not dark
-			else Color(0.13, 0.12, 0.15))
+			else Color(0.13, 0.12, 0.15)))
 		_sphere(root, "CapeMantle", Vector3(0, 1.5, 0.11), 0.19,
 			cape_mat, Vector3(1.35, 0.5, 0.7))
 		for side in [-1.0, 1.0]:
@@ -711,17 +792,8 @@ static func build_knight(parent: Node, opts: Dictionary = {}) -> Node3D:
 				0.032, _brass())
 	# Layered pauldrons: main shell + two lames + worn rim.
 	for side in [-1.0, 1.0]:
-		_sphere(root, "Pauldron", Vector3(side * 0.236, 1.5, 0), 0.105, steel,
-			Vector3(1.0, 0.88, 1.05))
-		_torus(root, "PauldronLame", Vector3(side * 0.252, 1.425, 0),
-			0.08, 0.114, steel, Vector3(deg_to_rad(90), 0, 0),
-			Vector3(1, 1, 0.55))
-		_torus(root, "PauldronLame", Vector3(side * 0.256, 1.365, 0),
-			0.073, 0.103, steel, Vector3(deg_to_rad(90), 0, 0),
-			Vector3(1, 1, 0.55))
-		_torus(root, "PauldronTrim", Vector3(side * 0.242, 1.54, 0),
-			0.078, 0.104, _edge(), Vector3(deg_to_rad(90), 0, 0),
-			Vector3(1, 1, 0.4))
+		_sphere(root, "Pauldron", Vector3(side * 0.228, 1.49, 0), 0.102, steel,
+			Vector3(1.0, 0.98, 1.05))
 	var arm_l := _armored_arm(root, "ArmL", -1.0, steel)
 	var arm_r := _armored_arm(root, "ArmR", 1.0, steel)
 	if opts.get("spear", false):
@@ -752,13 +824,17 @@ static func build_knight(parent: Node, opts: Dictionary = {}) -> Node3D:
 		left_hand.position = Vector3(-0.13, -0.58, -0.11)
 		left_hand.rotation = Vector3(0, deg_to_rad(14), 0)
 		arm_l.add_child(left_hand)
-		build_shield(left_hand, Vector3.ZERO, Vector3.ZERO)
+		build_shield(left_hand, Vector3.ZERO, Vector3.ZERO, "shield_face",
+			opts.get("shield_chief", Color(0.42, 0.13, 0.14)),
+			opts.get("shield_emblem", Color(0.42, 0.13, 0.14)))
 	# Hip scabbard whenever the sword is not drawn in hand (or on
 	# request); the player's sheathe controller adds its own, so
 	# the drawn player model does not get a duplicate.
 	if opts.get("scabbard", opts.get("spear", false) or not opts.get("sword_in_hand", true)):
 		build_scabbard(root, Vector3(-0.24, 1.02, 0.02))
-	_helmet(root, 1.64, plume, dark, reference)
+	_helmet(root, 1.64, plume, dark,
+		String(opts.get("plume_style",
+			"feather" if reference else "comb")))
 	return root
 
 
@@ -769,6 +845,8 @@ static func build_villager(parent: Node, opts: Dictionary = {}) -> Node3D:
 	parent.add_child(root)
 	var tunic: Color = opts.get("tunic", Color(0.42, 0.36, 0.30))
 	var hair: Color = opts.get("hair", Color(0.35, 0.22, 0.12))
+	var trousers: Color = opts.get("trousers", Color(0.38, 0.3, 0.22))
+	var skin: Color = opts.get("skin", SKIN)
 	var robe: bool = opts.get("robe", false)
 	if robe:
 		_cyl(root, "Robe", Vector3(0, 0.55, 0), 0.36, 1.1, _flat(tunic), 0.2,
@@ -777,8 +855,8 @@ static func build_villager(parent: Node, opts: Dictionary = {}) -> Node3D:
 			_flat(tunic.darkened(0.2)), Vector3(deg_to_rad(90), 0, 0),
 			Vector3(1, 0.86, 0.45))
 	else:
-		_cloth_leg(root, -1.0, Color(0.38, 0.3, 0.22))
-		_cloth_leg(root, 1.0, Color(0.38, 0.3, 0.22))
+		_cloth_leg(root, -1.0, trousers)
+		_cloth_leg(root, 1.0, trousers)
 		_cyl(root, "TunicSkirt", Vector3(0, 0.86, 0), 0.29, 0.38, _flat(tunic),
 			0.21, Vector3.ZERO, 18, Vector3(1, 1, 0.82))
 	# Rounded torso + shoulders + belt + collar.
@@ -795,10 +873,14 @@ static func build_villager(parent: Node, opts: Dictionary = {}) -> Node3D:
 		Vector3(1, 0.9, 0.6))
 	if opts.get("apron", false):
 		_capsule(root, "Apron", Vector3(0, 0.98, -0.17), 0.115, 0.78,
-			_flat(Color(0.72, 0.68, 0.58)), Vector3(deg_to_rad(4), 0, 0),
+			_flat(opts.get("apron_color", Color(0.72, 0.68, 0.58))), Vector3(deg_to_rad(4), 0, 0),
 			Vector3(1.65, 1, 0.3))
-	var arm_l := _cloth_arm(root, "ArmL", -1.0, tunic)
-	var arm_r := _cloth_arm(root, "ArmR", 1.0, tunic)
+	if opts.has("sash_color"):
+		_capsule(root, "Sash", Vector3(0, 1.26, -0.165), 0.045, 0.52,
+			_flat(opts["sash_color"]),
+			Vector3(0, 0, deg_to_rad(52)), Vector3(1, 1, 0.3))
+	var arm_l := _cloth_arm(root, "ArmL", -1.0, tunic, skin)
+	var arm_r := _cloth_arm(root, "ArmR", 1.0, tunic, skin)
 	if opts.get("staff", false):
 		_cyl(arm_r, "Staff", Vector3(0.04, -0.55, -0.07), 0.027, 1.95,
 			PixelMaterials.named("wood_planks"), 0.02, Vector3.ZERO, 10)
@@ -814,12 +896,14 @@ static func build_villager(parent: Node, opts: Dictionary = {}) -> Node3D:
 		for i in 3:
 			_sphere(arm_l, "Bread", Vector3(-0.19 + i * 0.11, -0.76, -0.09),
 				0.075, _flat(Color(0.66, 0.5, 0.32)), Vector3(1.35, 0.8, 0.9))
-	_head(root, 1.66, SKIN, hair, opts.get("beard", false))
+	_head(root, 1.66, skin, hair, opts.get("beard", false),
+		opts.get("hair_long", false))
 	if opts.get("hat", false):
+		var hat_color: Color = opts.get("hat_color", Color(0.58, 0.48, 0.3))
 		_cyl(root, "HatBrim", Vector3(0, 1.76, 0), 0.26, 0.03,
-			_flat(Color(0.58, 0.48, 0.3)), -1.0, Vector3.ZERO, 18)
+			_flat(hat_color), -1.0, Vector3.ZERO, 18)
 		_sphere(root, "HatTop", Vector3(0, 1.79, 0), 0.14,
-			_flat(Color(0.58, 0.48, 0.3)), Vector3(1, 0.78, 1))
+			_flat(hat_color), Vector3(1, 0.78, 1))
 	return root
 
 

@@ -50,13 +50,13 @@ swing_duration = 0.38
 block_damage_multiplier = 0.15
 
 [node name="SwordPivot" type="Node3D" parent="XROrigin3D/XRCamera3D/Combat"]
-transform = Transform3D(0.987138, 0.135934, -0.0841494, -0.159872, 0.839329, -0.519584, 0, 0.526355, 0.850265, 0.5, -0.5, -0.86)
+transform = Transform3D(0.987138, 0.135934, -0.0841494, -0.159872, 0.839329, -0.519584, 0, 0.526355, 0.850265, 0.42, -0.52, -0.8)
 
 [node name="Sword" type="Node3D" parent="XROrigin3D/XRCamera3D/Combat/SwordPivot" instance=ExtResource("4_6jrtj")]
-transform = Transform3D(0.9, 0, 0, 0, 0.9, 0, 0, 0, 0.9, 0, 0, 0)
+transform = Transform3D(0.78, 0, 0, 0, 0.78, 0, 0, 0, 0.78, 0, 0, 0)
 
 [node name="ShieldPivot" type="Node3D" parent="XROrigin3D/XRCamera3D/Combat"]
-transform = Transform3D(0.852525, 0, 0.522687, 0, 1, 0, -0.522687, 0, 0.852525, -0.55, -0.56, -0.92)
+transform = Transform3D(0.852525, 0, 0.522687, 0, 1, 0, -0.522687, 0, 0.852525, -0.48, -0.58, -0.85)
 
 [node name="Shield" type="Node3D" parent="XROrigin3D/XRCamera3D/Combat/ShieldPivot" instance=ExtResource("5_05bep")]
 transform = Transform3D(0.62, 0, 0, 0, 0.62, 0, 0, 0, 0.62, 0, 0, 0)

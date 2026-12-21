@@ -220,6 +220,27 @@ func _initialize() -> void:
 				or center.x + radius > view.x or center.y + radius > view.y:
 			buttons_on_screen = false
 	_check("all touch buttons fit on screen", buttons_on_screen)
+	# v0.3.5 contextual declutter: USE/HORSE/POW/POTION hide
+	# until relevant; core ATK/BLK/JUMP always reachable.
+	touch.set("_near_interactable", false)
+	touch.set("_near_horse", false)
+	touch.set("_mounted", false)
+	_check("USE hidden with nothing to interact",
+		touch._button_hidden("use"))
+	_check("HORSE hidden away from horse, CALL shown",
+		touch._button_hidden("mount")
+		and not touch._button_hidden("whistle"))
+	touch.set("_near_interactable", true)
+	touch.set("_near_horse", true)
+	_check("USE and HORSE appear in context",
+		not touch._button_hidden("use")
+		and not touch._button_hidden("mount")
+		and touch._button_hidden("whistle"))
+	_check("core combat buttons always reachable",
+		not touch._button_hidden("attack")
+		and not touch._button_hidden("jump"))
+	touch.set("_near_interactable", false)
+	touch.set("_near_horse", false)
 
 	# --- v0.2: art pass nodes -----------------------------------------
 	_check("throne hall built", main_scene.get_node_or_null("ThroneHall") != null)
@@ -835,6 +856,48 @@ func _initialize() -> void:
 		and shield_vis.get_node_or_null("BoardPoint") != null)
 	shield_holder.queue_free()
 	hand_holder.queue_free()
+	# --- v0.3.5 smooth armor + outfit identity -------------------
+	var smooth_holder := Node3D.new()
+	root.add_child(smooth_holder)
+	var smooth_knight: Node3D = visuals_script.build_knight(smooth_holder,
+		{"cape": true, "reference": true})
+	_check("knight armor has no bump rings/lames",
+		smooth_knight.find_child("PauldronLame", true, false) == null
+		and smooth_knight.find_child("FauldRim", true, false) == null
+		and smooth_knight.find_child("GripWrap", true, false) == null
+		and smooth_knight.find_child("BrowBand", true, false) == null
+		and smooth_knight.find_child("ChestRidge", true, false) == null)
+	var breast: MeshInstance3D = smooth_knight.get_node("Breastplate")
+	_check("armor surfaces are high-segment smooth",
+		breast.mesh is SphereMesh
+		and (breast.mesh as SphereMesh).radial_segments >= 12)
+	smooth_holder.queue_free()
+	var ember: Dictionary = visuals_script.guard_outfit(
+		"Emberford Guard", "EmberfordPatrolGuard")
+	var willow: Dictionary = visuals_script.guard_outfit(
+		"Willowmere Guard", "WillowmerePatrolGuard")
+	var royal: Dictionary = visuals_script.guard_outfit(
+		"Royal Guard", "ThroneGuard")
+	var capital: Dictionary = visuals_script.guard_outfit(
+		"Capital Guard", "GateGuard")
+	_check("guard liveries differ per settlement",
+		ember["tabard_color"] != willow["tabard_color"]
+		and royal["tabard_color"] != capital["tabard_color"]
+		and royal["plume_style"] == "crest"
+		and ember["shield_chief"] != willow["shield_chief"])
+	var pair_a: Dictionary = visuals_script.guard_outfit(
+		"Emberford Guard", "GuardA")
+	var pair_b: Dictionary = visuals_script.guard_outfit(
+		"Emberford Guard", "GuardB")
+	_check("paired guards are not exact clones",
+		pair_a["tabard_color"] != pair_b["tabard_color"]
+		or pair_a["plume"] != pair_b["plume"])
+	var outfits := {}
+	for vname in ["Villager Marta", "Mira the Baker", "Villager Fen",
+			"Barkeep Odessa", "Borin the Smith", "Sella"]:
+		var o: Dictionary = visuals_script.villager_outfit(vname)
+		outfits[str(o["tunic"]) + str(o["hair"]) + str(o["sash_color"])] = true
+	_check("villager outfits vary by name", outfits.size() >= 5)
 	# TPP camera frames the knight (pitch-sign regression).
 	player.set_camera_mode(1)
 	player.global_position = Vector3(0, 1.2, 150)

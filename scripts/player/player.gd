@@ -505,6 +505,8 @@ func _physics_step(delta: float) -> void:
 
 
 func _process(delta: float) -> void:
+	if has_meta("seated") and bool(get_meta("seated")):
+		return # RestController owns pose + orbit camera; no shake
 	_apply_physics_interpolation()
 	if _shake_timer > 0.0 and not vr_active:
 		_shake_timer -= delta

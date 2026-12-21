@@ -262,7 +262,7 @@ func _build_emberford(world: Node3D) -> void:
 	village.name = "EmberfordVillage"
 	world.add_child(village)
 	# Dirt plaza + paths.
-	art._cyl(village, "EmberfordPlaza", Vector3(0, 0.01, 150), 13.0, 0.04,
+	art._cyl(village, "EmberfordPlaza", Vector3(0, -0.015, 150), 13.0, 0.04,
 		art._mat("dirt_road", Vector3(10, 10, 1), Color(0.9, 0.84, 0.72)),
 		-1.0, Vector3.ZERO, 28, false, false)
 	# Well at the plaza heart.
@@ -398,7 +398,7 @@ func _build_willowmere(world: Node3D) -> void:
 	var village := Node3D.new()
 	village.name = "WillowmereHamlet"
 	world.add_child(village)
-	art._cyl(village, "WillowmerePlaza", Vector3(-27, 0.01, 82), 10.5, 0.04,
+	art._cyl(village, "WillowmerePlaza", Vector3(-27, -0.015, 82), 10.5, 0.04,
 		art._mat("dirt_road", Vector3(8, 8, 1), Color(0.86, 0.8, 0.68)),
 		-1.0, Vector3.ZERO, 26, false, false)
 	_house(village, Vector3(-36, 0, 74), deg_to_rad(55), 6.0, 5.2,
@@ -1139,7 +1139,7 @@ func _build_mushroom_forest(world: Node3D) -> void:
 	var outpost := Node3D.new()
 	outpost.name = "MushroomOutpost"
 	forest.add_child(outpost)
-	art._cyl(outpost, "OutpostPlaza", Vector3(48, 0.01, 88), 8.5, 0.04,
+	art._cyl(outpost, "OutpostPlaza", Vector3(48, -0.015, 88), 8.5, 0.04,
 		art._mat("dirt_road", Vector3(7, 7, 1), Color(0.92, 0.8, 0.95)),
 		-1.0, Vector3.ZERO, 24, false, false)
 	_house(outpost, Vector3(40.5, 0, 91), deg_to_rad(-90), 5.2, 4.6,
