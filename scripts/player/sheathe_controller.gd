@@ -273,6 +273,8 @@ func tpp_weapon() -> Node3D:
 # ------------------------------------------------------------------
 
 func _input(event: InputEvent) -> void:
+	if TouchControls.is_emulated_mouse_event(event):
+		return
 	if GameState.controls_locked or GameState.dialogue_active \
 			or get_tree().paused or not GameState.session_started:
 		return
@@ -320,6 +322,10 @@ func _build_touch_button() -> void:
 func _update_touch_button() -> void:
 	if _touch_button != null:
 		_touch_button.text = "DRAW" if is_sheathed else "SHEATHE"
+		_touch_button.visible = _wants_touch() \
+			and GameState.session_started \
+			and not GameState.controls_locked \
+			and not get_tree().paused
 
 
 static func _wants_touch() -> bool:
@@ -568,6 +574,7 @@ func _process(delta: float) -> void:
 	if _poll_timer <= 0.0:
 		_poll_timer = 0.25
 		refresh()
+		_update_touch_button()
 	_auto_timer -= delta
 	if _auto_timer <= 0.0:
 		_auto_timer = 0.5

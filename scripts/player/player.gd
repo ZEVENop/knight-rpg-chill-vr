@@ -260,6 +260,8 @@ func toggle_vr() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if TouchControls.is_emulated_mouse_event(event):
+		return # menu tap, not a sword swing (see TouchControls)
 	if GameState.controls_locked:
 		return
 	if event.is_action_pressed("toggle_vr"):

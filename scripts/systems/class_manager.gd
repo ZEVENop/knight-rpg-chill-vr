@@ -326,6 +326,8 @@ func _gameplay_active() -> bool:
 
 
 func _input(event: InputEvent) -> void:
+	if TouchControls.is_emulated_mouse_event(event):
+		return
 	if not _gameplay_active():
 		return
 	if event.is_action_pressed("attack") \

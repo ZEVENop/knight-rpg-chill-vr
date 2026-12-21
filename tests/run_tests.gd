@@ -1314,6 +1314,78 @@ func _initialize() -> void:
 	crew_party.reset_party()
 	PM.level = crew_level_before
 
+
+	# --- v0.3.2: menu touch input -----------------------------------
+	# Regression: emulate_mouse_from_touch was false, so Android taps
+	# never reached any Button/LineEdit/slider (title was dead).
+	_check("emulate_mouse_from_touch enabled for menus",
+		bool(ProjectSettings.get_setting(
+			"input_devices/pointing/emulate_mouse_from_touch", false)))
+	var title_screen: Node = load(
+		"res://scripts/ui/title_screen.gd").new()
+	root.size = Vector2i(1280, 720) # headless window is 64x64;
+	# GUI picking needs a real size or taps land outside it
+	main_scene.visible = false # HUD would cover the title in tests
+	root.add_child(title_screen)
+	title_screen.show_title()
+	await process_frame
+	await process_frame
+	var new_game_btn: Button = null
+	var settings_btn: Button = null
+	var stack: Array = [title_screen]
+	while not stack.is_empty():
+		var node: Node = stack.pop_back()
+		if node is Button:
+			if (node as Button).text.contains("New Game"):
+				new_game_btn = node
+			elif (node as Button).text == "Settings":
+				settings_btn = node
+		for child in node.get_children():
+			stack.append(child)
+	_check("title buttons found", new_game_btn != null
+		and settings_btn != null)
+	# Simulate the emulated-mouse tap Android now delivers.
+	for btn in [settings_btn, new_game_btn]:
+		var center: Vector2 = btn.get_global_rect().get_center()
+		for pressed_state in [true, false]:
+			var tap := InputEventMouseButton.new()
+			tap.button_index = MOUSE_BUTTON_LEFT
+			tap.pressed = pressed_state
+			tap.position = center
+			tap.global_position = center
+			var motion := InputEventMouseMotion.new()
+			motion.position = center
+			motion.global_position = center
+			Input.parse_input_event(motion)
+			Input.parse_input_event(tap)
+			Input.flush_buffered_events()
+			await process_frame
+		if btn == settings_btn:
+			_check("tap opens Settings from title",
+				title_screen._settings_menu.is_open())
+			title_screen._settings_menu.close()
+			await process_frame
+	_check("tap New Game shows name entry",
+		title_screen._name_panel.visible
+		and not title_screen._menu_panel.visible)
+	_check("name LineEdit present for touch keyboard",
+		title_screen._name_edit != null)
+	title_screen.queue_free()
+	main_scene.visible = true
+	await process_frame
+	# Overlay must not fire while a menu pauses the tree.
+	var overlay: Node = main_scene.get_node_or_null(
+		"TouchLayer/TouchControls")
+	if overlay != null:
+		overlay.set_force_visible(true)
+		paused = true
+		var pause_entry: Array = overlay._buttons()["pause"]
+		overlay._on_touch_pressed(99, pause_entry[0])
+		await process_frame
+		_check("touch overlay inert while menu paused", paused)
+		paused = false
+		overlay.set_force_visible(false)
+
 	print("RESULT: %d passed, %d failed" % [_passed, _failed])
 	quit(1 if _failed > 0 else 0)
 

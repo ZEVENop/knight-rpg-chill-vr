@@ -137,11 +137,8 @@ func _on_map_input(event: InputEvent, canvas: Control) -> void:
 		if mouse.pressed and mouse.button_index == MOUSE_BUTTON_LEFT:
 			click_pos = mouse.position
 			clicked = true
-	elif event is InputEventScreenTouch:
-		var touch := event as InputEventScreenTouch
-		if touch.pressed:
-			click_pos = touch.position
-			clicked = true
+	# Touch arrives as emulated mouse (emulate_mouse_from_touch);
+	# handling ScreenTouch too would fast-travel twice per tap.
 	if not clicked:
 		return
 	var rect := Rect2(Vector2.ZERO, canvas.size)

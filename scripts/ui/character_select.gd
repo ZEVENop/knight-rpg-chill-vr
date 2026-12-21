@@ -288,10 +288,8 @@ func _on_preview_gui_input(event: InputEvent) -> void:
 		_dragging = (event as InputEventMouseButton).pressed
 	elif event is InputEventMouseMotion and _dragging:
 		_yaw += (event as InputEventMouseMotion).relative.x * 0.012
-	elif event is InputEventScreenTouch:
-		_dragging = (event as InputEventScreenTouch).pressed
-	elif event is InputEventScreenDrag:
-		_yaw += (event as InputEventScreenDrag).relative.x * 0.012
+	# Touch arrives as emulated mouse; handling ScreenTouch/Drag
+	# too would rotate the preview at double speed.
 
 
 func _refresh() -> void:

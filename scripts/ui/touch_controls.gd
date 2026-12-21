@@ -39,6 +39,18 @@ static func platform_wants_touch(os_name: String, features: Array) -> bool:
 	return false
 
 
+## With emulate_mouse_from_touch ON (required so menu Buttons,
+## LineEdits and sliders receive taps), every screen touch ALSO
+## arrives as an InputEventMouseButton/Motion. Gameplay code must
+## ignore those: attack/block/dialogue are bound to mouse buttons,
+## so an unguarded tap anywhere would swing the sword. Real touch
+## gameplay input arrives as InputEventScreenTouch/Drag and as
+## InputEventAction from the overlay buttons, never as mouse.
+static func is_emulated_mouse_event(event: InputEvent) -> bool:
+	return is_touch_platform() and (event is InputEventMouseButton
+		or event is InputEventMouseMotion)
+
+
 static func is_touch_platform() -> bool:
 	var features: Array = []
 	for feature in ["android", "ios", "mobile", "web_android", "web_ios"]:
@@ -168,8 +180,10 @@ func _input(event: InputEvent) -> void:
 
 func _on_touch_pressed(index: int, point: Vector2) -> void:
 	var button := _button_at(point)
-	# While paused (pause menu / mission board) only those buttons work.
-	if get_tree().paused and button not in ["pause", "quests"]:
+	# While paused a menu owns the screen; its Buttons receive the
+	# tap as emulated mouse. Overlay buttons must not also fire
+	# (e.g. tapping a shop row near II must not unpause the game).
+	if get_tree().paused:
 		return
 	if button != "":
 		_button_touches[index] = button
@@ -310,6 +324,17 @@ var _redraw_timer: float = 0.0
 
 
 func _process(delta: float) -> void:
+	# Hide under menus (title layer is hidden by main.gd; shops,
+	# board, map and pause all pause the tree).
+	var should_show := (force_visible or is_touch_platform()) \
+		and not get_tree().paused
+	if visible != should_show:
+		visible = should_show
+		if not should_show:
+			_joy_touch = -1
+			_look_touch = -1
+			_joy_vector = Vector2.ZERO
+			_apply_move_actions(Vector2.ZERO)
 	_redraw_timer -= delta
 	if visible and _redraw_timer <= 0.0:
 		_redraw_timer = 0.25
