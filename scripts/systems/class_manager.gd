@@ -35,7 +35,7 @@ const CLASS_ORDER: Array[String] = ["knight", "mage", "elf", "dwarf"]
 
 const CLASSES: Dictionary = {
 	"knight": {
-		"name": "Knight", "icon": "🛡️",
+		"name": "Knight", "icon": "",
 		"epithet": "Balanced blade of the Chill Kingdom",
 		"desc": "Plate armour, sword and shield. No weaknesses, "
 			+ "no tricks — just honest steel and a brave heart.",
@@ -44,14 +44,14 @@ const CLASSES: Dictionary = {
 		"swing_mult": 1.0, "max_mana": 30.0, "mana_regen": 3.0,
 		"weapon": "Sword & Shield",
 		"attack_name": "Sword combo",
-		"ability_name": "Shield Charge", "ability_icon": "🛡️",
+		"ability_name": "Shield Charge", "ability_icon": "",
 		"ability_desc": "Charge forward, stunning enemies in your path.",
 		"ability_cooldown": 8.0, "ability_mana": 0.0,
 		"accent": Color(0.85, 0.3, 0.3),
 		"starting_items": {},
 	},
 	"mage": {
-		"name": "Mage", "icon": "🧙",
+		"name": "Mage", "icon": "",
 		"epithet": "Fire-slinging wizard of the old tower",
 		"desc": "Frail body, mighty magic. Hurl fireballs from your "
 			+ "staff and mend your wounds with Healing Glow.",
@@ -60,14 +60,14 @@ const CLASSES: Dictionary = {
 		"swing_mult": 0.9, "max_mana": 100.0, "mana_regen": 6.0,
 		"weapon": "Wizard Staff",
 		"attack_name": "Fireball (8 mana)",
-		"ability_name": "Healing Glow", "ability_icon": "✨",
+		"ability_name": "Healing Glow", "ability_icon": "",
 		"ability_desc": "Restore 45 HP. Costs 30 mana.",
 		"ability_cooldown": 12.0, "ability_mana": 30.0,
 		"accent": Color(0.62, 0.45, 1.0),
 		"starting_items": {"scroll_heal": 1, "mana_potion": 2},
 	},
 	"elf": {
-		"name": "Elf", "icon": "🏹",
+		"name": "Elf", "icon": "",
 		"epithet": "Swift archer of the whispering woods",
 		"desc": "Fast feet, faster arrows. Kite your enemies, "
 			+ "dash away, and never let them touch you.",
@@ -76,14 +76,14 @@ const CLASSES: Dictionary = {
 		"swing_mult": 0.85, "max_mana": 50.0, "mana_regen": 4.0,
 		"weapon": "Longbow",
 		"attack_name": "Arrow shot (uses arrows)",
-		"ability_name": "Swift Dash", "ability_icon": "💨",
+		"ability_name": "Swift Dash", "ability_icon": "",
 		"ability_desc": "Dash forward in a blur. Costs 10 mana.",
 		"ability_cooldown": 3.5, "ability_mana": 10.0,
 		"accent": Color(0.4, 0.85, 0.45),
 		"starting_items": {"arrows": 30},
 	},
 	"dwarf": {
-		"name": "Dwarf", "icon": "🪓",
+		"name": "Dwarf", "icon": "",
 		"epithet": "Mountain-born tank of Stonepeak",
 		"desc": "Short, stocky and nearly unkillable. Slow feet, "
 			+ "but every axe swing lands like a falling tree.",
@@ -92,7 +92,7 @@ const CLASSES: Dictionary = {
 		"swing_mult": 1.35, "max_mana": 20.0, "mana_regen": 2.0,
 		"weapon": "Battle Axe",
 		"attack_name": "Heavy axe swings (+40% dmg)",
-		"ability_name": "Ground Slam", "ability_icon": "💥",
+		"ability_name": "Ground Slam", "ability_icon": "",
 		"ability_desc": "Slam the earth: damage + stun all around you.",
 		"ability_cooldown": 10.0, "ability_mana": 0.0,
 		"accent": Color(0.95, 0.6, 0.25),

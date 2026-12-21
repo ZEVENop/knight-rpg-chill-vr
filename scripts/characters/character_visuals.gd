@@ -1,16 +1,30 @@
 class_name CharacterVisuals
 extends RefCounted
-## CharacterVisuals — dark-fantasy characters (fix pass 10).
+## CharacterVisuals — dark-fantasy characters (v0.3.4).
 ##
-## Ground-up knight: ~1.82 m, 7.5 heads (helm ~0.24 m), waist
-## narrower than shoulders, sturdy thighs/calves, matte weathered
-## dark steel (roughness ~0.72, no glossy toy plastic, no neon
-## blue/purple/red), closed sallet/great helm, layered pauldrons,
-## gauntlets, tassets, belt, boots, tattered muted crimson/
-## charcoal split cape (shoulder pivots, swayed by Locomotion,
-## hem above the knees so legs stay visible), ~0.65 m heater
-## shield in muted iron/wood/crimson, weathered sword and a
-## leather hip scabbard when the sword is not in hand.
+## Ground-up knight matched to the reference sheet: 1.80 m,
+## 7.5 heads (helm ~0.24 m), human shoulder width (~0.62 m over
+## the pauldrons, not robot-broad), waist narrower than chest,
+## matte weathered dark steel (roughness ~0.8, low metallic, no
+## glossy toy plastic, no neon), closed visor helm with sight
+## slit + breath slits and a dark-red feather plume sweeping
+## back, layered pauldrons, gauntlets, tassets over a mail
+## skirt, brown belt + diagonal strap, sabatons, long tattered
+## crimson cape (shoulder pivots, swayed by Locomotion, hem
+## below the knees), ~0.65 m heater shield, slim longsword in
+## the RightHand anchor (blade forward -Z in guard) and a
+## leather hip scabbard when sheathed. opts["reference"] turns
+## on the player-knight extras (feather plume, long cape, no
+## tabard, cuirass fluting); NPC knights keep tabard/comb so
+## guards stay identifiable and cheap.
+##
+## .glb replacement: build_knight returns a "Visuals" root whose
+## children are the procedural parts. To swap in a modelled
+## knight later, instance the .glb under the empty "GLBAnchor"
+## node, hide the procedural children, and keep the named
+## anchors (RightHand / LeftHand / CapeL / CapeR / ArmL / ArmR /
+## LegL / LegR) so locomotion, sheathe carry and combat poses
+## keep working unchanged.
 ## Villagers/monsters use the same muted matte palette and
 ## smaller heads so nobody reads as a bobble-head mannequin.
 ## No BoxMesh anywhere in this file (a headless test enforces it).
@@ -145,7 +159,7 @@ static func _flat(color: Color, emission: float = 0.0) -> Material:
 ## grime is dark flattened patches — no bright banded texture.
 static func _armor(tint: Color = Color.WHITE) -> Material:
 	var lum := clampf((tint.r + tint.g + tint.b) / 3.0, 0.25, 1.05)
-	var base := Color(0.30, 0.32, 0.36) * lerpf(0.72, 1.28, lum)
+	var base := Color(0.305, 0.32, 0.355) * lerpf(0.72, 1.28, lum)
 	# Keep a whisper of the caller's hue (bronze tiers, dark steel).
 	base = base.lerp(Color(tint.r, tint.g, tint.b) * 0.34, 0.22)
 	base.a = 1.0
@@ -154,15 +168,17 @@ static func _armor(tint: Color = Color.WHITE) -> Material:
 		return _mat_cache[key]
 	var m := StandardMaterial3D.new()
 	m.albedo_color = base
-	m.metallic = 0.42
-	m.roughness = 0.72
+	# Matte dark steel like the reference: mostly diffuse with a
+	# soft sheen, never mirror-glossy (gloss read as toy robot).
+	m.metallic = 0.3
+	m.roughness = 0.76
 	_mat_cache[key] = m
 	return m
 
 
 ## Pale worn edge / aged brass trim.
 static func _edge() -> Material:
-	return _flat(Color(0.58, 0.56, 0.50))
+	return _flat(Color(0.47, 0.45, 0.41))
 
 
 static func _brass() -> Material:
@@ -228,29 +244,33 @@ static func build_sword(parent: Node, pos: Vector3, rot: Vector3,
 	steel.emission = blade_tint
 	steel.emission_energy_multiplier = glow
 	# Diamond cross-section blade (4-sided tapered cylinder, flattened).
+	# Slim longsword blade (~55 mm wide, diamond section): the old
+	# 0.1-radius blade read as a chunky toy paddle.
 	var blade := _cyl(sword, "Blade", Vector3(0, blade_len * 0.5 + 0.07, 0),
-		0.1, blade_len, steel, 0.062, Vector3(0, deg_to_rad(45), 0), 4)
-	blade.scale = Vector3(1.0, 1.0, 0.5)
+		0.052, blade_len, steel, 0.034, Vector3(0, deg_to_rad(45), 0), 4)
+	blade.scale = Vector3(1.0, 1.0, 0.42)
 	var tip := _cyl(sword, "Tip", Vector3(0, blade_len + 0.16, 0),
-		0.062, 0.19, steel, 0.002, Vector3(0, deg_to_rad(45), 0), 4)
-	tip.scale = Vector3(1.0, 1.0, 0.5)
+		0.034, 0.19, steel, 0.002, Vector3(0, deg_to_rad(45), 0), 4)
+	tip.scale = Vector3(1.0, 1.0, 0.42)
 	# Fuller groove line down the blade.
-	_capsule(sword, "Fuller", Vector3(0, blade_len * 0.48 + 0.07, -0.032),
-		0.012, blade_len * 0.82, _flat(blade_tint.darkened(0.45)))
-	# Curved crossguard with ball ends.
-	var guard := _cyl(sword, "Guard", Vector3(0, 0.045, 0), 0.026, 0.3,
-		_brass(), 0.026, Vector3(0, 0, deg_to_rad(90)), 10)
+	_capsule(sword, "Fuller", Vector3(0, blade_len * 0.48 + 0.07, -0.018),
+		0.008, blade_len * 0.82, _flat(blade_tint.darkened(0.45)))
+	# Straight crossguard with ball ends (reference: plain steel/
+	# brass bar, ~0.24 m).
+	var guard := _cyl(sword, "Guard", Vector3(0, 0.045, 0), 0.02, 0.24,
+		_brass(), 0.02, Vector3(0, 0, deg_to_rad(90)), 10)
 	guard.scale = Vector3(1.0, 1.0, 0.75)
 	for side in [-1.0, 1.0]:
-		_sphere(sword, "GuardEnd", Vector3(side * 0.16, 0.045, 0), 0.037,
+		_sphere(sword, "GuardEnd", Vector3(side * 0.13, 0.045, 0), 0.03,
 			_brass())
-	# Leather grip with wrap rings + pommel.
-	_cyl(sword, "Grip", Vector3(0, -0.09, 0), 0.031, 0.21, _flat(LEATHER),
-		0.028, Vector3.ZERO, 12)
+	# Two-hand leather grip with wrap rings + pommel. Grip centre
+	# is the node origin: parents pivot the sword at the fist.
+	_cyl(sword, "Grip", Vector3(0, -0.09, 0), 0.026, 0.21, _flat(LEATHER),
+		0.024, Vector3.ZERO, 12)
 	for i in 4:
 		_torus(sword, "GripWrap", Vector3(0, -0.165 + i * 0.05, 0),
 			0.026, 0.037, _flat(LEATHER.darkened(0.3)))
-	_sphere(sword, "Pommel", Vector3(0, -0.225, 0), 0.048,
+	_sphere(sword, "Pommel", Vector3(0, -0.225, 0), 0.04,
 		_brass(), Vector3(1, 0.85, 1))
 	return sword
 
@@ -310,14 +330,17 @@ static func build_shield(parent: Node, pos: Vector3, rot: Vector3,
 # Heads
 # ------------------------------------------------------------------
 
-static func _helmet(parent: Node, y: float, plume: Color, dark: bool = false) -> void:
-	# Closed sallet/great helm, ~0.24 m wide, ~0.30 m tall: rounded
-	# skull sweeping to a tail at the back, flat-ish visor plate,
-	# narrow sight slit, breath holes, bevor over the gorget.
-	# No plume crest (toy) — only a low comb ridge in muted cloth.
+static func _helmet(parent: Node, y: float, plume: Color,
+		dark: bool = false, feathers: bool = false) -> void:
+	# Closed visor helm, ~0.22 m wide, ~0.30 m tall: rounded skull
+	# sweeping to a tail at the back, pointed visor plate, narrow
+	# sight slit, vertical breath slits, bevor over the gorget.
+	# Reference knight (feathers=true): dark-red feather plume
+	# fanning up and sweeping back from the crown. NPC knights
+	# keep the low comb so guards stay cheap/identifiable.
 	var steel := _armor(Color(0.34, 0.36, 0.42) if dark else Color(0.62, 0.64, 0.68))
-	_sphere(parent, "HelmetDome", Vector3(0, y + 0.035, 0.012), 0.124, steel,
-		Vector3(0.94, 1.08, 1.06))
+	_sphere(parent, "HelmetDome", Vector3(0, y + 0.035, 0.012), 0.116, steel,
+		Vector3(0.92, 1.1, 1.08))
 	# Sallet tail sweeping back over the neck.
 	_sphere(parent, "HelmetSkirt", Vector3(0, y - 0.075, 0.075), 0.115, steel,
 		Vector3(0.92, 0.72, 1.05), Vector3(deg_to_rad(18), 0, 0))
@@ -326,22 +349,49 @@ static func _helmet(parent: Node, y: float, plume: Color, dark: bool = false) ->
 		Vector3(0.86, 1.02, 0.92))
 	_cyl(parent, "VisorPoint", Vector3(0, y - 0.075, -0.135), 0.055, 0.09,
 		steel, 0.012, Vector3(deg_to_rad(96), 0, 0), 12)
-	# Sight slit + breath holes (dark, recessed look).
-	_capsule(parent, "Visor", Vector3(0, y + 0.028, -0.132), 0.013, 0.15,
+	# Sight slit + vertical breath slits (dark, recessed look;
+	# reference has three slits low on each side of the visor).
+	_capsule(parent, "Visor", Vector3(0, y + 0.028, -0.13), 0.011, 0.14,
 		_flat(DARK), Vector3(0, 0, deg_to_rad(90)), Vector3(1, 1, 0.55))
-	for i in 4:
-		_sphere(parent, "Breath",
-			Vector3(-0.045 + (i % 2) * 0.09, y - 0.085 - (i / 2) * 0.04, -0.148),
-			0.010, _flat(DARK), Vector3(1, 1.3, 0.55))
+	for side in [-1.0, 1.0]:
+		for i in 3:
+			_capsule(parent, "Breath",
+				Vector3(side * (0.028 + i * 0.026), y - 0.095, -0.142),
+				0.007, 0.045, _flat(DARK), Vector3.ZERO,
+				Vector3(1, 1, 0.5))
 	# Central ridge + brow reinforcing band with worn edge.
 	_capsule(parent, "Nasal", Vector3(0, y - 0.01, -0.148), 0.014, 0.15, _edge(),
 		Vector3.ZERO, Vector3(1, 1, 0.6))
 	_torus(parent, "BrowBand", Vector3(0, y + 0.075, 0.005), 0.105, 0.128,
 		steel, Vector3(deg_to_rad(90), 0, 0), Vector3(0.94, 1.04, 0.5))
-	# Low comb where a plume would sit, muted to charcoal-crimson.
-	var comb := plume.lerp(Color(0.16, 0.13, 0.14), 0.72)
-	_capsule(parent, "Plume", Vector3(0, y + 0.165, 0.03), 0.028, 0.2,
-		_flat(comb), Vector3(deg_to_rad(78), 0, 0), Vector3(0.45, 1, 1))
+	if feathers:
+		# Dark-red feather plume: flattened tapered feathers in a
+		# sagittal fan, tallest at the crown, sweeping back-down
+		# like the reference sheet. One "Plume" node so Locomotion's
+		# HeadPivot carries the whole fan.
+		var plume_node := Node3D.new()
+		plume_node.name = "Plume"
+		plume_node.position = Vector3(0, y + 0.14, 0.01)
+		parent.add_child(plume_node)
+		var feather_mat := _flat(plume)
+		var feather_dark := _flat(plume.darkened(0.35))
+		# [z offset, height, backward tilt deg, radius]
+		for f in [[-0.045, 0.17, 18.0, 0.03], [-0.015, 0.23, 34.0, 0.036],
+				[0.02, 0.25, 52.0, 0.038], [0.055, 0.22, 70.0, 0.034],
+				[0.085, 0.17, 86.0, 0.028]]:
+			var tilt := deg_to_rad(float(f[2]))
+			var len_f := float(f[1])
+			# Centre sits half a feather along its tilted axis.
+			var centre := Vector3(0, cos(tilt) * len_f * 0.42,
+				float(f[0]) + sin(tilt) * len_f * 0.42)
+			_capsule(plume_node, "PlumeFeather", centre, float(f[3]),
+				len_f, feather_mat if int(f[2]) % 2 == 0 else feather_dark,
+				Vector3(tilt, 0, 0), Vector3(0.38, 1, 1))
+	else:
+		# Low comb where a plume would sit, muted cloth colour.
+		var comb := plume.lerp(Color(0.16, 0.13, 0.14), 0.72)
+		_capsule(parent, "Plume", Vector3(0, y + 0.165, 0.03), 0.028, 0.2,
+			_flat(comb), Vector3(deg_to_rad(78), 0, 0), Vector3(0.45, 1, 1))
 	# Bevor: plate wrapping jaw/throat into the gorget.
 	_cyl(parent, "Bevor", Vector3(0, y - 0.155, -0.01), 0.125, 0.13, steel,
 		0.108, Vector3.ZERO, 16, Vector3(1, 1, 0.94))
@@ -403,7 +453,7 @@ static func _armored_arm(parent: Node, side_name: String, side: float,
 		steel: Material) -> Node3D:
 	var arm := Node3D.new()
 	arm.name = side_name
-	arm.position = Vector3(side * 0.26, 1.46, 0)
+	arm.position = Vector3(side * 0.235, 1.46, 0)
 	arm.rotation.z = side * deg_to_rad(5)
 	parent.add_child(arm)
 	# Rerebrace with mail showing at the armpit, couter at elbow,
@@ -519,16 +569,22 @@ static func build_scabbard(parent: Node, pos: Vector3) -> Node3D:
 	return sc
 
 
-## Full plate knight, ~1.82 m, 7.5 heads. Animation pivots:
+## Full plate knight, 1.80 m, 7.5 heads. Animation pivots:
 ## LegL/LegR (hip y 0.94), ArmL/ArmR (shoulder y 1.46), CapeL/R
-## shoulder pivots. opts: plume, tabard, spear, dark, cape,
-## sword_in_hand, shield, scabbard, scale, armor_tier, weapon_tier.
+## shoulder pivots, RightHand/LeftHand weapon anchors at the
+## fists (drawn sword lives ONLY under RightHand, grip at its
+## origin, wrist rotation puts the blade forward -Z in guard).
+## opts: plume, tabard, spear, dark, cape, sword_in_hand,
+## shield, scabbard, scale, armor_tier, weapon_tier, reference
+## (player knight: feather plume, long tattered crimson cape,
+## no tabard, cuirass fluting, diagonal belt strap).
 static func build_knight(parent: Node, opts: Dictionary = {}) -> Node3D:
 	var root := Node3D.new()
 	root.name = "Visuals"
 	root.scale = Vector3.ONE * float(opts.get("scale", 1.0))
 	parent.add_child(root)
 	var dark: bool = opts.get("dark", false)
+	var reference: bool = opts.get("reference", false)
 	var plume: Color = opts.get("plume", RED)
 	var armor_tier := int(opts.get("armor_tier", 3))
 	# Tier reads as finish, not colour: rusty iron -> dark steel ->
@@ -540,6 +596,11 @@ static func build_knight(parent: Node, opts: Dictionary = {}) -> Node3D:
 	var mail := _flat(Color(0.2, 0.2, 0.22))
 	var cloth := _flat(Color(0.36, 0.13, 0.14) if not dark
 		else Color(0.16, 0.14, 0.18)) # muted crimson / charcoal
+	# Empty anchor for a future modelled (.glb) knight: instance
+	# it here, hide procedural children, keep named pivots.
+	var glb_anchor := Node3D.new()
+	glb_anchor.name = "GLBAnchor"
+	root.add_child(glb_anchor)
 
 	_armored_leg(root, "LegL", -1.0, steel)
 	_armored_leg(root, "LegR", 1.0, steel)
@@ -557,7 +618,7 @@ static func build_knight(parent: Node, opts: Dictionary = {}) -> Node3D:
 		_torus(root, "TassetRim", Vector3(side * 0.14, 0.7, -0.155),
 			0.07, 0.1, _edge(), Vector3(deg_to_rad(90), 0, 0),
 			Vector3(1, 0.6, 0.4))
-	if opts.get("tabard", true):
+	if opts.get("tabard", not reference):
 		# Narrow worn cloth strip down the front, between the legs —
 		# not a bright red bib covering the cuirass.
 		_capsule(root, "TabardFront", Vector3(0, 0.72, -0.17), 0.085, 0.5,
@@ -572,12 +633,23 @@ static func build_knight(parent: Node, opts: Dictionary = {}) -> Node3D:
 		Vector3(1.04, 1.0, 0.72))
 	_capsule(root, "ChestRidge", Vector3(0, 1.33, -0.185), 0.032, 0.4,
 		_edge(), Vector3.ZERO, Vector3(1, 1, 0.5))
+	if reference:
+		# Reference cuirass: paired fluting ridges sweeping from
+		# the centre ridge down to the waist, plain dark plate
+		# (no tabard bib), mail skirt showing between tassets.
+		for side in [-1.0, 1.0]:
+			_capsule(root, "CuirassFlute",
+				Vector3(side * 0.105, 1.28, -0.165), 0.016, 0.34,
+				_edge(), Vector3(0, 0, side * deg_to_rad(14)),
+				Vector3(1, 1, 0.45))
+		_capsule(root, "MailSkirt", Vector3(0, 0.74, -0.1), 0.09, 0.34,
+			mail, Vector3(deg_to_rad(4), 0, 0), Vector3(1.15, 1, 0.4))
 	# Grime / rust scuffs low on the cuirass and faulds.
 	for scuff in [Vector3(-0.13, 1.16, -0.15), Vector3(0.16, 0.96, -0.14),
 			Vector3(0.1, 1.42, -0.17)]:
 		_sphere(root, "Scuff", scuff, 0.055, _flat(Color(0.24, 0.18, 0.13)),
 			Vector3(1.2, 0.8, 0.3))
-	if opts.get("tabard", true):
+	if opts.get("tabard", not reference):
 		_capsule(root, "TabardChest", Vector3(0, 1.3, -0.175), 0.075, 0.44,
 			cloth, Vector3.ZERO, Vector3(1.2, 1, 0.3))
 		_capsule(root, "TabardCrossV", Vector3(0, 1.32, -0.205), 0.02, 0.3,
@@ -592,47 +664,63 @@ static func build_knight(parent: Node, opts: Dictionary = {}) -> Node3D:
 		Vector3(1.25, 0.9, 0.45))
 	_sphere(root, "Pouch", Vector3(0.21, 0.96, -0.06), 0.065,
 		_flat(LEATHER), Vector3(1, 1.15, 0.85))
+	if reference:
+		# Diagonal sword-belt strap across the faulds (reference).
+		_capsule(root, "BeltStrap", Vector3(0.02, 0.99, -0.175), 0.028,
+			0.42, _flat(LEATHER.darkened(0.1)),
+			Vector3(0, 0, deg_to_rad(58)), Vector3(1, 1, 0.35))
 	# Mail standard + gorget at the throat.
 	_cyl(root, "Neck", Vector3(0, 1.54, 0), 0.07, 0.14, mail,
 		-1.0, Vector3.ZERO, 12)
 	_torus(root, "Gorget", Vector3(0, 1.52, 0), 0.105, 0.155, steel,
 		Vector3(deg_to_rad(90), 0, 0), Vector3(1, 0.88, 0.6))
 	if opts.get("cape", false):
-		var cape_mat := _flat(Color(0.3, 0.11, 0.12) if not dark
+		var cape_mat := _flat(Color(0.27, 0.085, 0.095) if reference
+			else Color(0.3, 0.11, 0.12) if not dark
 			else Color(0.13, 0.12, 0.15))
 		_sphere(root, "CapeMantle", Vector3(0, 1.5, 0.11), 0.19,
 			cape_mat, Vector3(1.35, 0.5, 0.7))
 		for side in [-1.0, 1.0]:
 			# Split panels on shoulder pivots (Locomotion sways
-			# them), hem ~y 0.62 — above knees (0.50), offset
-			# behind the legs so thighs/calves/boots stay visible.
+			# them), offset behind the legs. Reference cape is
+			# long: hem ~y 0.38, below the knees, tattered points
+			# to ~0.28 — the back view is mostly crimson cloth.
+			# NPC cape keeps the shorter above-knee hem.
 			var pivot := Node3D.new()
 			pivot.name = "CapeL" if side < 0.0 else "CapeR"
-			pivot.position = Vector3(side * 0.13, 1.52, 0.17)
+			pivot.position = Vector3(side * (0.115 if reference else 0.13),
+				1.52, 0.17)
 			pivot.rotation = Vector3(deg_to_rad(-7), 0, side * deg_to_rad(4))
 			root.add_child(pivot)
-			_capsule(pivot, "Cape", Vector3(0, -0.44, 0.03), 0.13, 0.82,
-				cape_mat, Vector3.ZERO, Vector3(0.95, 1, 0.16))
-			# Tattered points along the hem.
+			if reference:
+				_capsule(pivot, "Cape", Vector3(0, -0.59, 0.04), 0.125,
+					1.12, cape_mat, Vector3.ZERO, Vector3(1.0, 1, 0.15))
+			else:
+				_capsule(pivot, "Cape", Vector3(0, -0.44, 0.03), 0.13, 0.82,
+					cape_mat, Vector3.ZERO, Vector3(0.95, 1, 0.16))
+			# Tattered points along the hem (uneven lengths).
+			var hem_y := -1.13 if reference else -0.9
 			for t in 3:
 				_cyl(pivot, "CapeTatter",
-					Vector3(-0.08 + t * 0.08, -0.9 - (t % 2) * 0.05, 0.03),
-					0.012, 0.16, cape_mat, 0.05,
+					Vector3(-0.09 + t * 0.09,
+						hem_y - float((t * 2) % 3) * 0.04,
+						0.055 if reference else 0.03),
+					0.01, 0.15, cape_mat, 0.042,
 					Vector3(deg_to_rad(180), 0, 0), 8)
 			_sphere(root, "CapeClasp", Vector3(side * 0.15, 1.5, -0.15),
 				0.032, _brass())
 	# Layered pauldrons: main shell + two lames + worn rim.
 	for side in [-1.0, 1.0]:
-		_sphere(root, "Pauldron", Vector3(side * 0.27, 1.5, 0), 0.125, steel,
-			Vector3(1.02, 0.9, 1.05))
-		_torus(root, "PauldronLame", Vector3(side * 0.285, 1.425, 0),
-			0.088, 0.125, steel, Vector3(deg_to_rad(90), 0, 0),
+		_sphere(root, "Pauldron", Vector3(side * 0.236, 1.5, 0), 0.105, steel,
+			Vector3(1.0, 0.88, 1.05))
+		_torus(root, "PauldronLame", Vector3(side * 0.252, 1.425, 0),
+			0.08, 0.114, steel, Vector3(deg_to_rad(90), 0, 0),
 			Vector3(1, 1, 0.55))
-		_torus(root, "PauldronLame", Vector3(side * 0.29, 1.365, 0),
-			0.08, 0.112, steel, Vector3(deg_to_rad(90), 0, 0),
+		_torus(root, "PauldronLame", Vector3(side * 0.256, 1.365, 0),
+			0.073, 0.103, steel, Vector3(deg_to_rad(90), 0, 0),
 			Vector3(1, 1, 0.55))
-		_torus(root, "PauldronTrim", Vector3(side * 0.27, 1.545, 0),
-			0.085, 0.112, _edge(), Vector3(deg_to_rad(90), 0, 0),
+		_torus(root, "PauldronTrim", Vector3(side * 0.242, 1.54, 0),
+			0.078, 0.104, _edge(), Vector3(deg_to_rad(90), 0, 0),
 			Vector3(1, 1, 0.4))
 	var arm_l := _armored_arm(root, "ArmL", -1.0, steel)
 	var arm_r := _armored_arm(root, "ArmR", 1.0, steel)
@@ -645,17 +733,32 @@ static func build_knight(parent: Node, opts: Dictionary = {}) -> Node3D:
 		_capsule(arm_r, "SpearPennant", Vector3(0.12, 0.86, -0.05), 0.055, 0.28,
 			cloth, Vector3(0, 0, deg_to_rad(90)), Vector3(1, 1, 0.18))
 	elif opts.get("sword_in_hand", true):
-		build_sword_tier(arm_r, Vector3(0, -0.76, -0.03),
-			Vector3(deg_to_rad(-12), 0, 0), int(opts.get("weapon_tier", 1)))
+		# RightHand anchor at the fist; the drawn sword lives ONLY
+		# under it, grip at the origin. Wrist rotation -118 deg
+		# puts the blade (+Y in sword space) forward-down (-Z) in
+		# guard — the old direct-to-arm sword pointed +Y up past
+		# the helm like a horn. Player swing code animates this
+		# wrist; sheathe carry reparents Sword out and back here.
+		var right_hand := Node3D.new()
+		right_hand.name = "RightHand"
+		right_hand.position = Vector3(0, -0.76, -0.03)
+		right_hand.rotation = Vector3(deg_to_rad(-118), 0, 0)
+		arm_r.add_child(right_hand)
+		build_sword_tier(right_hand, Vector3.ZERO, Vector3.ZERO,
+			int(opts.get("weapon_tier", 1)))
 	if opts.get("shield", true):
-		build_shield(arm_l, Vector3(-0.13, -0.58, -0.11),
-			Vector3(0, deg_to_rad(14), 0))
+		var left_hand := Node3D.new()
+		left_hand.name = "LeftHand"
+		left_hand.position = Vector3(-0.13, -0.58, -0.11)
+		left_hand.rotation = Vector3(0, deg_to_rad(14), 0)
+		arm_l.add_child(left_hand)
+		build_shield(left_hand, Vector3.ZERO, Vector3.ZERO)
 	# Hip scabbard whenever the sword is not drawn in hand (or on
 	# request); the player's sheathe controller adds its own, so
 	# the drawn player model does not get a duplicate.
 	if opts.get("scabbard", opts.get("spear", false) or not opts.get("sword_in_hand", true)):
 		build_scabbard(root, Vector3(-0.24, 1.02, 0.02))
-	_helmet(root, 1.64, plume, dark)
+	_helmet(root, 1.64, plume, dark, reference)
 	return root
 
 
@@ -1491,86 +1594,170 @@ static func build_king(parent: Node) -> Node3D:
 
 
 ## Rounded horse with saddle/bridle; legs named for gait animation.
+## Horse, real proportions (v0.3.4 redesign — was a barrel
+## "lump of meat"): withers ~1.8 m (war horse, saddle top ~1.95
+## to match the rider seat), body length ~1.7 m, barrel width
+## ~0.68 m, tapered crested neck on NeckPivot, long wedge head
+## on HeadPivot (jaw, muzzle, nostrils, ears, forelock), mane
+## falling to one side, flowing tail on TailPivot, slender
+## jointed legs (forearm/knee/cannon/fetlock/hoof front;
+## thigh/gaskin/hock/cannon hind), bay coat with dark points
+## and belly shading, saddle + blanket + girth + stirrups,
+## bridle with bit rings and reins running back to the pommel
+## where the seated rider's hands rest. Locomotion horse gait
+## swings LegFL/FR/BL/BR (Knee -> ShinPivot, Hoof -> FootPivot)
+## and bobs Neck/Head pivots + sways TailPivot.
 static func build_horse(parent: Node) -> Node3D:
 	var root := Node3D.new()
 	root.name = "Body"
 	parent.add_child(root)
-	var coat := _flat(Color(0.44, 0.32, 0.22))
-	var coat_dark := _flat(Color(0.4, 0.25, 0.14))
-	var mane_mat := _flat(Color(0.16, 0.1, 0.06))
-	# Barrel body with chest and rump rounding.
-	_sphere(root, "Torso", Vector3(0, 1.42, 0), 0.62, coat,
-		Vector3(0.72, 0.82, 1.62))
-	_sphere(root, "Chest", Vector3(0, 1.4, -0.78), 0.46, coat,
-		Vector3(0.78, 0.92, 0.9))
-	_sphere(root, "Rump", Vector3(0, 1.48, 0.8), 0.48, coat,
-		Vector3(0.8, 0.9, 0.92))
-	_sphere(root, "Belly", Vector3(0, 1.18, 0.05), 0.52, coat_dark,
-		Vector3(0.7, 0.72, 1.45))
-	# Neck rising at an angle + head with muzzle, ears, eyes, mane.
-	var neck := _capsule(root, "Neck", Vector3(0, 1.86, -1.05), 0.27, 1.05,
-		coat, Vector3(deg_to_rad(38), 0, 0), Vector3(0.82, 1, 1))
-	neck.name = "Neck"
-	_sphere(root, "Head", Vector3(0, 2.24, -1.5), 0.3, coat,
-		Vector3(0.68, 0.86, 1.25), Vector3(deg_to_rad(18), 0, 0))
-	_cyl(root, "Muzzle", Vector3(0, 2.08, -1.92), 0.13, 0.52, coat_dark, 0.19,
-		Vector3(deg_to_rad(102), 0, 0), 14, Vector3(0.92, 1, 1))
+	var coat := _flat(Color(0.485, 0.335, 0.215)) # bay
+	var coat_dark := _flat(Color(0.32, 0.2, 0.125))
+	var points := _flat(Color(0.2, 0.14, 0.09)) # mane/tail/lower leg
+	var leather := _flat(Color(0.34, 0.21, 0.12))
+	# Barrel: narrower and less deep than the old sphere lump,
+	# with chest, rump, shoulder and hip muscle masses.
+	_sphere(root, "Torso", Vector3(0, 1.38, 0.05), 0.55, coat,
+		Vector3(0.62, 0.72, 1.55))
+	_sphere(root, "Chest", Vector3(0, 1.32, -0.72), 0.4, coat,
+		Vector3(0.72, 0.95, 0.85))
+	_sphere(root, "Rump", Vector3(0, 1.42, 0.72), 0.42, coat,
+		Vector3(0.78, 0.95, 0.95))
+	_sphere(root, "Belly", Vector3(0, 1.14, 0.05), 0.48, coat_dark,
+		Vector3(0.6, 0.55, 1.4))
+	_sphere(root, "Withers", Vector3(0, 1.7, -0.52), 0.3, coat,
+		Vector3(0.68, 0.55, 1.1))
 	for side in [-1.0, 1.0]:
-		_sphere(root, "Nostril", Vector3(side * 0.075, 2.0, -2.16), 0.038,
-			_flat(Color(0.1, 0.07, 0.06)))
-		_sphere(root, "HorseEye", Vector3(side * 0.17, 2.34, -1.62), 0.042,
-			_flat(Color(0.05, 0.04, 0.04)))
-		_cyl(root, "HorseEar", Vector3(side * 0.13, 2.58, -1.34), 0.055, 0.28,
-			coat, 0.012, Vector3(deg_to_rad(-10), 0, side * deg_to_rad(-13)), 10)
-	for i in 7:
-		var t := float(i) / 6.0
-		_sphere(root, "Mane", Vector3(0, lerpf(2.52, 1.72, t),
-			lerpf(-1.28, -0.68, t)), 0.17, mane_mat,
-			Vector3(0.32, 1.05, 0.85), Vector3(deg_to_rad(34), 0, 0))
-	# Tail: curved segments.
-	for i in 4:
-		var t := float(i) / 3.0
-		_capsule(root, "Tail", Vector3(0, lerpf(1.66, 0.72, t),
-			lerpf(1.22, 1.42, t)), lerpf(0.09, 0.13, t), 0.42, mane_mat,
-			Vector3(deg_to_rad(16 + t * 14), 0, 0), Vector3(0.8, 1, 0.8))
-	# Legs with joints; pivots at the shoulder/hip for gait swing.
+		_sphere(root, "Shoulder", Vector3(side * 0.25, 1.24, -0.66),
+			0.24, coat, Vector3(0.52, 1.15, 0.8))
+		_sphere(root, "Hip", Vector3(side * 0.26, 1.3, 0.72),
+			0.26, coat, Vector3(0.52, 1.2, 0.9))
+	# Neck on a pivot at the withers so gait head-bob is real.
+	var neck_pivot := Node3D.new()
+	neck_pivot.name = "NeckPivot"
+	neck_pivot.position = Vector3(0, 1.6, -0.76)
+	root.add_child(neck_pivot)
+	_capsule(neck_pivot, "Neck", Vector3(0, 0.3, -0.2), 0.19, 0.88,
+		coat, Vector3(deg_to_rad(38), 0, 0), Vector3(0.76, 1, 1.02))
+	# Crest along the top of the neck.
+	_capsule(neck_pivot, "Crest", Vector3(0, 0.42, -0.02), 0.12, 0.8,
+		coat, Vector3(deg_to_rad(38), 0, 0), Vector3(0.55, 1, 1))
+	# Mane: flattened locks along the crest, falling to the
+	# right side, longest mid-neck.
+	for i in 5:
+		var t := float(i) / 4.0
+		_capsule(neck_pivot, "Mane",
+			Vector3(0.07, lerpf(0.72, 0.16, t), lerpf(-0.42, 0.14, t)),
+			0.082, lerpf(0.32, 0.44, sin(t * PI)), points,
+			Vector3(deg_to_rad(30), 0, deg_to_rad(-14)),
+			Vector3(0.45, 1, 0.78))
+	# Head on a pivot at the poll: long wedge face, jaw, muzzle.
+	var head_pivot := Node3D.new()
+	head_pivot.name = "HeadPivot"
+	head_pivot.position = Vector3(0, 0.66, -0.46)
+	neck_pivot.add_child(head_pivot)
+	_sphere(head_pivot, "Head", Vector3(0, 0.02, -0.06), 0.19, coat,
+		Vector3(0.72, 0.95, 1.15), Vector3(deg_to_rad(20), 0, 0))
+	_cyl(head_pivot, "Face", Vector3(0, -0.13, -0.33), 0.085, 0.56,
+		coat, 0.155, Vector3(deg_to_rad(62), 0, 0), 14,
+		Vector3(0.8, 1, 1))
+	_sphere(head_pivot, "Jaw", Vector3(0, -0.15, -0.1), 0.15, coat_dark,
+		Vector3(0.85, 0.72, 1.1))
+	_sphere(head_pivot, "Muzzle", Vector3(0, -0.29, -0.53), 0.105,
+		points, Vector3(0.92, 0.82, 1.1))
+	for side in [-1.0, 1.0]:
+		_sphere(head_pivot, "Nostril", Vector3(side * 0.052, -0.3, -0.61),
+			0.028, _flat(Color(0.06, 0.045, 0.04)))
+		_sphere(head_pivot, "HorseEye", Vector3(side * 0.125, 0.09, -0.15),
+			0.032, _flat(Color(0.05, 0.035, 0.03)))
+		_cyl(head_pivot, "HorseEar", Vector3(side * 0.09, 0.27, 0.03),
+			0.045, 0.23, coat, 0.008,
+			Vector3(deg_to_rad(-8), 0, side * deg_to_rad(-13)), 10)
+	# Forelock between the ears, down the forehead.
+	_capsule(head_pivot, "Forelock", Vector3(0, 0.16, -0.1), 0.06, 0.3,
+		points, Vector3(deg_to_rad(24), 0, 0), Vector3(0.55, 1, 0.8))
+	# Bridle: noseband, browband, cheekpieces, bit rings.
+	_torus(head_pivot, "Noseband", Vector3(0, -0.24, -0.46), 0.085, 0.115,
+		leather, Vector3(deg_to_rad(28), 0, 0), Vector3(0.92, 1, 0.6))
+	_torus(head_pivot, "Browband", Vector3(0, 0.1, -0.14), 0.12, 0.15,
+		leather, Vector3(deg_to_rad(20), 0, 0), Vector3(0.95, 1, 0.55))
+	for side in [-1.0, 1.0]:
+		_capsule(head_pivot, "Cheekpiece",
+			Vector3(side * 0.125, -0.06, -0.3), 0.02, 0.42, leather,
+			Vector3(deg_to_rad(58), 0, 0), Vector3(0.5, 1, 1))
+		_torus(head_pivot, "BitRing", Vector3(side * 0.13, -0.27, -0.5),
+			0.032, 0.05, _armor(), Vector3(0, deg_to_rad(90), 0))
+	# Tail on a pivot at the dock: tapered flowing hair.
+	var tail_pivot := Node3D.new()
+	tail_pivot.name = "TailPivot"
+	tail_pivot.position = Vector3(0, 1.66, 1.0)
+	root.add_child(tail_pivot)
+	_capsule(tail_pivot, "TailDock", Vector3(0, -0.08, 0.08), 0.07, 0.34,
+		coat_dark, Vector3(deg_to_rad(38), 0, 0))
+	for i in 2:
+		var t := float(i)
+		_capsule(tail_pivot, "Tail",
+			Vector3(0, lerpf(-0.3, -0.8, t), lerpf(0.15, 0.22, t)),
+			lerpf(0.092, 0.06, t), 0.72, points,
+			Vector3(deg_to_rad(10 + t * 8), 0, 0), Vector3(0.72, 1, 0.72))
+	# Legs: slender, jointed. Front = forearm/knee/cannon;
+	# hind = thigh/gaskin/hock (named Knee for the gait rig).
 	var leg_data := [
-		["LegFL", -0.27, -0.72], ["LegFR", 0.27, -0.72],
-		["LegBL", -0.29, 0.76], ["LegBR", 0.29, 0.76],
+		["LegFL", -0.24, -0.7, false], ["LegFR", 0.24, -0.7, false],
+		["LegBL", -0.26, 0.72, true], ["LegBR", 0.26, 0.72, true],
 	]
 	for data in leg_data:
 		var leg := Node3D.new()
 		leg.name = data[0]
-		leg.position = Vector3(data[1], 1.24, data[2])
+		leg.position = Vector3(data[1], 1.26, data[2])
 		root.add_child(leg)
-		_capsule(leg, "UpperLeg", Vector3(0, -0.3, 0), 0.125, 0.66, coat)
-		_sphere(leg, "Knee", Vector3(0, -0.62, -0.02), 0.095, coat)
-		_capsule(leg, "Cannon", Vector3(0, -0.92, 0), 0.072, 0.56, coat_dark)
-		_sphere(leg, "Fetlock", Vector3(0, -1.16, 0), 0.075, mane_mat)
-		_cyl(leg, "Hoof", Vector3(0, -1.24, -0.02), 0.095, 0.13,
-			_flat(Color(0.14, 0.12, 0.12)), 0.085, Vector3.ZERO, 12,
-			Vector3(1, 1, 1.18))
-	# Saddle, blanket, girth, stirrups, bridle, chest strap.
-	_capsule(root, "SaddleBlanket", Vector3(0, 1.82, 0.02), 0.42, 0.95,
-		_flat(Color(0.36, 0.13, 0.14)), Vector3(deg_to_rad(90), 0, 0),
-		Vector3(1.18, 1, 0.34))
-	_sphere(root, "Saddle", Vector3(0, 1.94, 0.02), 0.34,
-		_flat(Color(0.4, 0.24, 0.13)), Vector3(0.92, 0.42, 1.18))
-	_sphere(root, "Pommel", Vector3(0, 2.06, -0.34), 0.09,
-		_flat(Color(0.4, 0.24, 0.13)), Vector3(1, 0.8, 1))
-	_torus(root, "Girth", Vector3(0, 1.4, -0.08), 0.44, 0.52,
-		_flat(LEATHER.darkened(0.15)), Vector3.ZERO, Vector3(0.86, 1.08, 0.5))
+		if data[3]:
+			_capsule(leg, "Thigh", Vector3(0, -0.24, 0.04), 0.14, 0.62,
+				coat, Vector3(deg_to_rad(-16), 0, 0), Vector3(0.82, 1, 1.1))
+			_capsule(leg, "Gaskin", Vector3(0, -0.5, 0.0), 0.088, 0.44,
+				coat, Vector3(deg_to_rad(20), 0, 0))
+		else:
+			_capsule(leg, "Forearm", Vector3(0, -0.27, 0), 0.095, 0.58,
+				coat, Vector3.ZERO, Vector3(0.9, 1, 1.12))
+		_sphere(leg, "Knee", Vector3(0, -0.58, 0.05 if data[3] else -0.01),
+			0.075, coat_dark)
+		_capsule(leg, "Cannon", Vector3(0, -0.84, 0.04 if data[3] else 0),
+			0.052, 0.5, points)
+		_sphere(leg, "Fetlock", Vector3(0, -1.07, 0.04 if data[3] else 0),
+			0.06, points)
+		_cyl(leg, "Hoof", Vector3(0, -1.2, 0.03 if data[3] else -0.01),
+			0.075, 0.12, _flat(Color(0.16, 0.14, 0.13)), 0.068,
+			Vector3.ZERO, 12, Vector3(1, 1, 1.25))
+	# Saddle: blanket with side flaps, seat, pommel, cantle,
+	# girth, stirrups. Seat top ~1.98 matches the rider pose.
+	_sphere(root, "SaddleBlanket", Vector3(0, 1.79, 0.02), 0.42,
+		_flat(Color(0.4, 0.14, 0.15)), Vector3(1.02, 0.36, 1.12))
 	for side in [-1.0, 1.0]:
-		_capsule(root, "StirrupStrap", Vector3(side * 0.47, 1.52, 0.02),
-			0.035, 0.62, _flat(LEATHER), Vector3.ZERO, Vector3(0.5, 1, 1.4))
-		_torus(root, "Stirrup", Vector3(side * 0.49, 1.16, 0.02), 0.07, 0.105,
-			_armor(), Vector3(0, deg_to_rad(90), 0), Vector3(1, 1.25, 0.6))
-	_torus(root, "Bridle", Vector3(0, 2.14, -1.86), 0.15, 0.2,
-		_flat(Color(0.4, 0.16, 0.16)), Vector3(deg_to_rad(14), 0, 0),
-		Vector3(0.92, 1, 0.55))
-	_capsule(root, "ChestStrap", Vector3(0, 1.34, -1.08), 0.3, 0.62,
-		_flat(Color(0.4, 0.16, 0.16)), Vector3.ZERO, Vector3(1.25, 1, 0.22))
-	_sphere(root, "ChestMedallion", Vector3(0, 1.3, -1.18), 0.1,
+		_sphere(root, "BlanketFlap", Vector3(side * 0.34, 1.62, 0.02),
+			0.27, _flat(Color(0.34, 0.12, 0.13)), Vector3(0.28, 0.72, 1.05))
+		_capsule(root, "StirrupStrap", Vector3(side * 0.42, 1.52, 0.04),
+			0.032, 0.6, leather, Vector3.ZERO, Vector3(0.5, 1, 1.3))
+		_torus(root, "Stirrup", Vector3(side * 0.44, 1.18, 0.04),
+			0.065, 0.1, _armor(), Vector3(0, deg_to_rad(90), 0),
+			Vector3(1, 1.25, 0.6))
+	_sphere(root, "Saddle", Vector3(0, 1.91, 0.04), 0.32, leather,
+		Vector3(0.85, 0.38, 1.15))
+	_sphere(root, "Pommel", Vector3(0, 2.0, -0.3), 0.085, leather,
+		Vector3(1, 0.85, 1))
+	_sphere(root, "Cantle", Vector3(0, 2.01, 0.36), 0.1, leather,
+		Vector3(1.15, 0.85, 0.6))
+	_torus(root, "Girth", Vector3(0, 1.38, -0.06), 0.4, 0.47,
+		_flat(LEATHER.darkened(0.15)), Vector3.ZERO, Vector3(0.82, 1.05, 0.5))
+	# Reins: bit rings back to the rider's hands above the
+	# pommel, with a gentle sag (two segments per side).
+	for side in [-1.0, 1.0]:
+		_capsule(root, "Rein", Vector3(side * 0.15, 1.97, -1.05), 0.016,
+			1.42, _flat(LEATHER.darkened(0.2)),
+			Vector3(deg_to_rad(91), 0, 0))
+	# Chest strap + medallion.
+	_capsule(root, "ChestStrap", Vector3(0, 1.32, -1.0), 0.2, 0.46,
+		_flat(Color(0.4, 0.16, 0.16)), Vector3.ZERO, Vector3(1.1, 1, 0.18))
+	_sphere(root, "ChestMedallion", Vector3(0, 1.28, -1.08), 0.06,
 		_brass(), Vector3(1, 1, 0.5))
 	return root
 

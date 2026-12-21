@@ -33,6 +33,10 @@ var _vignette: ColorRect
 var _vignette_alpha: float = 0.0
 var _world_map: CanvasLayer
 var _zone_label: Label
+var _zone_displayed_id: String = ""
+var _zone_pending_id: String = ""
+var _zone_pending_count: int = 0
+var _boss_active: bool = false
 
 
 func _ready() -> void:
@@ -181,6 +185,7 @@ func _build_bars() -> void:
 
 func _build_mode_label() -> void:
 	_mode_label = Label.new()
+	_mode_label.visible = false # declutter: CHILL button + toast say it
 	_mode_label.add_theme_font_size_override("font_size", 20)
 	_mode_label.position = Vector2(20, 66)
 	add_child(_mode_label)
@@ -333,7 +338,7 @@ func _build_nameplate() -> void:
 
 
 func _refresh_nameplate() -> void:
-	_name_label.text = "⚔ " + GameState.player_name
+	_name_label.text = "" + GameState.player_name
 
 
 func _build_clock_and_fps() -> void:
@@ -396,17 +401,27 @@ func _connect_world_signals() -> void:
 				if prompt == "":
 					_prompt_label.text = ""
 				elif TouchControls.is_touch_platform():
-					# Phone: no keyboard hints anywhere.
-					_prompt_label.text = "Tap USE · " + prompt
+					# Phone: no keyboard hints anywhere, even if an
+					# interactable baked "[E]"/"(G)"/"× DRAW" into
+					# its prompt string.
+					var clean := prompt
+					for hint in ["[E] ", "[E]", "(G) ", "(G)", "(R) ",
+							"(R)", "× DRAW", "×DRAW"]:
+						clean = clean.replace(hint, "")
+					_prompt_label.text = "Tap USE · " + clean.strip_edges()
 				else:
 					_prompt_label.text = "[E] " + prompt)
 	var boss := get_tree().get_first_node_in_group("boss")
 	if boss != null:
-		boss.boss_started.connect(func() -> void: _boss_panel.visible = true)
+		boss.boss_started.connect(func() -> void:
+			_boss_active = true
+			_boss_bar.value = _boss_bar.max_value
+			_boss_panel.visible = true)
 		boss.boss_hp_changed.connect(func(current: float, maximum: float) -> void:
 			_boss_bar.max_value = maximum
 			_boss_bar.value = current)
 		boss.boss_defeated.connect(func() -> void:
+			_boss_active = false
 			_boss_panel.visible = false
 			show_toast("The Demon King has fallen!"))
 
@@ -625,8 +640,28 @@ func _update_compass_and_status() -> void:
 				QuestManager.get_title(quest_id), int(round(distance))]
 	_compass_label.text = text
 	var zone := ProgressManager.safe_zone_at(player.global_position)
-	_zone_label.text = ("🛡 " + String(zone["name"])) if not zone.is_empty() \
-		else "🌲 The Wilds — Danger"
+	var zone_id := String(zone.get("id", "wilds")) \
+		if not zone.is_empty() else "wilds"
+	# Hysteresis: boundary flicker at a gate must not flip the
+	# label every check; require 2 agreeing checks (~1 s).
+	if _zone_displayed_id == "" or zone_id == _zone_displayed_id:
+		_zone_displayed_id = zone_id
+		_zone_pending_count = 0
+	elif zone_id == _zone_pending_id:
+		_zone_pending_count += 1
+		if _zone_pending_count >= 2:
+			_zone_displayed_id = zone_id
+			_zone_pending_count = 0
+	else:
+		_zone_pending_id = zone_id
+		_zone_pending_count = 1
+	if _zone_displayed_id == "wilds":
+		_zone_label.visible = false # banner toast covers danger
+	else:
+		_zone_label.visible = true
+		for z in ProgressManager.SAFE_ZONES:
+			if String(z["id"]) == _zone_displayed_id:
+				_zone_label.text = "" + String(z["name"])
 	var power_id := String(player.get("selected_power"))
 	var power_text := "No power yet — level up / explore"
 	if ProgressManager.is_power_unlocked(power_id):
@@ -634,20 +669,31 @@ func _update_compass_and_status() -> void:
 		power_text = "%s %s%s" % [ProgressManager.POWERS[power_id]["icon"],
 			ProgressManager.POWERS[power_id]["name"],
 			"" if cooldown <= 0.0 else " (%ds)" % int(ceil(cooldown))]
-	_status_label.text = "🧪×%d    %s    %s" % [
-		ProgressManager.item_count("health_potion"), power_text,
-		ProgressManager.weapon()["name"]]
+	if GameState.is_chill():
+		_status_label.text = "Potion %d" % \
+			ProgressManager.item_count("health_potion")
+	else:
+		_status_label.text = "Potion %d    %s    %s" % [
+			ProgressManager.item_count("health_potion"), power_text,
+			ProgressManager.weapon()["name"]]
 
 
 ## Boss bar only while actually in the arena (bug fix): leaving or
 ## respawning in the village hides/reset it.
 func _update_boss_bar_visibility() -> void:
-	if not _boss_panel.visible:
-		return
 	var boss := get_tree().get_first_node_in_group("boss")
 	var player := get_tree().get_first_node_in_group("player")
 	if boss == null or player == null or boss.get("is_defeated"):
+		_boss_active = false
 		_boss_panel.visible = false
 		return
-	if player.global_position.distance_to(boss.global_position) > 34.0:
-		_boss_panel.visible = false
+	var dist: float = player.global_position.distance_to(
+		boss.global_position)
+	if dist > 38.0:
+		# Leaving the arena hides AND resets the bar; walking
+		# back in (fight still active) shows it again.
+		if _boss_panel.visible:
+			_boss_panel.visible = false
+			_boss_bar.value = _boss_bar.max_value
+	elif _boss_active and dist <= 34.0:
+		_boss_panel.visible = true

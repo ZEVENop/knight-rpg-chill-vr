@@ -521,6 +521,9 @@ func _walk_toward(target: Vector3, delta: float) -> void:
 
 
 func _stop(delta: float) -> void:
+	if _hidden_inside:
+		velocity = Vector3.ZERO # shape disabled indoors: no gravity sink
+		return
 	velocity.x = move_toward(velocity.x, 0.0, 8.0 * delta)
 	velocity.z = move_toward(velocity.z, 0.0, 8.0 * delta)
 	velocity.y = -0.5 if is_on_floor() else velocity.y - 18.0 * delta

@@ -278,3 +278,31 @@ instead of sharp pyramids.
 
 This folder is the repository root. It is text-only (no binary
 assets), so it can be pushed as a single snapshot commit.
+
+## v0.3.4 — painted moon + parchment map (binary assets)
+
+Two user-supplied images are used directly:
+
+- `assets/textures/demon_moon.jpg` (1024×1024, ~175 KB) — the Demon
+  Moon: one additive billboard quad in `day_night_cycle.gd`, so the
+  black background disappears into the deep blue/purple night sky.
+- `assets/textures/kingdom_map.jpg` (2048×1152, ~770 KB) — the world
+  map background in `scripts/ui/world_map.gd`: drag to pan, pinch /
+  scroll / double-tap to zoom, gold pins (5 villages + other places)
+  tap to fast-travel, player arrow + quest diamond over the artwork.
+
+**Snapshot-push warning:** the GitHub snapshot is text-only, so these
+JPGs (and the audio/icon binaries) do **not** travel with a snapshot
+push. The `.jpg.import` files are text and can be pushed. After
+cloning / pulling a snapshot, copy the images back in before
+exporting, then re-import:
+
+```sh
+cp <your-copies>/demon_moon.jpg  assets/textures/demon_moon.jpg
+cp <your-copies>/kingdom_map.jpg assets/textures/kingdom_map.jpg
+godot --headless --path . --import --quit   # regenerates .godot/imported
+```
+
+Without the JPGs the game still runs (plain crimson moon disc +
+hand-drawn diagram map fallbacks), but the APK must ship with them:
+check both files exist before every export.

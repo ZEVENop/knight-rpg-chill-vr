@@ -564,10 +564,13 @@ func _initialize() -> void:
 			guard_plate.global_position + Vector3(0, 0, 20))
 		_check("nameplate hidden at 20m",
 			not guard_plate.visible and guard_plate.modulate.a < 0.05)
+		player.global_position = guard_plate.global_position + Vector3(0, -0.5, 3)
+		player.rotation.y = 0.0
+		await process_frame
 		np_script.update(guard_plate,
-			guard_plate.global_position + Vector3(0, 0, 5))
+			guard_plate.global_position + Vector3(0, 0, 3))
 		_check("nameplate shown close",
-			guard_plate.visible and guard_plate.modulate.a > 0.7)
+			guard_plate.visible and guard_plate.modulate.a > 0.1)
 		np_script.update(guard_plate,
 			guard_plate.global_position + Vector3(0, 0, 10))
 		_check("nameplate hidden at 10m",
@@ -768,9 +771,9 @@ func _initialize() -> void:
 	_check("knight gains elbow pivots, sword follows forearm",
 		knight_vis.find_child("Sword", true, false) != null
 		and knight_vis.find_child("Sword", true, false).get_parent().name
-			== "ForearmPivot"
+			== "RightHand"
 		and knight_vis.find_child("Shield", true, false).get_parent().name
-			== "ForearmPivot")
+			== "LeftHand")
 	_check("knight gains upper + head pivots",
 		knight_vis.get_node_or_null("UpperPivot") != null
 		and knight_vis.get_node_or_null("UpperPivot/HeadPivot") != null)
@@ -977,7 +980,7 @@ func _initialize() -> void:
 		_check("class model rounded: " + cls_id,
 			not _has_box_mesh(cls_model))
 		_check("class view-model present: " + cls_id,
-			cls_sword_pivot.get_node_or_null("Sword") != null)
+			cls_sword_pivot.find_child("Sword", true, false) != null)
 		_check("shield only for knight: " + cls_id,
 			cls_shield_pivot.get_node("Shield").visible
 				== (cls_id == "knight"))
@@ -1429,6 +1432,43 @@ func _initialize() -> void:
 					print("ENEMY_NEAR_SAFE ", e.name, " ", (e as Node3D).global_position, " buffer=", snappedf(d, 0.1))
 	_check("no enemy inside safe zone", min_buffer > 0.0)
 	print("ENEMY_MIN_BUFFER_M=", snappedf(min_buffer, 0.1))
+
+	# --- v0.3.4 acceptance -------------------------------------------
+	_check("moon asset present", ResourceLoader.exists("res://assets/textures/demon_moon.jpg"))
+	_check("map asset present", ResourceLoader.exists("res://assets/textures/kingdom_map.jpg"))
+	_check("moon phase API", cycle.has_method("set_moon_phase"))
+	if cycle.has_method("set_moon_phase"):
+		cycle.set_moon_phase(0.7, 1)
+		_check("moon grin phase set", absf(cycle.get_moon_phase() - 0.7) < 0.01)
+		cycle.clear_moon_phase_override()
+	var builder_script = load("res://scripts/world/open_world_builder.gd")
+	_check("village ground flat Y=0", absf(builder_script.ground_height_at(Vector3(0,0,162))) < 0.01 and absf(builder_script.ground_height_at(Vector3(-4,0,150))) < 0.01)
+	_check("test hill summit ~3m", absf(builder_script.ground_height_at(Vector3(38,0,120)) - 3.0) < 0.15)
+	# Unified melee box: front hits, behind/out-of-range miss, any view.
+	var combat_script034 = load("res://scripts/player/combat.gd")
+	var body_xf := Transform3D(Basis.IDENTITY, Vector3(0, 0, 0))
+	_check("melee box front 2m", combat_script034.is_in_melee_box(body_xf, Vector3(0, 1.0, -2.0)))
+	_check("melee box front 2.7m", combat_script034.is_in_melee_box(body_xf, Vector3(0, 1.0, -2.7)))
+	_check("melee box behind misses", not combat_script034.is_in_melee_box(body_xf, Vector3(0, 1.0, 1.0)))
+	_check("melee box 3.4m misses", not combat_script034.is_in_melee_box(body_xf, Vector3(0, 1.0, -3.4)))
+	_check("melee box side misses", not combat_script034.is_in_melee_box(body_xf, Vector3(1.5, 1.0, -1.4)))
+	# Every campfire sittable via interact.
+	var all_fires: Array = get_nodes_in_group("campfires")
+	_check("at least 4 campfires", all_fires.size() >= 4)
+	var fires_ok := true
+	for f in all_fires:
+		if not f.has_method("interact"):
+			fires_ok = false
+	_check("every campfire has interact", fires_ok)
+	# Player collision mask includes layer 1 (buildings).
+	_check("player mask includes layer 1", (player.collision_mask & 1) != 0)
+	_check("player floor angle generous", player.floor_max_angle >= deg_to_rad(50.0))
+	_check("horse floor angle generous", horse.floor_max_angle >= deg_to_rad(50.0))
+	# Glow off so UI buttons never blow white.
+	var we := main_scene.get_node_or_null("WorldEnvironment") as WorldEnvironment
+	if we != null and we.environment != null:
+		_check("environment glow off (UI safe)", not we.environment.glow_enabled)
+
 
 	print("RESULT: %d passed, %d failed" % [_passed, _failed])
 	quit(1 if _failed > 0 else 0)

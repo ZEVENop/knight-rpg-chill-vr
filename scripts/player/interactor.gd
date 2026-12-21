@@ -7,7 +7,8 @@ extends RayCast3D
 
 signal prompt_changed(prompt: String)
 
-const CAMPFIRE_RADIUS := 5.0
+const CAMPFIRE_RADIUS := 7.0 # generous: USE near any fire sits
+const CAMPFIRE_PRIORITY_RADIUS := 4.5
 
 var _current_prompt: String = ""
 var _player: Node3D
@@ -51,7 +52,29 @@ func try_interact() -> bool:
 	return true
 
 
+func _nearest_campfire(max_dist: float) -> Node:
+	if _player == null:
+		return null
+	var best: Node = null
+	var best_d := max_dist
+	for fire in get_tree().get_nodes_in_group("campfires"):
+		if fire is Node3D:
+			var d := _player.global_position.distance_to(
+				(fire as Node3D).global_position)
+			if d < best_d:
+				best_d = d
+				best = fire
+	return best
+
+
 func _get_target() -> Node:
+	# Campfire first when close: log seats / NPCs / props used
+	# to steal the raycast so USE at a fire did nothing and no
+	# sit prompt showed (v0.3.4). Further out, the raycast
+	# target wins (talk/shop), with the fire as fallback.
+	var close_fire := _nearest_campfire(CAMPFIRE_PRIORITY_RADIUS)
+	if close_fire != null:
+		return close_fire
 	if is_colliding():
 		var collider := get_collider() as Node
 		if collider != null:
@@ -60,17 +83,4 @@ func _get_target() -> Node:
 			var parent := collider.get_parent()
 			if parent != null and parent.has_method("interact"):
 				return parent
-	# Proximity fallback: nearest campfire within generous radius.
-	if _player != null:
-		var best: Node = null
-		var best_d := CAMPFIRE_RADIUS
-		for fire in get_tree().get_nodes_in_group("campfires"):
-			if fire is Node3D:
-				var d := _player.global_position.distance_to(
-					(fire as Node3D).global_position)
-				if d < best_d:
-					best_d = d
-					best = fire
-		if best != null:
-			return best
-	return null
+	return _nearest_campfire(CAMPFIRE_RADIUS)

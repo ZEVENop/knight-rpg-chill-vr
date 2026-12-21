@@ -270,6 +270,8 @@ func _collide(parent: Node, pos: Vector3, size: Vector3,
 		rot: Vector3 = Vector3.ZERO) -> void:
 	var body := StaticBody3D.new()
 	body.name = "LandmarkCollision"
+	body.collision_layer = 1
+	body.collision_mask = 1
 	var shape := CollisionShape3D.new()
 	var box := BoxShape3D.new()
 	box.size = size
@@ -281,7 +283,7 @@ func _collide(parent: Node, pos: Vector3, size: Vector3,
 
 
 func _label(parent: Node, text: String, pos: Vector3, color: Color,
-		pixel: float = 0.009) -> Label3D:
+		pixel: float = 0.0045) -> Label3D:
 	var label := Label3D.new()
 	label.text = text
 	label.position = pos
@@ -367,6 +369,7 @@ func _build_skull_gate() -> void:
 	for side in [-1.0, 1.0]:
 		_cyl(gate, "SkullBrazier", Vector3(side * 4.9, 0.8, 3.4), 0.62, 0.34,
 			1.6, bone_dark, Vector3.ZERO, 10)
+		_collide(gate, Vector3(side * 4.9, 0.8, 3.4), Vector3(1.3, 1.6, 1.3))
 		_sphere(gate, "BlueFlame", Vector3(side * 4.9, 1.95, 3.4), 0.5,
 			glow_blue, Vector3(0.85, 1.35, 0.85), 90.0)
 		_light(gate, Vector3(side * 4.9, 2.3, 3.4),
@@ -394,12 +397,14 @@ func _build_portal() -> void:
 		var a := TAU * float(i) / 9.0 + 0.3
 		var pos := Vector3(cos(a) * 8.5, 0, sin(a) * 8.5)
 		_dead_tree(portal, pos, _rng.randf_range(0.85, 1.35), dead)
+		_collide(portal, pos + Vector3(0, 2.0, 0), Vector3(0.8, 4.0, 0.8))
 	for i in 6:
 		var a := TAU * float(i) / 6.0
 		var pos := Vector3(cos(a) * 4.6, 0, sin(a) * 4.6)
 		_capsule(portal, "PortalStone", pos + Vector3(0, 1.15, 0), 0.42,
 			2.7, stone, Vector3(_rng.randf_range(-0.14, 0.14), a,
 				_rng.randf_range(-0.14, 0.14)), 90.0)
+		_collide(portal, pos + Vector3(0, 1.15, 0), Vector3(0.85, 2.7, 0.85))
 	# Swirling disc: layered translucent violet discs + rotating rings.
 	var disc_mat := StandardMaterial3D.new()
 	disc_mat.albedo_color = Color(0.62, 0.25, 1.0, 0.55)
@@ -504,14 +509,19 @@ func _build_castle_vista() -> void:
 		Color(0.30, 0.30, 0.44))
 	var roof := _mat("vista_roof", Color(0.10, 0.09, 0.18))
 	var window := _mat("crimson_window", Color(1.0, 0.16, 0.22), 2.4)
-	# Jagged keep + spires looming behind the fortress (silhouette
-	# dressing; no collision — beyond the playable fortress).
+	# Jagged keep + spires looming behind the fortress. Playable
+	# since v0.3.4: every mass has a matching layer-1 body and a
+	# cliff road (below) reaches a lit arrival terrace + gatehouse
+	# on the west shoulder — no longer a walk-through backdrop.
 	_box(vista, "Keep", Vector3(0, 16, -122), Vector3(30, 32, 14), dark,
 		Vector3.ZERO, 320.0)
+	_collide(vista, Vector3(0, 16, -122), Vector3(30, 32, 14))
 	_box(vista, "KeepShoulderL", Vector3(-17, 9, -118), Vector3(12, 18, 12),
 		dark, Vector3.ZERO, 320.0)
+	_collide(vista, Vector3(-17, 9, -118), Vector3(12, 18, 12))
 	_box(vista, "KeepShoulderR", Vector3(17, 10, -119), Vector3(12, 20, 12),
 		dark, Vector3.ZERO, 320.0)
+	_collide(vista, Vector3(17, 10, -119), Vector3(12, 20, 12))
 	var spires := [[-22.0, -120.0, 46.0], [-12.0, -126.0, 60.0],
 		[0.0, -128.0, 72.0], [12.0, -126.0, 58.0], [22.0, -120.0, 48.0],
 		[-6.5, -116.0, 40.0], [7.5, -115.0, 44.0]]
@@ -521,6 +531,8 @@ func _build_castle_vista() -> void:
 		var h: float = data[2]
 		_cyl(vista, "SpireTower", Vector3(sx, h * 0.32, sz), 2.6, 3.6,
 			h * 0.64, dark, Vector3.ZERO, 10, 340.0)
+		_collide(vista, Vector3(sx, h * 0.32, sz),
+			Vector3(7.2, h * 0.64, 7.2))
 		_cyl(vista, "SpireRoof", Vector3(sx, h * 0.64 + h * 0.19, sz),
 			0.05, 3.3, h * 0.38, roof, Vector3.ZERO, 10, 340.0)
 		_sphere(vista, "SpireOrb", Vector3(sx, h + 0.5, sz), 0.55,
@@ -535,14 +547,179 @@ func _build_castle_vista() -> void:
 	# so the castle/moon vista is framed like the reference frame.
 	var cobble := _named_mat("cobble", Vector3(3, 26, 1),
 		Color(0.62, 0.64, 0.74))
-	_box(vista, "CastlePath", Vector3(0, 0.05, -58), Vector3(5.2, 0.1, 52),
+	_box(vista, "CastlePath", Vector3(0, 0.015, -58), Vector3(5.2, 0.05, 52),
 		cobble, Vector3.ZERO, 170.0)
+	_build_castle_approach(vista, dark, window)
 	for i in 11:
 		var z := -36.0 - i * 4.6
 		for side in [-1.0, 1.0]:
 			_pine(vista, Vector3(side * _rng.randf_range(6.4, 8.6), 0,
 				z + _rng.randf_range(-1.2, 1.2)),
 				_rng.randf_range(1.15, 1.55), i % 3 == 2)
+
+
+## Cliff road from the fortress road to the Dark Castle: branch
+## west at (0,-70), skirt the portal woods, run north along the
+## fortress west wall (x=-31, 9 m clear of the wall at x=-22) to
+## a lit arrival terrace + gatehouse on the keep's west shoulder.
+## 5 m wide, flat Y=0, horse-safe; reuses vista materials, two
+## tier-1 lights, ~30 low-poly meshes with visibility ranges.
+func _build_castle_approach(vista: Node3D, dark: Material,
+		window: Material) -> void:
+	var approach := Node3D.new()
+	approach.name = "DarkCastleApproach"
+	vista.add_child(approach)
+	var cobble := _named_mat("cobble", Vector3(3, 10, 1),
+		Color(0.58, 0.60, 0.70))
+	var rock := _named_mat("rock", Vector3(4, 3, 1),
+		Color(0.45, 0.47, 0.58))
+	var route := [Vector3(-3, 0, -70), Vector3(-16, 0, -74),
+		Vector3(-28, 0, -80), Vector3(-31, 0, -94),
+		Vector3(-31, 0, -108), Vector3(-30, 0, -116)]
+	for i in route.size() - 1:
+		var from_pos: Vector3 = route[i]
+		var to_pos: Vector3 = route[i + 1]
+		var mid := (from_pos + to_pos) * 0.5
+		var length := from_pos.distance_to(to_pos)
+		var yaw := atan2(-(to_pos.x - from_pos.x),
+			-(to_pos.z - from_pos.z))
+		_box(approach, "CliffRoad", Vector3(mid.x, 0.015, mid.z),
+			Vector3(5.0, 0.05, length + 2.5), cobble,
+			Vector3(0, yaw, 0), 120.0)
+	# Low parapet + cliff rocks along the west edge of the
+	# north run so a galloping horse reads the cliff line.
+	for i in 6:
+		var z := -86.0 - i * 5.2
+		_box(approach, "CliffParapet", Vector3(-34.2, 0.45, z),
+			Vector3(0.5, 0.9, 4.6), rock, Vector3.ZERO, 90.0)
+		_collide(approach, Vector3(-34.2, 0.45, z),
+			Vector3(0.5, 0.9, 4.6))
+		_sphere(approach, "CliffRock", Vector3(-36.5, 0.8, z - 2.4),
+			1.7, rock, Vector3(1.15, 0.85, 1.0), 90.0)
+		_collide(approach, Vector3(-36.5, 0.8, z - 2.4),
+			Vector3(3.4, 2.6, 3.2))
+	# Signposts: branch + arrival.
+	_castle_signpost(approach, Vector3(-4.6, 0, -68.6),
+		"← Dark Castle · cliff road")
+	_castle_signpost(approach, Vector3(-27.5, 0, -81.5),
+		"Dark Castle ↑")
+	# --- Vista reveal: torchlit stair + archway opening onto a
+	# raised causeway terrace (top y=1.2) before the gatehouse,
+	# framing keep, spires and the Demon Moon to the north.
+	# Stairs z=-105.4..-110.8 (6 steps, rise 0.2), one flush ramp
+	# collider (12.5 degrees, horse-safe) over the step run.
+	for i in 6:
+		_box(approach, "CastleStair",
+			Vector3(-30.5, 0.02 + i * 0.2, -105.85 - i * 0.9),
+			Vector3(5.2, 0.2 + i * 0.4, 0.95), rock, Vector3.ZERO, 100.0)
+	_collide(approach, Vector3(-30.5, 0.48, -108.1),
+		Vector3(5.0, 0.25, 5.9), Vector3(atan2(1.2, 5.4), 0, 0))
+	for side in [-1.0, 1.0]:
+		_box(approach, "StairRail",
+			Vector3(-30.5 + side * 2.75, 0.85, -108.1),
+			Vector3(0.4, 0.5, 6.2), rock,
+			Vector3(atan2(1.2, 5.4), 0, 0), 100.0)
+		_collide(approach, Vector3(-30.5 + side * 2.75, 0.85, -108.1),
+			Vector3(0.4, 0.9, 6.2), Vector3(atan2(1.2, 5.4), 0, 0))
+	# Archway at the stair head (-30.5,-111.5): 4.6 m opening,
+	# torch pillars, lintel; the castle/moon vista frames through it.
+	for side in [-1.0, 1.0]:
+		var pillar := Vector3(-30.5 + side * 2.85, 0, -111.5)
+		_box(approach, "VistaArchPillar", pillar + Vector3(0, 3.1, 0),
+			Vector3(1.1, 6.2, 1.1), dark, Vector3.ZERO, 160.0)
+		_collide(approach, pillar + Vector3(0, 3.1, 0),
+			Vector3(1.1, 6.2, 1.1))
+		_cyl(approach, "ArchTorch", pillar + Vector3(-side * 0.75, 3.4, 0.4),
+			0.07, 0.1, 1.1, rock, Vector3(deg_to_rad(14), 0, 0), 7, 90.0)
+		_sphere(approach, "ArchFlame", pillar + Vector3(-side * 0.75, 4.15, 0.55),
+			0.34, _mat("castle_flame", Color(1.0, 0.45, 0.16), 2.8),
+			Vector3(0.85, 1.35, 0.85), 110.0)
+	_box(approach, "VistaArchLintel", Vector3(-30.5, 6.55, -111.5),
+		Vector3(6.9, 0.9, 1.3), dark, Vector3.ZERO, 170.0)
+	_collide(approach, Vector3(-30.5, 6.55, -111.5),
+		Vector3(6.9, 0.9, 1.3))
+	_box(approach, "VistaArchKeystone", Vector3(-30.5, 5.95, -111.5),
+		Vector3(0.9, 0.7, 1.45), rock, Vector3.ZERO, 150.0)
+	_light(approach, Vector3(-30.5, 4.4, -111.5),
+		Color(1.0, 0.55, 0.26), 1.6, 15.0, 1)
+	# Rising embers through the arch (distance-culled with the
+	# leaf emitters, quality-scaled amount).
+	var embers := _make_particles(approach, Vector3(-30.5, 1.7, -112.5),
+		Color(1.0, 0.55, 0.2, 0.9), 16, 3.0, Vector3(0.25, 0.95, 0.1),
+		0.09, 3.4, 55.0)
+	_petal_emitters.append(embers)
+	# Raised causeway terrace (bridge deck) before the gatehouse.
+	_box(approach, "CastleTerrace", Vector3(-30, 0.6, -118),
+		Vector3(13, 1.2, 13), cobble, Vector3.ZERO, 130.0)
+	_collide(approach, Vector3(-30, 0.6, -118), Vector3(13, 1.2, 13))
+	_box(approach, "TerraceParapet", Vector3(-36.3, 1.65, -118),
+		Vector3(0.45, 0.9, 12.6), rock, Vector3.ZERO, 110.0)
+	_collide(approach, Vector3(-36.3, 1.65, -118),
+		Vector3(0.45, 0.9, 12.6))
+	# Tiny lit city silhouettes west of the castle (vista depth).
+	for house_data in [[-45.0, -127.0, 0.4], [-49.0, -118.0, -0.3],
+			[-43.0, -135.0, 0.9]]:
+		var hx: float = house_data[0]
+		var hz: float = house_data[1]
+		_box(approach, "CastleCityHouse", Vector3(hx, 2.2, hz),
+			Vector3(5.5, 4.4, 5.0), dark,
+			Vector3(0, float(house_data[2]), 0), 220.0)
+		_collide(approach, Vector3(hx, 2.2, hz), Vector3(5.5, 4.4, 5.0),
+			Vector3(0, float(house_data[2]), 0))
+		_cyl(approach, "CastleCityRoof", Vector3(hx, 5.6, hz),
+			0.1, 3.6, 2.6, _mat("vista_roof", Color(0.10, 0.09, 0.18)),
+			Vector3.ZERO, 4, 220.0)
+		for wy in [1.6, 3.2]:
+			_box(approach, "CastleCityWindow",
+				Vector3(hx + 2.2, wy, hz + 1.2), Vector3(0.16, 0.8, 0.55),
+				window, Vector3.ZERO, 220.0)
+	# Gatehouse protruding west from KeepShoulderL (face x=-23).
+	_box(approach, "CastleGatehouse", Vector3(-25.5, 3.0, -118),
+		Vector3(5.0, 6.0, 8.0), dark, Vector3.ZERO, 200.0)
+	_collide(approach, Vector3(-25.5, 3.0, -118),
+		Vector3(5.0, 6.0, 8.0))
+	_box(approach, "GatehouseRoof", Vector3(-25.5, 6.35, -118),
+		Vector3(5.8, 0.7, 8.8), rock, Vector3.ZERO, 200.0)
+	_collide(approach, Vector3(-25.5, 6.35, -118),
+		Vector3(5.8, 0.7, 8.8))
+	var door_mat := _named_mat("door", Vector3.ONE, Color.WHITE)
+	_box(approach, "CastleDoor", Vector3(-28.06, 3.1, -118),
+		Vector3(0.14, 3.8, 2.4), door_mat, Vector3.ZERO, 120.0)
+	_box(approach, "CastleDoorArch", Vector3(-28.1, 5.35, -118),
+		Vector3(0.3, 0.7, 3.4), rock, Vector3.ZERO, 120.0)
+	for side in [-1.0, 1.0]:
+		_box(approach, "GatehouseWindow",
+			Vector3(-28.06, 5.6, -118 + side * 2.4),
+			Vector3(0.14, 1.5, 0.8), window, Vector3.ZERO, 160.0)
+		# Lit braziers flanking the door (emissive flame + light).
+		var brazier := Vector3(-28.8, 1.2, -118 + side * 3.4)
+		_cyl(approach, "CastleBrazier", brazier + Vector3(0, 0.7, 0),
+			0.32, 0.5, 1.4, rock, Vector3.ZERO, 9, 90.0)
+		_collide(approach, brazier + Vector3(0, 0.7, 0),
+			Vector3(1.0, 1.4, 1.0))
+		_sphere(approach, "CastleFlame", brazier + Vector3(0, 1.75, 0),
+			0.42, _mat("castle_flame", Color(1.0, 0.45, 0.16), 2.8),
+			Vector3(0.85, 1.35, 0.85), 110.0)
+		_light(approach, brazier + Vector3(0, 2.1, 0),
+			Color(1.0, 0.52, 0.24), 1.5, 14.0, 1)
+	_label(approach, "Dark Castle", Vector3(-29.5, 9.2, -118),
+		Color(1.0, 0.72, 0.62), 0.004)
+
+
+func _castle_signpost(parent: Node, pos: Vector3, text: String) -> void:
+	var post := Node3D.new()
+	post.name = "CastleSignpost"
+	post.position = pos
+	parent.add_child(post)
+	_cyl(post, "Post", Vector3(0, 1.25, 0), 0.09, 0.11, 2.5,
+		_named_mat("bark", Vector3(1, 2, 1), Color.WHITE),
+		Vector3.ZERO, 8, 70.0)
+	_collide(post, Vector3(0, 1.25, 0), Vector3(0.24, 2.5, 0.24))
+	_box(post, "SignArm", Vector3(0, 2.25, 0), Vector3(2.6, 0.44, 0.09),
+		_named_mat("wood_planks", Vector3(2, 1, 1), Color.WHITE),
+		Vector3(0, deg_to_rad(-12), 0), 70.0)
+	_label(post, text, Vector3(0, 2.25, -0.14),
+		Color(1, 0.9, 0.72), 0.0055)
 
 
 # ------------------------------------------------------------------

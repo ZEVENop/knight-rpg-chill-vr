@@ -8,8 +8,15 @@ extends Node3D
 ##  * periodic LIGHTNING flash (brief directional-light pulse, no
 ##    shadow) + synthesized THUNDER on Mission nights,
 ##  * drifting MIST planes over the forest road / portal woods,
-##  * BIRDS circling by day, BATS flapping near the Demon Moon at
-##    night (simple two-triangle silhouettes, 7-9 nodes total).
+##  * BIRDS circling Emberford street + the Dark Castle keep by
+##    day, BATS flapping across the Demon Moon disc at night.
+##    Two MultiMesh silhouettes total (18 birds / 14 bats, one
+##    draw call each, wing flap in the vertex shader, no
+##    per-bird nodes). The old per-bird MeshInstances were
+##    culled on phone tiers: PerfManager caps MeshInstance
+##    visibility range by mesh size (~16 m for a 1 m wing) while
+##    the flock circled 30-50 m out, so nobody ever saw them.
+##    MultiMeshInstances are exempt from that cap.
 ##
 ## Perf: every check throttled (0.5 s zones, timers for lightning),
 ## particle counts + flock size quality-scaled, emitters emit only in
@@ -34,15 +41,23 @@ var _flash_pattern: Array = []       # [time_offset, energy] strikes
 var _lightning_cooldown: float = 14.0
 var _thunder: AudioStreamPlayer
 var _mist: Array = []                # [MeshInstance3D, base_pos, phase, speed]
-var _flock: Array = []               # bird/bat Node3D roots
-var _flock_wings: Array = []         # [wing_l, wing_r, phase]
-var _flock_center := Vector3(0, 26, 120)
-var _is_night: bool = false
+var _birds: MultiMeshInstance3D      # day flock (village + castle)
+var _bats: MultiMeshInstance3D       # night flock (Demon Moon disc)
+var _bird_data: Array = []  # [center, radius, angle0, speed, scale, phase]
+var _bat_data: Array = []   # [radius, height, angle0, speed, scale, phase]
+var _bird_mat: ShaderMaterial
+var _bat_mat: ShaderMaterial
+var _bat_center := Vector3.ZERO      # lerped anchor on the moon axis
+var _bat_center_init: bool = false
+var _flock_time: float = 0.0
 var _check_timer: float = 0.0
 var _time: float = 0.0
 var _rng := RandomNumberGenerator.new()
 var force_rain: bool = false         # capture/QA hook
 var force_lightning: bool = false    # capture/QA hook (hold flash)
+var force_birds: bool = false        # capture/QA hook
+var force_bats: bool = false         # capture/QA hook
+var freeze_flock_time: float = -1.0  # >=0: deterministic flock clock
 
 
 func _ready() -> void:
@@ -239,86 +254,320 @@ func _update_mist() -> void:
 
 
 # ------------------------------------------------------------------
-# Birds by day / bats by night
+# Birds by day / bats by night (2 MultiMesh silhouettes)
 # ------------------------------------------------------------------
+# One flat top-view silhouette mesh per species (~30 tris), wing
+# flap + flap-glide in the vertex shader (per-instance phase via
+# INSTANCE_CUSTOM), CPU only writes <=18 instance transforms for
+# whichever flock is visible. Sizes are deliberately stylised
+# large (2.6-3.8 m wingspans) and the paths sit inside a level
+# street view: birds sweep 11-17 m over the Emberford rooftops
+# and around the Dark Castle keep; bats circle on the Demon
+# Moon axis ~56 m out so they cross the crimson disc as black
+# silhouettes. Fog-exempt + unshaded for contrast at any tier.
+
+const BIRD_COUNT := 18   # 12 Emberford + 6 Dark Castle, interleaved
+const BAT_COUNT := 14
+const BIRD_VISIBLE := [12, 15, 18, 18]  # per quality tier (Low..Ultra)
+const BAT_VISIBLE := [9, 11, 14, 14]
+# Moon sits at player + (-30, ~78, -165); this is the same axis
+# at ~56 m, so the bat circle stays centred on the moon disc
+# wherever the player stands (the moon follows the player too).
+const BAT_ANCHOR_OFFSET := Vector3(-9.0, 23.0, -51.0)
+
+const FLOCK_SHADER := """
+shader_type spatial;
+render_mode unshaded, cull_disabled, fog_disabled;
+
+uniform float flock_time = 0.0;
+uniform float flap_speed = 9.0;
+uniform float flap_amp = 0.55;
+uniform float half_span = 1.5;
+uniform float glide_amount = 1.0;
+
+void vertex() {
+	float phase = INSTANCE_CUSTOM.x * 6.28318;
+	float span_t = clamp(abs(VERTEX.x) / half_span, 0.0, 1.0);
+	// Birds flap in bursts then glide on flat wings; bats
+	// (glide_amount 0) flap constantly.
+	float glide = mix(1.0, 0.25 + 0.75 * smoothstep(-0.25, 0.75,
+		sin(flock_time * 0.42 + phase * 2.7)), glide_amount);
+	float flap = sin(flock_time * flap_speed + phase)
+		* flap_amp * glide;
+	VERTEX.y += flap * pow(span_t, 1.35);
+	VERTEX.y -= sin(flock_time * flap_speed + phase) * 0.045
+		* (1.0 - span_t) * glide;
+	VERTEX.z -= flap * 0.16 * span_t;
+}
+
+void fragment() {
+	ALBEDO = COLOR.rgb;
+}
+"""
+
+
+## Deterministic preview/QA hook: force one flock visible with
+## the flock clock frozen at t seconds (positions + wing pose),
+## e.g. set_flock_preview("birds", 3.0) / ("bats", 1.5).
+func set_flock_preview(mode: String, t: float) -> void:
+	force_birds = mode == "birds" or mode == "both"
+	force_bats = mode == "bats" or mode == "both"
+	freeze_flock_time = t
+	_flock_time = t
+	_bat_center_init = false  # snap anchor: no lerp history
+	_apply_flock_visibility()
+	_update_flock(0.0)
+
+
+func clear_flock_preview() -> void:
+	force_birds = false
+	force_bats = false
+	freeze_flock_time = -1.0
+	_apply_flock_visibility()
+
+
+func _flock_material(flap_speed: float, flap_amp: float,
+		half_span: float, glide_amount: float) -> ShaderMaterial:
+	var shader := Shader.new()
+	shader.code = FLOCK_SHADER
+	var mat := ShaderMaterial.new()
+	mat.shader = shader
+	mat.set_shader_parameter("flap_speed", flap_speed)
+	mat.set_shader_parameter("flap_amp", flap_amp)
+	mat.set_shader_parameter("half_span", half_span)
+	mat.set_shader_parameter("glide_amount", glide_amount)
+	return mat
+
+
+## Flat silhouette from a half-outline (head centre -> right
+## side -> tail centre, [Vector2(x, z), Color] entries, head at
+## -z), mirrored and fan-triangulated. Vertex colours carry the
+## two-tone read: dark body/tips, paler inner wing.
+func _silhouette_mesh(half_outline: Array) -> ArrayMesh:
+	var outline: Array = half_outline.duplicate()
+	for i in range(half_outline.size() - 1, -1, -1):
+		var p: Vector2 = half_outline[i][0]
+		if p.x > 0.001:
+			outline.append([Vector2(-p.x, p.y), half_outline[i][1]])
+	var verts := PackedVector3Array()
+	var colors := PackedColorArray()
+	var normals := PackedVector3Array()
+	var centre := Vector3(0, 0, 0.02)
+	for i in outline.size():
+		var a: Array = outline[i]
+		var b: Array = outline[(i + 1) % outline.size()]
+		verts.append(centre)
+		verts.append(Vector3(a[0].x, 0, a[0].y))
+		verts.append(Vector3(b[0].x, 0, b[0].y))
+		colors.append(a[1])
+		colors.append(a[1])
+		colors.append(b[1])
+		for k in 3:
+			normals.append(Vector3.UP)
+	var arrays: Array = []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = verts
+	arrays[Mesh.ARRAY_COLOR] = colors
+	arrays[Mesh.ARRAY_NORMAL] = normals
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	return mesh
+
+
+func _bird_mesh() -> ArrayMesh:
+	# Raven/gull: 3.0 m span, swept wings, fan tail.
+	var body := Color(0.07, 0.07, 0.10)
+	var inner := Color(0.40, 0.34, 0.27)
+	var mid := Color(0.17, 0.15, 0.17)
+	var tip := Color(0.04, 0.04, 0.06)
+	return _silhouette_mesh([
+		[Vector2(0.0, -0.58), body],    # beak
+		[Vector2(0.10, -0.44), body],   # head
+		[Vector2(0.14, -0.24), inner],  # shoulder
+		[Vector2(0.56, -0.40), inner],  # inner leading edge
+		[Vector2(1.06, -0.31), mid],    # outer leading edge
+		[Vector2(1.50, -0.04), tip],    # wingtip
+		[Vector2(1.13, 0.10), mid],     # trailing notch
+		[Vector2(0.73, 0.15), inner],
+		[Vector2(0.38, 0.22), inner],
+		[Vector2(0.16, 0.38), body],
+		[Vector2(0.23, 0.63), body],    # tail fan corner
+		[Vector2(0.0, 0.52), body],     # tail centre
+	])
+
+
+func _bat_mesh() -> ArrayMesh:
+	# Bat: 2.6 m span, ear spikes, scalloped trailing edge.
+	var body := Color(0.025, 0.02, 0.035)
+	var inner := Color(0.13, 0.09, 0.13)
+	var tip := Color(0.015, 0.012, 0.025)
+	return _silhouette_mesh([
+		[Vector2(0.0, -0.36), body],    # nose
+		[Vector2(0.08, -0.54), body],   # ear spike
+		[Vector2(0.15, -0.30), body],   # head side
+		[Vector2(0.21, -0.20), inner],  # shoulder
+		[Vector2(0.56, -0.46), inner],  # leading edge
+		[Vector2(0.96, -0.38), inner],
+		[Vector2(1.30, 0.02), tip],     # wingtip
+		[Vector2(1.03, 0.14), tip],     # scallop in
+		[Vector2(0.89, 0.50), inner],   # finger point
+		[Vector2(0.67, 0.24), inner],   # scallop in
+		[Vector2(0.53, 0.60), inner],   # finger point
+		[Vector2(0.33, 0.30), inner],   # scallop in
+		[Vector2(0.21, 0.54), body],
+		[Vector2(0.08, 0.74), body],    # tail membrane
+		[Vector2(0.0, 0.62), body],
+	])
+
+
+func _make_flock_mmi(flock_name: String, mesh: ArrayMesh,
+		mat: ShaderMaterial, count: int) -> MultiMeshInstance3D:
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_custom_data = true  # .x = flap phase
+	mm.mesh = mesh
+	mm.instance_count = count
+	var mmi := MultiMeshInstance3D.new()
+	mmi.name = flock_name
+	mmi.multimesh = mm
+	mmi.material_override = mat
+	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	# Instances live far from this node's origin (village, castle,
+	# moon axis): one generous AABB, never frustum/range culled.
+	# 18 instances x ~30 tris is not worth culling.
+	mmi.custom_aabb = AABB(Vector3(-60, -10, -180),
+		Vector3(120, 80, 380))
+	add_child(mmi)
+	return mmi
+
 
 func _build_flock() -> void:
-	var bird_mat := PixelMaterials.flat(Color(0.16, 0.15, 0.20))
-	for i in 9:
-		var bird := Node3D.new()
-		bird.name = "SkyBird"
-		add_child(bird)
-		# Body capsule + two flapping wing quads (silhouette).
-		var body_mesh := CapsuleMesh.new()
-		body_mesh.radius = 0.13
-		body_mesh.height = 0.72
-		body_mesh.radial_segments = 8
-		body_mesh.material = bird_mat
-		var body := MeshInstance3D.new()
-		body.mesh = body_mesh
-		body.rotation_degrees = Vector3(90, 0, 0)
-		body.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		body.visibility_range_end = 110.0
-		bird.add_child(body)
-		var wings: Array = []
-		for side in [-1.0, 1.0]:
-			var pivot := Node3D.new()
-			pivot.position = Vector3(side * 0.1, 0.05, 0)
-			bird.add_child(pivot)
-			var wing_mesh := QuadMesh.new()
-			wing_mesh.size = Vector2(1.05, 0.42)
-			var wmat := StandardMaterial3D.new()
-			wmat.albedo_color = Color(0.13, 0.12, 0.18)
-			wmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-			wmat.cull_mode = BaseMaterial3D.CULL_DISABLED
-			wing_mesh.material = wmat
-			var wing := MeshInstance3D.new()
-			wing.mesh = wing_mesh
-			wing.position = Vector3(side * 0.55, 0, 0.05)
-			wing.rotation_degrees = Vector3(-90, 0, 0)
-			wing.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			wing.visibility_range_end = 110.0
-			pivot.add_child(wing)
-			wings.append(pivot)
-		_flock.append(bird)
-		_flock_wings.append([wings[0], wings[1], _rng.randf_range(0.0, TAU),
-			_rng.randf_range(13.0, 30.0), _rng.randf_range(0.0, TAU),
-			_rng.randf_range(0.10, 0.17)])
+	_bird_mat = _flock_material(8.5, 0.48, 1.5, 1.0)
+	_bat_mat = _flock_material(13.0, 0.42, 1.3, 0.0)
+	_birds = _make_flock_mmi("DayBirds", _bird_mesh(), _bird_mat,
+		BIRD_COUNT)
+	_bats = _make_flock_mmi("MoonBats", _bat_mesh(), _bat_mat,
+		BAT_COUNT)
+	# Interleaved village/castle (V V C ...) so the Low-tier
+	# visible subset still covers both flocks. Phases spread
+	# evenly around each circle: some birds are always on the
+	# far side, inside a level street view.
+	var village_i := 0
+	var castle_i := 0
+	for i in BIRD_COUNT:
+		var castle := i % 3 == 2
+		var centre: Vector3
+		var radius: float
+		var speed: float
+		var scale_factor: float
+		if castle:
+			centre = Vector3(0, 26.0 + _rng.randf_range(-3.5, 4.5),
+				-97)
+			radius = _rng.randf_range(14.0, 24.0)
+			speed = _rng.randf_range(0.30, 0.44)
+			scale_factor = _rng.randf_range(1.2, 1.6)
+			castle_i += 1
+		else:
+			centre = Vector3(_rng.randf_range(-3.0, 3.0),
+				13.5 + _rng.randf_range(-2.0, 3.5), 138)
+			radius = _rng.randf_range(11.0, 20.0)
+			speed = _rng.randf_range(0.36, 0.54)
+			scale_factor = _rng.randf_range(0.95, 1.3)
+			village_i += 1
+		if i % 4 == 3:
+			speed = -speed  # a few circle the other way
+		var slot := float(castle_i if castle else village_i)
+		var angle0 := slot * TAU / (6.0 if castle else 12.0) \
+			+ _rng.randf_range(-0.25, 0.25)
+		_bird_data.append([centre, radius, angle0, speed,
+			scale_factor, _rng.randf()])
+		_birds.multimesh.set_instance_custom_data(i,
+			Color(_bird_data[i][5], 0, 0, 0))
+	for i in BAT_COUNT:
+		var speed := _rng.randf_range(0.65, 1.15)
+		if i % 3 == 2:
+			speed = -speed  # bats cross each other, not a parade
+		_bat_data.append([_rng.randf_range(3.0, 10.0),
+			_rng.randf_range(-3.5, 3.5),
+			float(i) * TAU / float(BAT_COUNT)
+				+ _rng.randf_range(-0.3, 0.3),
+			speed, _rng.randf_range(1.6, 2.1), _rng.randf()])
+		_bats.multimesh.set_instance_custom_data(i,
+			Color(_bat_data[i][5], 0, 0, 0))
+	_apply_flock_visibility()
+	_update_flock(0.0)
+
+
+## Birds by day, bats by night, both through dusk/dawn.
+func _apply_flock_visibility() -> void:
+	if _birds == null:
+		return
+	var darkness := _darkness()
+	_birds.visible = force_birds or darkness < 0.55
+	_bats.visible = force_bats or darkness > 0.35
 
 
 func _zone_check() -> void:
-	var darkness := _darkness()
-	var night := darkness > 0.45
-	if night != _is_night:
-		_is_night = night
-		# Bats shrink + darken; birds stay pale-dark silhouettes.
-		for bird in _flock:
-			(bird as Node3D).scale = Vector3.ONE * (0.72 if night else 1.0)
-	var player := get_tree().get_first_node_in_group("player") as Node3D
-	if player != null:
-		# Flock circles ahead/above the player; at night it drifts
-		# north toward the Demon Moon so bats cross the moon disc.
-		var anchor := player.global_position
-		_flock_center = anchor + (Vector3(0, 30, -55) if _is_night
-			else Vector3(6, 24, -18))
+	_apply_flock_visibility()
+
+
+## Tangent-heading transform for one circling instance.
+func _circle_transform(centre: Vector3, radius: float,
+		angle: float, speed: float, scale_factor: float,
+		bank: float, pitch: float = 0.0) -> Transform3D:
+	var pos := centre + Vector3(cos(angle) * radius, 0,
+		sin(angle) * radius)
+	var dir_sign := 1.0 if speed >= 0.0 else -1.0
+	var vel := Vector3(-sin(angle), 0, cos(angle)) * dir_sign
+	var yaw := atan2(-vel.x, -vel.z)
+	var basis := Basis.from_euler(Vector3(pitch, yaw, bank * dir_sign)) \
+		.scaled(Vector3.ONE * scale_factor)
+	return Transform3D(basis, pos)
 
 
 func _update_flock(delta: float) -> void:
-	var flap_speed := 13.0 if _is_night else 8.5
-	for i in _flock.size():
-		var bird := _flock[i] as Node3D
-		var data: Array = _flock_wings[i]
-		var phase: float = data[2]
-		var radius: float = data[3]
-		var angle: float = data[4] + _time * float(data[5]) \
-			* (1.35 if _is_night else 1.0)
-		var bob := sin(_time * 1.7 + phase) * 1.6
-		bird.position = _flock_center + Vector3(cos(angle) * radius,
-			bob + float(i % 3) * 1.4, sin(angle) * radius)
-		bird.rotation.y = -angle
-		var flap := sin(_time * flap_speed + phase) * 0.85
-		(data[0] as Node3D).rotation.z = flap
-		(data[1] as Node3D).rotation.z = -flap
+	if freeze_flock_time >= 0.0:
+		_flock_time = freeze_flock_time
+	else:
+		_flock_time += delta
+	var t := _flock_time
+	if _birds != null and _birds.visible:
+		_bird_mat.set_shader_parameter("flock_time", t)
+		var mm := _birds.multimesh
+		for i in BIRD_COUNT:
+			var d: Array = _bird_data[i]
+			var centre: Vector3 = d[0]
+			centre.y += sin(t * 0.8 + float(d[5]) * TAU) * 1.0
+			mm.set_instance_transform(i, _circle_transform(centre,
+				float(d[1]), float(d[2]) + t * float(d[3]),
+				float(d[3]), float(d[4]), 0.30))
+	if _bats != null and _bats.visible:
+		_bat_mat.set_shader_parameter("flock_time", t)
+		var player := get_tree().get_first_node_in_group("player") \
+			as Node3D
+		if player != null:
+			var target := player.global_position + BAT_ANCHOR_OFFSET
+			if not _bat_center_init \
+					or _bat_center.distance_to(target) > 40.0:
+				_bat_center = target
+				_bat_center_init = true
+			elif delta > 0.0:
+				# Gentle lag so bats do not feel glued to the
+				# player; the moon axis is forgiving at 56 m.
+				_bat_center = _bat_center.lerp(target,
+					1.0 - exp(-delta * 1.6))
+		var mm := _bats.multimesh
+		for i in BAT_COUNT:
+			var d: Array = _bat_data[i]
+			var phase := float(d[5]) * TAU
+			# Erratic: radius + height wobble on top of the circle.
+			var radius := float(d[0]) \
+				+ sin(t * 0.9 + phase) * 1.8
+			var centre := _bat_center + Vector3(0,
+				float(d[1]) + sin(t * 2.2 + phase) * 1.1, 0)
+			mm.set_instance_transform(i, _circle_transform(centre,
+				radius, float(d[2]) + t * float(d[3]),
+				float(d[3]), float(d[4]), 0.45, 0.45))
 
 
 # ------------------------------------------------------------------
@@ -335,9 +584,9 @@ func _darkness() -> float:
 func _apply_quality() -> void:
 	var tier := Settings.effective_tier()
 	_rain.amount = [50, 90, 160, 260][tier]
-	var flock_visible: int = [2, 4, 6, 9][tier]
-	for i in _flock.size():
-		(_flock[i] as Node3D).visible = i < flock_visible
+	if _birds != null:
+		_birds.multimesh.visible_instance_count = BIRD_VISIBLE[tier]
+		_bats.multimesh.visible_instance_count = BAT_VISIBLE[tier]
 	for i in _mist.size():
 		(_mist[i][0] as MeshInstance3D).visible = tier > 0 or i % 2 == 0
 

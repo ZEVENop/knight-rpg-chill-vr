@@ -18,7 +18,11 @@ extends Node3D
 ##      elf:    bow   -> back (diagonal, quiver already on model)
 ##      dwarf:  axe   -> back (belt loop anchor also provided)
 ##  * FPP/VR: SwordPivot/ShieldPivot view-models hide; drawing
-##    slides the weapon child up into the guard pose.
+##    slides the weapon child up into the guard pose. TPP drawn
+##    sword's home is the RightHand anchor (grip origin, blade
+##    forward in guard); carry/draw reparents Sword between
+##    RightHand and the hip scabbard anchor, preserving the
+##    village/Chill/calm-riding auto-sheathe behaviour.
 ##  * Auto-draw on attack press (toggleable, persisted to
 ##    user://sheathe.cfg). With auto-draw OFF, attack presses are
 ##    swallowed while sheathed.
@@ -540,17 +544,26 @@ func _apply_fpp_visibility(blend: float) -> void:
 			pivot.visible = false
 		else:
 			pivot.visible = not tpp
+			# Drawn sword/hand live under RightHand inside the
+			# pivot (v0.3.4); shield/hand stay direct children.
+			var slide_nodes: Array = []
 			for child in pivot.get_children():
 				if child is Node3D and child.name in ["Sword", "Shield", "Hand"]:
-					var node := child as Node3D
-					if not _fpp_rest.has(node):
-						_fpp_rest[node] = node.transform
-					var rest: Transform3D = _fpp_rest[node]
-					var tucked := Transform3D(
-						Basis.from_euler(Vector3(deg_to_rad(38.0), 0, deg_to_rad(-24.0)))
-							* rest.basis,
-						rest.origin + Vector3(0.22, -0.38, 0.12))
-					node.transform = tucked.interpolate_with(rest, blend)
+					slide_nodes.append(child)
+				elif child.name == "RightHand":
+					for sub in child.get_children():
+						if sub is Node3D and sub.name in ["Sword", "Hand"]:
+							slide_nodes.append(sub)
+			for child in slide_nodes:
+				var node := child as Node3D
+				if not _fpp_rest.has(node):
+					_fpp_rest[node] = node.transform
+				var rest: Transform3D = _fpp_rest[node]
+				var tucked := Transform3D(
+					Basis.from_euler(Vector3(deg_to_rad(38.0), 0, deg_to_rad(-24.0)))
+						* rest.basis,
+					rest.origin + Vector3(0.22, -0.38, 0.12))
+				node.transform = tucked.interpolate_with(rest, blend)
 
 
 # ------------------------------------------------------------------

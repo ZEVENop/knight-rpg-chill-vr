@@ -1,18 +1,48 @@
 class_name WorldMap
 extends CanvasLayer
-## WorldMap — full-screen parchment kingdom map.
+## WorldMap — full-screen parchment kingdom map (v0.3.4).
 ##
-## Draws roads, discovered/undiscovered locations from
-## ProgressManager.LOCATIONS, the player arrow and the tracked
-## quest marker. Clicking/tapping a discovered settlement
-## fast-travels there and closes. Tree is paused while open.
-## North is up: world -Z maps to the top of the parchment.
+## Background is the user-supplied painted parchment
+## (assets/textures/kingdom_map.jpg, 2048px): drag to pan,
+## pinch / mouse-wheel / double-tap to zoom, tap a gold pin
+## to fast-travel. The 5 village pins sit on the painted
+## settlements; player/quest markers are placed by inverse-
+## distance weighting between those anchors. If the binary
+## asset is missing (text-only snapshot clone) the original
+## hand-drawn diagram map is used instead. Tree paused open.
 
 const MIN_X := -90.0
 const MAX_X := 90.0
 const MIN_Z := -120.0
 const MAX_Z := 185.0
-const CLICK_RADIUS := 30.0
+const CLICK_RADIUS := 36.0
+const MAP_TEXTURE_PATH := "res://assets/textures/kingdom_map.jpg"
+## Pin positions as UV over the painted parchment, matched to
+## the artwork: fortress castle top, purple mushroom forest
+## north-east, walled capital south-east, villages west/south.
+const PIN_UV: Dictionary = {
+	"emberford": Vector2(0.175, 0.725),
+	"willowmere": Vector2(0.415, 0.535),
+	"shrine": Vector2(0.430, 0.385),
+	"capital": Vector2(0.695, 0.745),
+	"throne_hall": Vector2(0.638, 0.705),
+	"meadow_camp": Vector2(0.470, 0.665),
+	"fortress_gate": Vector2(0.648, 0.085),
+	"mushroom_outpost": Vector2(0.805, 0.300),
+	"stonepeak": Vector2(0.135, 0.440),
+	"dungeon": Vector2(0.730, 0.185),
+}
+## The 5 settlements (safe zones) get the big gold pins.
+const VILLAGE_IDS: Array = ["emberford", "willowmere",
+	"mushroom_outpost", "stonepeak", "capital"]
+const SHORT_NAME: Dictionary = {
+	"emberford": "Emberford", "willowmere": "Willowmere",
+	"shrine": "Shrine", "capital": "Capital",
+	"throne_hall": "Throne Hall", "meadow_camp": "Meadow Camp",
+	"fortress_gate": "Fortress Gate",
+	"mushroom_outpost": "Mushroom Outpost",
+	"stonepeak": "Stonepeak", "dungeon": "Dungeon",
+}
 
 ## Road polylines in world XZ (Vector2 = x, z).
 const ROADS: Array = [
@@ -64,6 +94,18 @@ class MapCanvas:
 
 var _canvas: MapCanvas
 var _open: bool = false
+var _map_texture: Texture2D
+var _zoom: float = 1.0
+var _pan: Vector2 = Vector2.ZERO
+var _dragging: bool = false
+var _drag_moved: float = 0.0
+var _press_msec: int = 0
+var _touches: Dictionary = {} # index -> position
+var _pinching: bool = false
+var _pinch_dist: float = 0.0
+var _pinch_mid: Vector2 = Vector2.ZERO
+var _last_tap_msec: int = 0
+var _last_tap_pos: Vector2 = Vector2(-999, -999)
 
 
 ## Convert a world position (Vector3, or Vector2 as x/z) into a
@@ -87,6 +129,8 @@ func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	add_to_group("world_map")
 	visible = false
+	if ResourceLoader.exists(MAP_TEXTURE_PATH):
+		_map_texture = load(MAP_TEXTURE_PATH)
 	var dim := ColorRect.new()
 	dim.color = Color(0.02, 0.02, 0.06, 0.66)
 	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -111,7 +155,9 @@ func _ready() -> void:
 	_canvas.custom_minimum_size = Vector2(320, 320)
 	vbox.add_child(_canvas)
 	var legend := MenuStyle.make_label(
-		"◆ quest   gold ring — tap to fast travel   ? undiscovered   blue arrow — you",
+		"Drag to pan · pinch to zoom · tap a gold pin to fast travel" \
+			if TouchControls.is_touch_platform() else
+		"Drag to pan · pinch to zoom · tap a gold pin to fast travel",
 		20, MenuStyle.PARCHMENT)
 	legend.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	vbox.add_child(legend)
@@ -122,6 +168,11 @@ func _ready() -> void:
 
 func open() -> void:
 	_open = true
+	_zoom = 1.0
+	_pan = Vector2.ZERO
+	_touches.clear()
+	_pinching = false
+	_dragging = false
 	visible = true
 	get_tree().paused = true
 	if not TouchControls.is_touch_platform():
@@ -143,37 +194,154 @@ func is_open() -> bool:
 	return _open
 
 
-func _on_map_input(event: InputEvent, canvas: Control) -> void:
-	var click_pos := Vector2.ZERO
-	var clicked := false
-	if event is InputEventMouseButton:
-		var mouse := event as InputEventMouseButton
-		if mouse.pressed and mouse.button_index == MOUSE_BUTTON_LEFT:
-			click_pos = mouse.position
-			clicked = true
-	# Touch arrives as emulated mouse (emulate_mouse_from_touch);
-	# handling ScreenTouch too would fast-travel twice per tap.
-	if not clicked:
+## Pin centre on screen for the current view (textured or fallback).
+func _pin_screen_pos(location_id: String, canvas_size: Vector2) -> Vector2:
+	if _map_texture != null:
+		var rect := _image_rect(canvas_size)
+		var uv: Vector2 = PIN_UV.get(location_id, Vector2(0.5, 0.5))
+		return rect.position + uv * rect.size
+	var inner := Rect2(Vector2.ZERO, canvas_size).grow(-30)
+	return world_to_map(ProgressManager.LOCATIONS[location_id]["pos"], inner)
+
+
+## Contain-fit rect of the parchment inside the canvas, zoomed
+## and panned. Whole map visible at zoom 1 (nothing cropped).
+func _image_rect(canvas_size: Vector2) -> Rect2:
+	var tex_size := _map_texture.get_size() if _map_texture != null \
+		else Vector2(2048, 1152)
+	var fit := minf(canvas_size.x / tex_size.x,
+		canvas_size.y / tex_size.y) * _zoom
+	var size := tex_size * fit
+	return Rect2((canvas_size - size) * 0.5 + _pan, size)
+
+
+func _clamp_pan(canvas_size: Vector2) -> void:
+	if _map_texture == null:
+		_pan = Vector2.ZERO
 		return
-	# Pins are drawn inside the parchment inner rect (grow(-30));
-	# hit-testing the full canvas offset every pin by up to 30 px.
-	var rect := Rect2(Vector2.ZERO, canvas.size).grow(-30)
+	var size := _image_rect(canvas_size).size
+	var max_pan := Vector2(maxf(size.x - canvas_size.x, 0.0),
+		maxf(size.y - canvas_size.y, 0.0)) * 0.5
+	_pan.x = clampf(_pan.x, -max_pan.x, max_pan.x)
+	_pan.y = clampf(_pan.y, -max_pan.y, max_pan.y)
+
+
+func _zoom_at(point: Vector2, factor: float, canvas_size: Vector2) -> void:
+	if _map_texture == null:
+		return
+	var before := _image_rect(canvas_size)
+	var uv := (point - before.position) / before.size
+	_zoom = clampf(_zoom * factor, 1.0, 3.5)
+	var after_size := _image_rect(canvas_size).size
+	_pan = point - uv * after_size - (canvas_size - after_size) * 0.5
+	_clamp_pan(canvas_size)
+	_canvas.queue_redraw()
+
+
+func _handle_tap(point: Vector2, canvas: Control) -> void:
 	var best_id := ""
 	var best_dist := CLICK_RADIUS
 	for location_id in ProgressManager.LOCATIONS:
 		if not ProgressManager.discovered.get(location_id, false):
 			continue
-		var data: Dictionary = ProgressManager.LOCATIONS[location_id]
-		var point := world_to_map(data["pos"], rect)
-		var dist := click_pos.distance_to(point)
+		var dist := point.distance_to(
+			_pin_screen_pos(String(location_id), canvas.size))
 		if dist < best_dist:
 			best_dist = dist
 			best_id = String(location_id)
 	if best_id != "" and ProgressManager.fast_travel(best_id):
 		close()
+		return
+	# Double-tap empty parchment toggles zoom at that spot.
+	var now := Time.get_ticks_msec()
+	if now - _last_tap_msec < 380 \
+			and point.distance_to(_last_tap_pos) < 48.0:
+		_zoom_at(point, 0.45 if _zoom > 1.4 else 2.1, canvas.size)
+		_last_tap_msec = 0
+	else:
+		_last_tap_msec = now
+		_last_tap_pos = point
+
+
+func _on_map_input(event: InputEvent, canvas: Control) -> void:
+	# Real mouse only: emulated mouse from touch has device -2 and
+	# would double-fire alongside the ScreenTouch handling below.
+	if event is InputEventMouseButton:
+		var mouse := event as InputEventMouseButton
+		if mouse.device == -2:
+			return
+		if mouse.pressed and mouse.button_index == MOUSE_BUTTON_WHEEL_UP:
+			_zoom_at(mouse.position, 1.16, canvas.size)
+		elif mouse.pressed \
+				and mouse.button_index == MOUSE_BUTTON_WHEEL_DOWN:
+			_zoom_at(mouse.position, 1.0 / 1.16, canvas.size)
+		elif mouse.button_index == MOUSE_BUTTON_LEFT:
+			if mouse.pressed:
+				_dragging = true
+				_drag_moved = 0.0
+				_press_msec = Time.get_ticks_msec()
+			else:
+				if _dragging and _drag_moved < 12.0 \
+						and Time.get_ticks_msec() - _press_msec < 700:
+					_handle_tap(mouse.position, canvas)
+				_dragging = false
+	elif event is InputEventMouseMotion:
+		var motion := event as InputEventMouseMotion
+		if motion.device == -2:
+			return
+		if _dragging and (motion.button_mask & MOUSE_BUTTON_MASK_LEFT) != 0:
+			_pan += motion.relative
+			_drag_moved += motion.relative.length()
+			_clamp_pan(canvas.size)
+			canvas.queue_redraw()
+	elif event is InputEventScreenTouch:
+		var touch := event as InputEventScreenTouch
+		if touch.pressed:
+			_touches[touch.index] = touch.position
+			if _touches.size() == 1:
+				_dragging = true
+				_drag_moved = 0.0
+				_press_msec = Time.get_ticks_msec()
+			elif _touches.size() == 2:
+				_pinching = true
+				_dragging = false
+				var pts := _touches.values()
+				_pinch_dist = (pts[0] as Vector2).distance_to(pts[1])
+				_pinch_mid = ((pts[0] as Vector2) + (pts[1] as Vector2)) * 0.5
+		else:
+			var was_single := _touches.size() == 1 and not _pinching
+			_touches.erase(touch.index)
+			if was_single and _drag_moved < 14.0 \
+					and Time.get_ticks_msec() - _press_msec < 700:
+				_handle_tap(touch.position, canvas)
+			if _touches.is_empty():
+				_pinching = false
+				_dragging = false
+	elif event is InputEventScreenDrag:
+		var drag := event as InputEventScreenDrag
+		_touches[drag.index] = drag.position
+		if _pinching and _touches.size() >= 2:
+			var pts := _touches.values()
+			var dist := (pts[0] as Vector2).distance_to(pts[1])
+			var mid := ((pts[0] as Vector2) + (pts[1] as Vector2)) * 0.5
+			if _pinch_dist > 1.0:
+				_zoom_at(mid, dist / _pinch_dist, canvas.size)
+			_pan += mid - _pinch_mid
+			_clamp_pan(canvas.size)
+			_pinch_dist = dist
+			_pinch_mid = mid
+			canvas.queue_redraw()
+		elif _dragging:
+			_pan += drag.relative
+			_drag_moved += drag.relative.length()
+			_clamp_pan(canvas.size)
+			canvas.queue_redraw()
 
 
 func _draw_map(canvas: Control) -> void:
+	if _map_texture != null:
+		_draw_textured_map(canvas)
+		return
 	var rect := Rect2(Vector2.ZERO, canvas.size)
 	var font := canvas.get_theme_default_font()
 	var rng := RandomNumberGenerator.new()
@@ -544,3 +712,120 @@ func _draw_legend(canvas: Control, inner: Rect2, font: Font) -> void:
 		canvas.draw_string(font, Vector2(box.position.x + 38, y + 5),
 			String(rows[i]).capitalize(),
 			HORIZONTAL_ALIGNMENT_LEFT, -1, 15, INK)
+
+
+## World position -> parchment UV by inverse-distance weighting
+## between the painted pin anchors, so the player/quest markers
+## sit sensibly on the artwork (near the right village/forest).
+static func world_to_image_uv(world_pos: Vector3) -> Vector2:
+	var weighted := Vector2.ZERO
+	var total := 0.0
+	for location_id in PIN_UV:
+		var anchor: Vector3 = ProgressManager.LOCATIONS[location_id]["pos"]
+		var d := Vector2(world_pos.x - anchor.x,
+			world_pos.z - anchor.z).length()
+		if d < 1.0:
+			return PIN_UV[location_id]
+		var w := 1.0 / (d * d)
+		weighted += (PIN_UV[location_id] as Vector2) * w
+		total += w
+	return weighted / total if total > 0.0 else Vector2(0.5, 0.5)
+
+
+func _draw_textured_map(canvas: Control) -> void:
+	var full := Rect2(Vector2.ZERO, canvas.size)
+	var font := canvas.get_theme_default_font()
+	canvas.draw_rect(full, PARCHMENT_DARK.darkened(0.45))
+	var rect := _image_rect(canvas.size)
+	canvas.draw_texture_rect(_map_texture, rect, false)
+	canvas.draw_rect(rect, Color(INK, 0.85), false, 3.0)
+	canvas.draw_rect(rect.grow(-6), Color(INK, 0.4), false, 1.0)
+	# --- Tracked quest marker.
+	var tracked := String(QuestManager.tracked_quest_id)
+	if tracked != "":
+		var marker_pos: Vector3 = QuestManager.get_marker_position(tracked)
+		if marker_pos != Vector3.ZERO:
+			var uv := world_to_image_uv(marker_pos)
+			var point := rect.position + uv * rect.size
+			var diamond := PackedVector2Array([
+				point + Vector2(0, -17), point + Vector2(13, 0),
+				point + Vector2(0, 17), point + Vector2(-13, 0)])
+			canvas.draw_colored_polygon(diamond, Color(0.78, 0.14, 0.12))
+			canvas.draw_polyline(PackedVector2Array([diamond[0],
+				diamond[1], diamond[2], diamond[3], diamond[0]]),
+				Color.WHITE, 2.5, true)
+	# --- Player arrow, rotated to facing, white halo.
+	var player := get_tree().get_first_node_in_group("player") as Node3D
+	if player != null:
+		var uv := world_to_image_uv(player.global_position)
+		var point := rect.position + uv * rect.size
+		var facing := -player.global_transform.basis.z
+		var dir := Vector2(facing.x, -facing.z)
+		if dir.length() < 0.01:
+			dir = Vector2.UP
+		dir = dir.normalized()
+		var side := Vector2(-dir.y, dir.x)
+		canvas.draw_circle(point, 16.0, Color(1, 1, 1, 0.75))
+		canvas.draw_arc(point, 16.0, 0, TAU, 36,
+			Color(0.12, 0.30, 0.72), 2.5, true)
+		canvas.draw_colored_polygon(PackedVector2Array([
+			point + dir * 18.0, point - dir * 11.0 + side * 10.0,
+			point - dir * 4.0, point - dir * 11.0 - side * 10.0]),
+			Color(0.14, 0.38, 0.90))
+	# --- Pins: 5 big village pins + smaller places, gold = travel.
+	for location_id in ProgressManager.LOCATIONS:
+		var id := String(location_id)
+		var point := _pin_screen_pos(id, canvas.size)
+		if not full.grow(40).has_point(point):
+			continue
+		var village := id in VILLAGE_IDS
+		var radius := 15.0 if village else 11.0
+		if ProgressManager.discovered.get(id, false):
+			canvas.draw_circle(point + Vector2(0, 2), radius + 3.0,
+				Color(0, 0, 0, 0.35))
+			canvas.draw_circle(point, radius + 3.0, Color(GOLD, 0.9))
+			canvas.draw_circle(point, radius, Color(0.98, 0.90, 0.70))
+			_draw_settlement(canvas, point + Vector2(0, 2),
+				String(ICON_KIND.get(id, "village")), INK,
+				0.85 if village else 0.65)
+			_draw_pin_label(canvas, font, point, radius,
+				String(SHORT_NAME.get(id, id)), full)
+		else:
+			canvas.draw_circle(point, radius, Color(0.25, 0.22, 0.20, 0.55))
+			canvas.draw_arc(point, radius, 0, TAU, 28,
+				Color(1, 1, 1, 0.65), 2.0, true)
+			var q_size := font.get_string_size("?",
+				HORIZONTAL_ALIGNMENT_LEFT, -1, 20)
+			canvas.draw_string(font,
+				point + Vector2(-q_size.x * 0.5, 7), "?",
+				HORIZONTAL_ALIGNMENT_LEFT, -1, 20,
+				Color(1, 1, 1, 0.9))
+	# --- Legend pill, bottom-left, readable over the artwork.
+	var legend := "● gold pin — fast travel    ? undiscovered" \
+		+ "    ◆ quest    blue arrow — you"
+	var legend_size := font.get_string_size(legend,
+		HORIZONTAL_ALIGNMENT_LEFT, -1, 18)
+	var box := Rect2(Vector2(12, canvas.size.y - 44),
+		Vector2(legend_size.x + 24, 34))
+	canvas.draw_rect(box, Color(0.16, 0.11, 0.06, 0.82))
+	canvas.draw_rect(box, Color(GOLD, 0.8), false, 1.5)
+	canvas.draw_string(font, box.position + Vector2(12, 23), legend,
+		HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(0.98, 0.92, 0.78))
+
+
+## Readable label pill next to a pin (parchment bg, ink text).
+func _draw_pin_label(canvas: Control, font: Font, point: Vector2,
+		radius: float, label: String, full: Rect2) -> void:
+	var font_size := 19
+	var text_size := font.get_string_size(label,
+		HORIZONTAL_ALIGNMENT_LEFT, -1, font_size)
+	var box_size := Vector2(text_size.x + 16, 28)
+	var box_pos := point + Vector2(radius + 7, -14)
+	if box_pos.x + box_size.x > full.end.x - 6:
+		box_pos.x = point.x - radius - 7 - box_size.x
+	box_pos.y = clampf(box_pos.y, 6.0, full.end.y - box_size.y - 6)
+	var box := Rect2(box_pos, box_size)
+	canvas.draw_rect(box, Color(0.96, 0.89, 0.72, 0.92))
+	canvas.draw_rect(box, Color(INK, 0.75), false, 1.2)
+	canvas.draw_string(font, box_pos + Vector2(8, 20), label,
+		HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, INK)

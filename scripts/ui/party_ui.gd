@@ -66,12 +66,12 @@ func _build() -> void:
 	_crew_touch_button.size = Vector2(84, 84)
 	_crew_touch_button.add_theme_font_size_override("font_size", 17)
 	_crew_touch_button.add_theme_color_override("font_color",
-		Color(1, 1, 1, 0.95))
+		Color(1, 1, 1, 0.85))
 	for state in ["normal", "hover", "pressed", "focus"]:
 		var circle := StyleBoxFlat.new()
-		circle.bg_color = Color(0, 0, 0, 0.55) if state != "pressed" \
-			else Color(1, 0.85, 0.4, 0.75)
-		circle.border_color = Color(1, 1, 1, 0.9)
+		circle.bg_color = Color(0, 0, 0, 0.62) if state != "pressed" \
+			else Color(1, 0.85, 0.4, 0.85)
+		circle.border_color = Color(1, 1, 1, 0.85)
 		circle.set_border_width_all(2)
 		circle.set_corner_radius_all(42)
 		_crew_touch_button.add_theme_stylebox_override(state, circle)
@@ -121,7 +121,7 @@ func refresh() -> void:
 		or ProgressManager.level >= 2
 	if not _root.visible:
 		return
-	var slot_text := "👥 Crew %d/%d" % [members.size(), PartyManager.MAX_CREW]
+	var slot_text := "Crew %d/%d" % [members.size(), PartyManager.MAX_CREW]
 	if next_level > 0:
 		slot_text += "  ·  Lv%d: new companion" % next_level
 	_slot_label.text = slot_text

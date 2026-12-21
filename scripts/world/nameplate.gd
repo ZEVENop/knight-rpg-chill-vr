@@ -15,12 +15,12 @@ extends RefCounted
 ## little so names stay readable when they matter. Owners call
 ## update() on a 0.25 s throttle (4x/sec), never per frame.
 
-const SHOW_RANGE: float = 9.0
-const FADE_START: float = 6.0
-const LOOK_RANGE: float = 12.0
+const SHOW_RANGE: float = 7.5
+const FADE_START: float = 4.5
+const LOOK_RANGE: float = 10.0
 const DAMAGED_RANGE: float = 13.0
-const FONT_SIZE: int = 40
-const PIXEL_SIZE: float = 0.0034
+const FONT_SIZE: int = 36
+const PIXEL_SIZE: float = 0.0028
 const NPC_COLOR := Color(0.96, 0.90, 0.76)
 const ENEMY_COLOR := Color(0.98, 0.72, 0.64)
 
@@ -40,6 +40,7 @@ static func style(label: Label3D, color: Color = NPC_COLOR,
 	label.outline_modulate = Color(0.04, 0.03, 0.02, 0.85)
 	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	label.no_depth_test = false
+	label.fixed_size = false
 	label.shaded = false
 	label.set_meta("nameplate_color", color)
 	if not label.is_in_group("nameplates"):
@@ -75,8 +76,24 @@ static func update(label: Label3D, player_pos: Vector3,
 			/ maxf(range_m - FADE_START, 0.01), 0.0, 1.0)
 		# Ease so plates soften early instead of popping at range.
 		alpha = alpha * alpha * (3.0 - 2.0 * alpha)
+	# Face-to-face plates must not fill the screen.
+	if dist < 1.8:
+		alpha *= clampf((dist - 0.5) / 1.3, 0.2, 1.0)
+	# Never sit over the HUD: fade hard in the top button/bar
+	# band and the bottom touch-button band (v0.3.4 video fix:
+	# Borin / Innkeeper Tomas / Villager Marta overlapped HUD).
+	var camera := label.get_viewport().get_camera_3d()
+	if camera != null and alpha > 0.0:
+		if camera.is_position_behind(label.global_position):
+			alpha = 0.0
+		else:
+			var screen := camera.unproject_position(
+				label.global_position)
+			var view := label.get_viewport().get_visible_rect().size
+			if screen.y < view.y * 0.17 or screen.y > view.y * 0.85:
+				alpha *= 0.15
 	var color: Color = label.get_meta("nameplate_color", NPC_COLOR)
-	label.modulate = Color(color.r, color.g, color.b, alpha * 0.9)
+	label.modulate = Color(color.r, color.g, color.b, alpha * 0.85)
 	label.visible = alpha > 0.02
 
 

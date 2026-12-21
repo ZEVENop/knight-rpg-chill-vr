@@ -92,7 +92,7 @@ func is_open() -> bool:
 func _refresh() -> void:
 	_title_label.text = ("⚒ Blacksmith — " if _shop_type == "blacksmith"
 		else "✨ Magic Shop — " if _shop_type == "magic"
-		else "🧪 General Store — ") + _shopkeeper
+		else "Potion General Store — ") + _shopkeeper
 	_gold_label.text = "Gold: %d   ·   Weapon: %s   ·   Armor: %s" % [
 		QuestManager.gold, ProgressManager.weapon()["name"],
 		ProgressManager.armor()["name"]]

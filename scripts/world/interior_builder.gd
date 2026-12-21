@@ -119,8 +119,8 @@ func _build_tavern() -> void:
 	art._torch_light(room, TAVERN + Vector3(0.5, 3.1, 0),
 		Color(1.0, 0.74, 0.45), 1.5, 16.0, 0)
 	# Rug + fake moonlit windows on the east wall.
-	art._box(room, "Rug", TAVERN + Vector3(0.6, 0.03, 0),
-		Vector3(6.4, 0.05, 4.6), art._mat("carpet", Vector3(4, 3, 1)),
+	art._box(room, "Rug", TAVERN + Vector3(0.6, 0.015, 0),
+		Vector3(6.4, 0.03, 4.6), art._mat("carpet", Vector3(4, 3, 1)),
 		false, Vector3.ZERO, false)
 	for side in [-1.0, 1.0]:
 		art._box(room, "WindowGlow",
@@ -174,9 +174,14 @@ func _build_tavern() -> void:
 		_round_table(room, TAVERN + table_pos)
 	# Staircase visual + upstairs door (south-east corner).
 	for i in 6:
-		art._box(room, "Stair", TAVERN + Vector3(5.6, 0.18 + i * 0.34,
+		art._box(room, "Stair", TAVERN + Vector3(5.6, 0.13 + i * 0.34,
 			4.55 - i * 0.42), Vector3(1.5, 0.16, 0.5),
-			art._mat("wood_planks"), true)
+			art._mat("wood_planks"))
+	# Smooth ramp over the stair run (toe Y=0 at z=+4.9, top step
+	# 1.96 at z=+2.3) so climbing never snags on step lips.
+	art._ramp_collision(room, "StairRamp",
+		TAVERN + Vector3(5.6, 0.88, 3.6), Vector3(1.5, 0.2, 3.3),
+		Vector3(atan2(1.96, 2.6), 0, 0))
 	_door_visual(room, TAVERN + Vector3(5.6, 2.05, 4.9), PI,
 		"Upstairs Room")
 	_interact(room, TAVERN + Vector3(5.6, 2.6, 4.75),
@@ -253,8 +258,8 @@ func _build_bedroom() -> void:
 	root.add_child(room)
 	_room(room, BEDROOM, Vector3(9, 3.6, 7),
 		Color(1.0, 0.9, 0.8))
-	art._box(room, "Rug", BEDROOM + Vector3(-0.4, 0.03, 0.4),
-		Vector3(4.6, 0.05, 3.4), art._mat("carpet", Vector3(3, 2, 1)),
+	art._box(room, "Rug", BEDROOM + Vector3(-0.4, 0.015, 0.4),
+		Vector3(4.6, 0.03, 3.4), art._mat("carpet", Vector3(3, 2, 1)),
 		false, Vector3.ZERO, false)
 	_bed(room, BEDROOM + Vector3(-3.1, 0, -1.6), PI / 2,
 		Color(0.55, 0.25, 0.35), "inn_bed", 15,
@@ -286,8 +291,8 @@ func _build_cottage() -> void:
 	root.add_child(room)
 	_room(room, COTTAGE, Vector3(9, 3.6, 7.5),
 		Color(1.02, 0.94, 0.84))
-	art._box(room, "Rug", COTTAGE + Vector3(0.2, 0.03, 0.6),
-		Vector3(4.8, 0.05, 3.6), art._mat("carpet", Vector3(3, 2, 1)),
+	art._box(room, "Rug", COTTAGE + Vector3(0.2, 0.015, 0.6),
+		Vector3(4.8, 0.03, 3.6), art._mat("carpet", Vector3(3, 2, 1)),
 		false, Vector3.ZERO, false)
 	_bed(room, COTTAGE + Vector3(-3.2, 0, 2.2), PI / 2,
 		Color(0.3, 0.45, 0.6), "cottage_bed", 0,
@@ -319,19 +324,19 @@ func _build_cottage() -> void:
 
 func _build_walkers() -> void:
 	_actor(root, "VillagerSanna", "walker",
-		"Villager Sanna", Vector3(-4, 0.1, 150), 0.0,
+		"Villager Sanna", Vector3(-1.8, 0.02, 148.6), 0.0,
 		{"tunic": Color(0.6, 0.45, 0.3), "hair": Color(0.3, 0.2, 0.1),
 			"basket": true},
 		"Off to the tavern for Odessa's stew!",
-		{"walk_points": [Vector3(-4, 0.1, 150),
-			Vector3(-8.5, 0.1, 153), Vector3(-11.2, 0.1, 156)]})
+		{"walk_points": [Vector3(-1.8, 0.02, 148.6),
+			Vector3(-8.5, 0.02, 153), Vector3(-11.2, 0.02, 156)]})
 	_actor(root, "VillagerPiet", "walker",
-		"Villager Piet", Vector3(2, 0.1, 158), 0.0,
+		"Villager Piet", Vector3(2, 0.02, 158), 0.0,
 		{"tunic": Color(0.4, 0.5, 0.45), "hair": Color(0.15, 0.12, 0.1),
 			"hat": true},
 		"Home for supper, then the campfire!",
-		{"walk_points": [Vector3(2, 0.1, 158),
-			Vector3(7, 0.1, 159.5), Vector3(11.4, 0.1, 157)]})
+		{"walk_points": [Vector3(2, 0.02, 158),
+			Vector3(7, 0.02, 159.5), Vector3(11.4, 0.02, 157)]})
 
 
 ## The main-scene campfire (5,154) has no log seats; builder fires
@@ -347,6 +352,12 @@ func _add_campfire_log_seats(main: Node3D) -> void:
 				0.3, 1.9, art._mat("bark", Vector3(2, 1, 1)),
 				-1.0, Vector3.ZERO, 10, true)
 			log_seat.rotation = Vector3(deg_to_rad(90), 0, -angle)
+			# Sync the body: unrotated it was an invisible
+			# vertical pillar through the seat.
+			var seat_body := log_seat.get_meta(
+				"collision_body") as Node3D
+			if seat_body != null:
+				seat_body.rotation = log_seat.rotation
 
 
 # ------------------------------------------------------------------
@@ -415,7 +426,7 @@ func _actor(parent: Node, node_name: String, role: String,
 	capsule.radius = 0.36
 	capsule.height = 1.8
 	shape.shape = capsule
-	shape.position = Vector3(0, 0.95, 0)
+	shape.position = Vector3(0, 0.90, 0) # bottom at origin: feet flush
 	actor.add_child(shape)
 	actor.set("role", role)
 	actor.set("display_name", display_name)
@@ -511,7 +522,8 @@ func _fireplace(parent: Node, pos: Vector3, yaw: float,
 	art._box(holder, "Mantel", Vector3(0, 2.2, 0.12),
 		Vector3(2.5, 0.16, 0.95), art._mat("wood_planks"), true)
 	art._box(holder, "Chimney", Vector3(0, 3.1, -0.1),
-		Vector3(1.3, 1.9, 0.6), art._mat("stone_brick", Vector3(1, 2, 1)))
+		Vector3(1.3, 1.9, 0.6), art._mat("stone_brick", Vector3(1, 2, 1)),
+		true)
 	for i in 3:
 		var log_mesh: MeshInstance3D = art._cyl(holder, "FireLog",
 			Vector3(-0.3 + i * 0.3, 0.22, 0.42), 0.09, 0.85,
@@ -606,7 +618,7 @@ func _shelf_books(parent: Node, pos: Vector3, yaw: float) -> void:
 	parent.add_child(holder)
 	for shelf_y in [0.0, 0.75]:
 		art._box(holder, "ShelfBoard", Vector3(0, shelf_y, 0),
-			Vector3(2.2, 0.08, 0.4), art._mat("wood_planks"))
+			Vector3(2.2, 0.08, 0.4), art._mat("wood_planks"), true)
 		for i in 7:
 			art._box(holder, "Book",
 				Vector3(-0.9 + i * 0.27, shelf_y + 0.26, 0),

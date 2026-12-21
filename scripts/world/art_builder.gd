@@ -125,6 +125,8 @@ func _box(parent: Node, node_name: String, pos: Vector3, size: Vector3,
 	if solid:
 		var body := StaticBody3D.new()
 		body.name = node_name + "Body"
+		body.collision_layer = 1
+		body.collision_mask = 1
 		var shape := CollisionShape3D.new()
 		var box_shape := BoxShape3D.new()
 		box_shape.size = size
@@ -157,6 +159,8 @@ func _cyl(parent: Node, node_name: String, pos: Vector3, radius: float,
 	if solid:
 		var body := StaticBody3D.new()
 		body.name = node_name + "Body"
+		body.collision_layer = 1
+		body.collision_mask = 1
 		var shape := CollisionShape3D.new()
 		var cylinder := CylinderShape3D.new()
 		cylinder.radius = radius
@@ -179,6 +183,8 @@ func _ramp_collision(parent: Node, node_name: String, pos: Vector3,
 		size: Vector3, rot: Vector3) -> StaticBody3D:
 	var body := StaticBody3D.new()
 	body.name = node_name
+	body.collision_layer = 1
+	body.collision_mask = 1
 	var shape := CollisionShape3D.new()
 	var box := BoxShape3D.new()
 	box.size = size
@@ -192,15 +198,37 @@ func _ramp_collision(parent: Node, node_name: String, pos: Vector3,
 
 ## Solid ellipsoid for hills/cliffs/boulders (visual spheres had
 ## no collision: player/horse walked inside hills).
+## NOT a scaled SphereShape3D: GodotPhysics capsule-vs-scaled-
+## sphere uses the largest scale axis, so a hill with radii
+## (17.5, 5, 14) collided as a 17.5 m sphere — an invisible
+## near-vertical wall ~2.5 m before the visual slope, which is
+## why the user could not climb a low hill. A convex lathe hull
+## (12 segments x 8 rings, inflated 2% for chord sagitta) matches
+## the visual ellipsoid slope instead.
 func _sphere_collision(parent: Node, node_name: String, pos: Vector3,
 		radius: float, scale_vec: Vector3 = Vector3.ONE) -> StaticBody3D:
 	var body := StaticBody3D.new()
 	body.name = node_name
+	body.collision_layer = 1
+	body.collision_mask = 1
 	var shape := CollisionShape3D.new()
-	var sphere := SphereShape3D.new()
-	sphere.radius = radius
-	shape.shape = sphere
-	shape.scale = scale_vec
+	var convex := ConvexPolygonShape3D.new()
+	var points := PackedVector3Array()
+	var radii := Vector3(radius * scale_vec.x, radius * scale_vec.y,
+		radius * scale_vec.z) * 1.02
+	for ring in 14:
+		var phi := deg_to_rad(-81.0 + ring * 13.5) # -81..94.5 deg
+		var ring_r := cos(phi)
+		var y := sin(phi) * radii.y
+		if ring == 13:
+			points.append(Vector3(0, radii.y, 0))
+			continue
+		for seg in 12:
+			var a := TAU * float(seg) / 12.0
+			points.append(Vector3(cos(a) * ring_r * radii.x, y,
+				sin(a) * ring_r * radii.z))
+	convex.points = points
+	shape.shape = convex
 	body.add_child(shape)
 	body.position = pos
 	parent.add_child(body)
@@ -211,6 +239,8 @@ func _cylinder_collision(parent: Node, node_name: String, pos: Vector3,
 		radius: float, height: float) -> StaticBody3D:
 	var body := StaticBody3D.new()
 	body.name = node_name
+	body.collision_layer = 1
+	body.collision_mask = 1
 	var shape := CollisionShape3D.new()
 	var cylinder := CylinderShape3D.new()
 	cylinder.radius = radius
@@ -218,6 +248,26 @@ func _cylinder_collision(parent: Node, node_name: String, pos: Vector3,
 	shape.shape = cylinder
 	body.add_child(shape)
 	body.position = pos
+	parent.add_child(body)
+	return body
+
+
+## Invisible StaticBody3D + BoxShape3D (layer 1) matching a
+## visual that has no _box/_cyl of its own (boat hulls, scene
+## towers). Every building visual must block the player.
+func _box_collision(parent: Node, node_name: String, pos: Vector3,
+		size: Vector3, rot: Vector3 = Vector3.ZERO) -> StaticBody3D:
+	var body := StaticBody3D.new()
+	body.name = node_name
+	body.collision_layer = 1
+	body.collision_mask = 1
+	var shape := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = size
+	shape.shape = box
+	body.add_child(shape)
+	body.position = pos
+	body.rotation = rot
 	parent.add_child(body)
 	return body
 
@@ -371,6 +421,22 @@ func _flag(parent: Node, pos: Vector3, color: Color) -> void:
 # ------------------------------------------------------------------
 
 func _retexture_existing(main: Node3D) -> void:
+	# Road/plaza visuals topped out at y=0.07/0.08 over a Y=0
+	# collider, so feet read sunk ankle-deep on the street.
+	# Lower them flush (tops 0.03/0.04).
+	var road := main.get_node_or_null("Road") as Node3D
+	if road != null:
+		road.position.y = -0.01
+	var plaza := main.get_node_or_null("HubPlaza") as Node3D
+	if plaza != null:
+		plaza.position.y = 0.0
+	# Capital well + torch poles had visuals but no collision.
+	var hub0 := main.get_node_or_null("KingdomHub")
+	if hub0 != null:
+		_cylinder_collision(hub0, "WellBody", Vector3(-4, 0.55, 4), 1.05, 1.1)
+		for torch_pos in [Vector3(-3, 1.1, -10), Vector3(3, 1.1, -10),
+				Vector3(-3, 1.1, 14), Vector3(3, 1.1, 14)]:
+			_cylinder_collision(hub0, "TorchPoleBody", torch_pos, 0.14, 2.2)
 	# Move the two west houses clear of the throne-hall entrance.
 	var hub := main.get_node_or_null("KingdomHub")
 	if hub != null:
@@ -487,12 +553,12 @@ func _build_throne_hall(main: Node3D) -> void:
 	# Floor: checkered marble + long red carpet to the throne.
 	_box(hall, "HallFloor", Vector3(-34, 0.03, 0), Vector3(29, 0.1, 27),
 		_mat("marble_checker", Vector3(15, 14, 1)), true)
-	var carpet := _box(hall, "RedCarpet", Vector3(-33.5, 0.1, 0),
-		Vector3(4.6, 0.05, 28), _mat("carpet", Vector3(1, 14, 1)),
+	var carpet := _box(hall, "RedCarpet", Vector3(-33.5, 0.095, 0),
+		Vector3(4.6, 0.03, 28), _mat("carpet", Vector3(1, 14, 1)),
 		false, Vector3(0, deg_to_rad(90), 0), false)
 	carpet.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	# Carpet path from the plaza to the doors.
-	_box(hall, "CarpetPath", Vector3(-12.5, 0.07, 0), Vector3(4.2, 0.05, 14),
+	_box(hall, "CarpetPath", Vector3(-12.5, 0.015, 0), Vector3(4.2, 0.03, 14),
 		_mat("carpet", Vector3(1, 7, 1)), false,
 		Vector3(0, deg_to_rad(90), 0), false)
 
@@ -556,13 +622,14 @@ func _build_throne_hall(main: Node3D) -> void:
 	for side in [-1.0, 1.0]:
 		_box(hall, "HallRoof", Vector3(-34, 11.6, side * 6.6),
 			Vector3(30, 0.35, 15.5), _mat("shingles", Vector3(12, 5, 1)),
-			false, Vector3(side * deg_to_rad(24), 0, 0))
+			true, Vector3(side * deg_to_rad(24), 0, 0))
 	_box(hall, "RidgeBeam", Vector3(-34, 14.6, 0), Vector3(30, 0.4, 0.7), gold)
 	_flag(hall, Vector3(-20, 14.6, 0), Color(0.72, 0.14, 0.18))
 	_flag(hall, Vector3(-48, 14.6, 0), Color(0.16, 0.3, 0.75))
 
 	# Ceiling + beams (interior).
-	_box(hall, "Ceiling", Vector3(-34, 9.3, 0), Vector3(29, 0.4, 27), wood_dark)
+	_box(hall, "Ceiling", Vector3(-34, 9.3, 0), Vector3(29, 0.4, 27),
+		wood_dark, true)
 	for bx in [-44.0, -37.0, -30.0, -23.0]:
 		_box(hall, "CeilingBeam", Vector3(bx, 8.85, 0), Vector3(0.55, 0.55, 26),
 			_mat("wood_planks", Vector3(1, 6, 1), Color(0.55, 0.42, 0.34)))
@@ -622,11 +689,13 @@ func _build_throne_hall(main: Node3D) -> void:
 	_box(hall, "ThronePlatform", Vector3(-45.6, 0.45, 0), Vector3(5.2, 0.9, 11),
 		_mat("marble_checker", Vector3(3, 6, 1)), true)
 	for i in 3:
-		_box(hall, "ThroneStep", Vector3(-42.6 + i * 0.62, 0.15 + (2 - i) * 0.22, 0),
-			Vector3(0.7, 0.3 + (2 - i) * 0.44, 6.4),
-			_mat("marble_white", Vector3(1, 3, 1)), true)
-	_ramp_collision(hall, "ThroneStepRamp", Vector3(-42.05, 0.32, 0),
-		Vector3(2.9, 0.25, 6.4), Vector3(0, 0, -atan2(0.9, 2.6)))
+		var throne_top := 0.68 - i * 0.225
+		_box(hall, "ThroneStep",
+			Vector3(-42.6 + i * 0.62, throne_top * 0.5, 0),
+			Vector3(0.7, throne_top, 6.4),
+			_mat("marble_white", Vector3(1, 3, 1)))
+	_ramp_collision(hall, "ThroneStepRamp", Vector3(-42.1, 0.40, 0),
+		Vector3(3.9, 0.25, 6.4), Vector3(0, 0, -atan2(0.9, 2.6)))
 	_box(hall, "PlatformTrim", Vector3(-43.05, 0.92, 0), Vector3(0.18, 0.12, 11), gold,
 		false, Vector3.ZERO, false)
 	_build_throne(hall, Vector3(-46.2, 0.9, 0))
@@ -691,7 +760,11 @@ func _make_npc(parent: Node, node_name: String, pos: Vector3, yaw: float,
 	capsule.radius = 0.38
 	capsule.height = 1.8
 	shape.shape = capsule
-	shape.position = Vector3(0, 0.95, 0)
+	# Capsule bottom exactly at the node origin: the visual shoe
+	# sole sits at y=-0.014, so resting origin == surface height
+	# and feet read flush. (At 0.95 the bottom was +0.05 and
+	# every character settled 5 cm sunk into the ground.)
+	shape.position = Vector3(0, 0.90, 0)
 	npc.add_child(shape)
 	parent.add_child(npc)
 	npc.set("npc_name", npc_name)
@@ -836,13 +909,14 @@ func _build_exterior(main: Node3D) -> void:
 		var y := 0.32 + sin(t * PI) * 0.55
 		_box(world, "BridgePlank", Vector3(0, y, z), Vector3(5.4, 0.16, 1.05),
 			bridge_wood, false, Vector3(-cos(t * PI) * 0.30, 0, 0))
-	# ONE smooth ramp per half (deck top 0.40 ends -> 0.95 crown);
-	# the old per-plank boxes snagged player + horse.
-	var bridge_angle := atan2(0.55, 4.2)
-	_ramp_collision(world, "BridgeRampS", Vector3(0, 0.55, -36.1),
-		Vector3(5.0, 0.25, 4.45), Vector3(-bridge_angle, 0, 0))
-	_ramp_collision(world, "BridgeRampN", Vector3(0, 0.55, -31.9),
-		Vector3(5.0, 0.25, 4.45), Vector3(bridge_angle, 0, 0))
+	# ONE smooth ramp per half, toes extended flush to the road
+	# (Y=0 at z=-41.2 / -26.8, crown top 0.96 at z=-34); the old
+	# half-ramps ended at y=0.39, a step for foot and horse.
+	var bridge_angle := atan2(0.96, 7.2)
+	_ramp_collision(world, "BridgeRampS", Vector3(0, 0.355, -37.6),
+		Vector3(5.0, 0.25, 7.3), Vector3(-bridge_angle, 0, 0))
+	_ramp_collision(world, "BridgeRampN", Vector3(0, 0.355, -30.4),
+		Vector3(5.0, 0.25, 7.3), Vector3(bridge_angle, 0, 0))
 	for side in [-1.0, 1.0]:
 		for i in 5:
 			var t := float(i) / 4.0
@@ -853,10 +927,10 @@ func _build_exterior(main: Node3D) -> void:
 			Vector3(0.14, 0.14, 8.8), bridge_wood)
 		# Sloped invisible rail walls so nobody slips off the side.
 		_ramp_collision(world, "BridgeRailWallS",
-			Vector3(side * 2.62, 1.05, -36.1), Vector3(0.18, 1.0, 4.45),
+			Vector3(side * 2.62, 0.86, -37.6), Vector3(0.18, 1.0, 7.3),
 			Vector3(-bridge_angle, 0, 0))
 		_ramp_collision(world, "BridgeRailWallN",
-			Vector3(side * 2.62, 1.05, -31.9), Vector3(0.18, 1.0, 4.45),
+			Vector3(side * 2.62, 0.86, -30.4), Vector3(0.18, 1.0, 7.3),
 			Vector3(bridge_angle, 0, 0))
 
 	# Pond + waterfall cliff east of the meadow.
@@ -1050,6 +1124,12 @@ func _build_exterior(main: Node3D) -> void:
 	# Dark fortress dressing: banners, purple braziers, dead trees.
 	var fortress := main.get_node_or_null("DarkFortress")
 	if fortress != null:
+		# Scene towers (r=3.2, h=12) shipped without bodies:
+		# the player walked straight through the corner towers.
+		for tower_pos in [Vector3(-22, 6, -88), Vector3(22, 6, -88),
+				Vector3(-22, 6, -116), Vector3(22, 6, -116)]:
+			_cylinder_collision(fortress, "FortressTowerBody",
+				tower_pos, 3.2, 12.0)
 		_banner(fortress, Vector3(-8, 8.6, -86.7), 0.0, true, 1.5)
 		_banner(fortress, Vector3(8, 8.6, -86.7), 0.0, true, 1.5)
 		_banner(fortress, Vector3(0, 9.6, -108.2), 0.0, true, 1.7)
@@ -1267,8 +1347,30 @@ func _upgrade_characters(main: Node3D) -> void:
 		CharacterVisuals.build_villager(elder, {
 			"tunic": Color(0.32, 0.42, 0.62), "hair": Color(0.88, 0.88, 0.9),
 			"robe": true, "beard": true, "staff": true})
+	# Scene NPCs share the +0.05 capsule-bottom offset (feet sunk
+	# 5 cm at rest); drop their shapes so origin == surface.
+	for scene_npc in [main.get_node_or_null("ElderRowan"),
+			main.get_node_or_null("VillagerMira")]:
+		if scene_npc != null:
+			var npc_shape := scene_npc.get_node_or_null(
+				"CollisionShape3D") as CollisionShape3D
+			if npc_shape != null:
+				npc_shape.position.y = 0.90
+			(scene_npc as Node3D).position.y = 0.02
+	# Player capsule has the same offset; feet/camera sit 5 cm
+	# low and the TPP model reads knee-sunk on plaza visuals.
+	var player_node := get_tree().get_first_node_in_group("player")
+	if player_node != null:
+		var player_shape := player_node.get_node_or_null(
+			"CollisionShape3D") as CollisionShape3D
+		if player_shape != null:
+			player_shape.position.y = 0.90
 	var mira := main.get_node_or_null("VillagerMira")
 	if mira != null:
+		# Mira spawned at (-8,141) inside the parked wagon at
+		# (-8.5,141.5) and depenetrated up onto its crates.
+		# Start her on the open street west of the plaza instead.
+		mira.position = Vector3(-6.5, 0.02, 145.0)
 		mira.set("lines", [
 			"Fresh bread, {name}! Still warm from the oven.",
 			"If you are heading to the fortress, take a loaf for the road. And mind the goblins, dear."] as Array[String])
@@ -1277,6 +1379,10 @@ func _upgrade_characters(main: Node3D) -> void:
 			"tunic": Color(0.72, 0.42, 0.3), "hair": Color(0.45, 0.26, 0.12),
 			"apron": true, "basket": true})
 	for enemy in get_tree().get_nodes_in_group("enemies"):
+		var enemy_shape := enemy.get_node_or_null(
+			"CollisionShape3D") as CollisionShape3D
+		if enemy_shape != null and absf(enemy_shape.position.y - 0.95) < 0.01:
+			enemy_shape.position.y = 0.90
 		CharacterVisuals.strip_old_visuals(enemy)
 		var enemy_type := String(enemy.get("enemy_type"))
 		if enemy_type == "":

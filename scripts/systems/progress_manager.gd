@@ -36,7 +36,7 @@ const ARMORS: Array = [
 		"price": 500, "icon": "🛡️", "desc": "Full plate, polished bright."},
 ]
 const ITEMS: Dictionary = {
-	"health_potion": {"name": "Health Potion", "icon": "🧪", "price": 25,
+	"health_potion": {"name": "Health Potion", "icon": "Potion", "price": 25,
 		"sell": 10, "desc": "Restores 70 HP."},
 	"stamina_potion": {"name": "Stamina Potion", "icon": "⚡", "price": 20,
 		"sell": 8, "desc": "Restores all stamina."},

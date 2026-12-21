@@ -159,8 +159,21 @@ func _cached_buttons() -> Dictionary:
 	return _buttons_cache
 
 
+## BLK/POW hide in Chill Mode and while calmly riding: no
+## combat buttons cluttering a peaceful ride (v0.3.4 declutter).
+func _button_hidden(id: String) -> bool:
+	if id != "block" and id != "power":
+		return false
+	if GameState.is_chill():
+		return true
+	return _player != null and is_instance_valid(_player) \
+		and _player.get("mounted_horse") != null
+
+
 func _button_at(point: Vector2) -> String:
 	for id in _cached_buttons():
+		if _button_hidden(id):
+			continue
 		var entry: Array = _cached_buttons()[id]
 		if point.distance_to(entry[0]) <= float(entry[1]) * 1.15:
 			return id
@@ -349,6 +362,12 @@ func _process(delta: float) -> void:
 			_look_touch = -1
 			_joy_vector = Vector2.ZERO
 			_apply_move_actions(Vector2.ZERO)
+	if _player == null or not is_instance_valid(_player):
+		_find_player()
+	for id in ["block", "power"]:
+		if _button_hidden(id) and _pressed_buttons.has(id):
+			_pressed_buttons.erase(id)
+			_release_button(id)
 	_redraw_timer -= delta
 	if visible and _redraw_timer <= 0.0:
 		_redraw_timer = 0.25
@@ -369,27 +388,32 @@ func _draw() -> void:
 	draw_circle(base, JOYSTICK_RADIUS * unit, Color(0, 0, 0, 0.35))
 	draw_arc(base, JOYSTICK_RADIUS * unit, 0, TAU, 48, Color(1, 1, 1, 0.85), 3.0)
 	draw_circle(knob, 48.0 * unit, Color(1, 1, 1, 0.55))
-	draw_arc(knob, 48.0 * unit, 0, TAU, 48, Color(1, 1, 1, 0.9), 2.0)
+	draw_arc(knob, 48.0 * unit, 0, TAU, 48, Color(1, 1, 1, 0.85), 2.0)
 	if _joy_touch == -1:
 		var move_size := font.get_string_size("MOVE", HORIZONTAL_ALIGNMENT_LEFT, -1, int(26.0 * unit))
 		draw_string(font, home - Vector2(move_size.x * 0.5, -move_size.y * 0.35),
 			"MOVE", HORIZONTAL_ALIGNMENT_LEFT, -1, int(26.0 * unit), Color(0, 0, 0, 0.85))
 	for id in _cached_buttons():
+		if _button_hidden(id):
+			continue
 		var entry: Array = _cached_buttons()[id]
 		var center: Vector2 = entry[0]
 		var radius: float = entry[1]
 		var active := _pressed_buttons.has(id)
+		# Flat 0.85-alpha UI, never pure blown white: dark fill,
+		# 0.85 ring/text, dark text shadow (bloom is off in the
+		# environment too, so BAG/QUEST cannot glow).
 		draw_circle(center, radius,
-			Color(1, 0.85, 0.4, 0.75) if active else Color(0, 0, 0, 0.55))
-		draw_arc(center, radius, 0, TAU, 48, Color(1, 1, 1, 0.9), 3.0)
+			Color(1, 0.85, 0.4, 0.85) if active else Color(0, 0, 0, 0.62))
+		draw_arc(center, radius, 0, TAU, 48, Color(1, 1, 1, 0.85), 3.0)
 		var label: String = entry[2]
 		if id == "potion":
-			label = "🧪×%d" % ProgressManager.item_count("health_potion")
+			label = "Potion %d" % ProgressManager.item_count("health_potion")
 		elif id == "draw":
 			var sheathed := true
 			if _player != null and _player.has_meta("weapon_sheathed"):
 				sheathed = bool(_player.get_meta("weapon_sheathed"))
-			label = "⚔ DRAW" if sheathed else "⚔ SHEATHE"
+			label = "DRAW" if sheathed else "SHEATHE"
 		elif id == "power" and _player != null:
 			var power_id := String(_player.get("selected_power"))
 			var cooldown: float = _player.power_cooldown_left(power_id) \
@@ -407,5 +431,10 @@ func _draw() -> void:
 		while text_size.x > radius * 1.72 and font_size > 11:
 			font_size -= 2
 			text_size = font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size)
-		draw_string(font, center - Vector2(text_size.x, -text_size.y * 0.35) * 0.5,
-			label, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, Color(1, 1, 1, 1.0))
+		var text_pos := center \
+			- Vector2(text_size.x, -text_size.y * 0.35) * 0.5
+		draw_string(font, text_pos + Vector2(1.5, 1.5), label,
+			HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, Color(0, 0, 0, 0.7))
+		draw_string(font, text_pos, label,
+			HORIZONTAL_ALIGNMENT_LEFT, -1, font_size,
+			Color(1, 1, 1, 0.85))

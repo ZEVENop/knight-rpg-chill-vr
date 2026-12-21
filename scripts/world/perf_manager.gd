@@ -25,8 +25,8 @@ extends Node
 ## Effective-tier tables, indexed 0 Low / 1 Medium / 2 High / 3 Ultra.
 const LIGHT_CAP: Array[int] = [3, 4, 5, 6]
 const LIGHT_RANGE: Array[float] = [26.0, 34.0, 44.0, 60.0]
-const ACTOR_SLEEP_RANGE: Array[float] = [38.0, 48.0, 60.0, 80.0]
-const BIG_MESH_RANGE: Array[float] = [65.0, 75.0, 85.0, 110.0]
+const ACTOR_SLEEP_RANGE: Array[float] = [34.0, 46.0, 60.0, 80.0]
+const BIG_MESH_RANGE: Array[float] = [55.0, 68.0, 85.0, 110.0]
 const LABEL_RANGE: Array[float] = [18.0, 24.0, 32.0, 45.0]
 ## Smallest mesh (max dimension, metres) that still casts a shadow.
 ## 5.5k casters were submitting to the shadow pass every frame.
@@ -364,7 +364,7 @@ func _apply_big_mesh_ranges() -> void:
 					mi.visibility_range_end)
 				mi.set_meta("perf_cast_original", int(mi.cast_shadow))
 			_apply_shadow_tier(mi)
-			mi.visibility_range_end = ACTOR_SLEEP_RANGE[tier] + 12.0
+			mi.visibility_range_end = ACTOR_SLEEP_RANGE[tier] + 4.0
 			mi.visibility_range_end_margin = 10.0
 		elif state == 0 and current is MeshInstance3D:
 			_apply_mesh_range(current as MeshInstance3D, tier)
@@ -374,7 +374,7 @@ func _apply_big_mesh_ranges() -> void:
 			if not mmi.has_meta("perf_range_original"):
 				mmi.set_meta("perf_range_original",
 					mmi.visibility_range_end)
-			mmi.visibility_range_end = [28.0, 38.0, 52.0, 70.0][tier]
+			mmi.visibility_range_end = [24.0, 36.0, 52.0, 70.0][tier]
 			mmi.visibility_range_end_margin = 8.0
 		for child in current.get_children():
 			stack.append([child, state])
@@ -395,11 +395,11 @@ func _apply_mesh_range(mi: MeshInstance3D, tier: int) -> void:
 		return # ground/road slab: always drawn
 	var cap: float
 	if max_dim < 0.6:
-		cap = [16.0, 22.0, 32.0, 45.0][tier]
+		cap = [12.0, 20.0, 32.0, 45.0][tier]
 	elif max_dim < 1.4:
-		cap = [24.0, 34.0, 48.0, 65.0][tier]
+		cap = [18.0, 30.0, 48.0, 65.0][tier]
 	elif max_dim < 4.0:
-		cap = [40.0, 55.0, 70.0, 90.0][tier]
+		cap = [32.0, 50.0, 70.0, 90.0][tier]
 	else:
 		cap = BIG_MESH_RANGE[tier] * (1.8 if max_dim > 14.0 else 1.0)
 	if original > 0.0:

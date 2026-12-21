@@ -68,6 +68,9 @@ const HELD_PARTS := [
 	"Sword", "Shield", "SpearShaft", "SpearTip", "SpearPennant",
 	"Staff", "StaffGem", "StaffRing", "Basket", "BasketHandle",
 	"Bread", "Club", "ClubHead",
+	# Weapon anchors at the fists: always follow the forearm so
+	# the drawn sword (under RightHand only) bends with the elbow.
+	"RightHand", "LeftHand",
 ]
 
 var phase: float = 0.0 ## Gait cycle 0..1 (0 = left plant, 0.5 = right).
@@ -90,6 +93,9 @@ var _fore_r: Node3D
 var _upper: Node3D
 var _head: Node3D
 var _horse_legs: Dictionary = {} ## name -> [hip, shin, foot]
+var _horse_neck: Node3D
+var _horse_head: Node3D
+var _horse_tail: Node3D
 var _rest: Dictionary = {} ## node -> rest rotation
 var _base_y: float = 0.0
 var _idle_time: float = 0.0
@@ -210,20 +216,29 @@ static func pose(cycle_phase: float, speed: float, gait_weight: float,
 	var run := clampf((speed - 2.2) / 4.2, 0.0, 1.0)
 	var leg_l := _leg_curve(cycle_phase, speed, amp, sf)
 	var leg_r := _leg_curve(cycle_phase + 0.5, speed, amp, sf)
-	# Idle: gentle breathing, arms hang with a slight elbow bend.
+	# Idle: breathing + slow weight shift, arms hang with a slight
+	# elbow bend. Amplitudes are sized to READ at phone distance
+	# (v0.3.4: standing NPCs/guards looked frozen/statue-like) —
+	# still a handful of sin()s, no extra per-frame cost class.
 	var breathe := sin(idle_time * 1.7)
+	var shift := sin(idle_time * 0.37)
 	var idle := {
-		"hip_l": 0.0, "hip_r": 0.0,
-		"knee_l": -0.05, "knee_r": -0.05,
+		"hip_l": shift * 0.02, "hip_r": -shift * 0.02,
+		"knee_l": -0.05 - maxf(shift, 0.0) * 0.05,
+		"knee_r": -0.05 - maxf(-shift, 0.0) * 0.05,
 		"ankle_l": 0.05, "ankle_r": 0.05,
-		"shoulder_l": breathe * 0.035, "shoulder_r": -breathe * 0.035,
-		"elbow_l": 0.2, "elbow_r": 0.2,
-		"arm_out_l": 0.0, "arm_out_r": 0.0,
+		"shoulder_l": breathe * 0.055 + shift * 0.03,
+		"shoulder_r": -breathe * 0.055 - shift * 0.03,
+		"elbow_l": 0.2 + breathe * 0.04, "elbow_r": 0.2 - breathe * 0.04,
+		"arm_out_l": 0.02 + breathe * 0.02,
+		"arm_out_r": 0.02 - breathe * 0.02,
 		"leg_spread_l": 0.02, "leg_spread_r": 0.02,
-		"bob_y": breathe * 0.006, "root_y": 0.0,
-		"lean": -0.02, "roll": breathe * 0.008, "yaw": 0.0,
-		"head_pitch": -breathe * 0.012, "head_yaw": sin(idle_time * 0.43) * 0.05,
-		"head_roll": 0.0,
+		"bob_y": breathe * 0.011, "root_y": 0.0,
+		"lean": -0.02 + breathe * 0.014, "roll": shift * 0.028,
+		"yaw": shift * 0.035,
+		"head_pitch": -breathe * 0.02,
+		"head_yaw": sin(idle_time * 0.43) * 0.08,
+		"head_roll": shift * 0.02,
 	}
 	# Arms counter-swing against the same-side leg; elbows bend
 	# more as speed rises and when the arm swings forward. Held
@@ -460,7 +475,14 @@ func setup(root: Node3D, opts: Dictionary = {}):
 			_store_rest(foot)
 		if not _opts.has("leg_length"):
 			_opts["leg_length"] = 1.24
+		_horse_neck = root.get_node_or_null("NeckPivot") as Node3D
+		_horse_head = _find_named(root, "HeadPivot")
+		_horse_tail = root.get_node_or_null("TailPivot") as Node3D
 		_store_rest(root)
+		_store_rest(_horse_neck)
+		_store_rest(_horse_head)
+		_store_rest(_horse_tail)
+		_idle_seed = fposmod(absf(root.get_instance_id() % 628) * 0.01, TAU)
 		return self
 
 	_leg_l = _find_named(root, "LegL")
@@ -738,13 +760,21 @@ func _apply_life(speed: float) -> void:
 	var idle_w := 1.0 - weight
 	if _head != null and idle_w > 0.02:
 		# Slow look left/right with pauses (sin^3 dwells at centre),
-		# small nods — a posted guard scanning the road.
+		# small nods — a posted guard scanning the road. Runs for
+		# every standing character (NPCs, guards, night posts)
+		# whenever update() is called; seeded per character so a
+		# row of guards never scans in sync.
 		var look := sin(_idle_time * 0.42 + _idle_seed)
-		_head.rotation.y += look * look * look * 0.34 * idle_w
-		_head.rotation.x += sin(_idle_time * 0.83 + _idle_seed) * 0.045 * idle_w
-		_head.rotation.z += sin(_idle_time * 0.31 + _idle_seed) * 0.03 * idle_w
+		_head.rotation.y += look * look * look * 0.42 * idle_w
+		_head.rotation.x += sin(_idle_time * 0.83 + _idle_seed) * 0.06 * idle_w
+		_head.rotation.z += sin(_idle_time * 0.31 + _idle_seed) * 0.04 * idle_w
+	# Shoulder micro-sway so arms are never statue-still standing.
+	if _arm_l != null and idle_w > 0.02:
+		_arm_l.rotation.x += sin(_idle_time * 1.7 + _idle_seed) * 0.03 * idle_w
+	if _arm_r != null and idle_w > 0.02:
+		_arm_r.rotation.x -= sin(_idle_time * 1.7 + _idle_seed) * 0.03 * idle_w
 	# Weapon/arm sway: breathing when idle, counter-sway walking.
-	var sway := sin(_idle_time * 1.7 + _idle_seed) * 0.035 * idle_w \
+	var sway := sin(_idle_time * 1.7 + _idle_seed) * 0.05 * idle_w \
 		+ sin(TAU * phase) * 0.05 * weight
 	if _fore_r != null:
 		_fore_r.rotation.z += sway
@@ -861,6 +891,29 @@ func _update_horse(delta: float, forward_speed: float,
 		_apply_limb(joints[0], float(angles[0]), 0.0, 1.0)
 		_apply_joint(joints[1], float(angles[1]))
 		_apply_joint(joints[2], float(angles[2]))
+	# Neck/head bob + tail sway (v0.3.4): walk/trot nod with the
+	# stride, gallop rocks harder; idle = slow head drift and
+	# fly-swish tail bursts. A few sin()s, seeded per horse.
+	var gallop_w := float(horse_gait_weights(speed)[2])
+	var bob_amp := (0.045 + 0.075 * gallop_w) * weight
+	var bob := sin(TAU * phase - 0.6) * bob_amp
+	var idle_w := 1.0 - weight
+	if _horse_neck != null:
+		_horse_neck.rotation = _rest_rotation(_horse_neck) + Vector3(
+			bob + sin(_idle_time * 0.5 + _idle_seed) * 0.035 * idle_w,
+			sin(_idle_time * 0.34 + _idle_seed) * 0.07 * idle_w, 0)
+	if _horse_head != null:
+		_horse_head.rotation = _rest_rotation(_horse_head) + Vector3(
+			-bob * 0.72 + sin(_idle_time * 0.83 + _idle_seed) * 0.03 * idle_w,
+			sin(_idle_time * 0.27 + _idle_seed) * 0.09 * idle_w, 0)
+	if _horse_tail != null:
+		var swish := sin(_idle_time * 2.3 + _idle_seed)
+		swish = swish * swish * swish * 0.35 * idle_w
+		_horse_tail.rotation = _rest_rotation(_horse_tail) + Vector3(
+			sin(TAU * phase) * 0.08 * weight,
+			0,
+			sin(TAU * phase * 0.5 + _idle_seed) * 0.16 * weight
+			+ swish + sin(_idle_time * 0.9 + _idle_seed) * 0.06 * idle_w)
 	return p
 
 

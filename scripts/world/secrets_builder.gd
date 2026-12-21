@@ -132,6 +132,8 @@ func _cyl(parent: Node, node_name: String, pos: Vector3, radius: float,
 	if solid:
 		var body := StaticBody3D.new()
 		body.name = node_name + "Body"
+		body.collision_layer = 1
+		body.collision_mask = 1
 		var shape := CollisionShape3D.new()
 		var cylinder := CylinderShape3D.new()
 		cylinder.radius = radius
@@ -169,6 +171,8 @@ func _add_collision(parent: Node, pos: Vector3, size: Vector3,
 		rot: Vector3 = Vector3.ZERO) -> StaticBody3D:
 	var body := StaticBody3D.new()
 	body.name = "Collision"
+	body.collision_layer = 1
+	body.collision_mask = 1
 	var shape := CollisionShape3D.new()
 	var box := BoxShape3D.new()
 	box.size = size
@@ -459,6 +463,34 @@ func _open_chest_visual() -> void:
 #    or USE at the base once that mission is done)
 # ------------------------------------------------------------------
 
+## Convex ellipsoid hull (scaled SphereShape3D collides as its
+## largest axis in GodotPhysics — an invisible wall).
+func _ellipsoid_collision(parent: Node, pos: Vector3,
+		radii: Vector3) -> StaticBody3D:
+	var body := StaticBody3D.new()
+	body.name = "EllipsoidCollision"
+	body.collision_layer = 1
+	body.collision_mask = 1
+	var shape := CollisionShape3D.new()
+	var convex := ConvexPolygonShape3D.new()
+	var points := PackedVector3Array()
+	for ring in 10:
+		var phi := deg_to_rad(-81.0 + ring * 18.0)
+		if ring == 9:
+			points.append(Vector3(0, radii.y, 0))
+			continue
+		for seg in 12:
+			var a := TAU * float(seg) / 12.0
+			points.append(Vector3(cos(a) * cos(phi) * radii.x,
+				sin(phi) * radii.y, sin(a) * cos(phi) * radii.z))
+	convex.points = points
+	shape.shape = convex
+	body.add_child(shape)
+	body.position = pos
+	parent.add_child(body)
+	return body
+
+
 func _build_beacons() -> void:
 	var root := Node3D.new()
 	root.name = "BeaconTowers"
@@ -480,18 +512,26 @@ func _build_beacon(parent: Node, beacon_id: String) -> void:
 		Color(0.88, 0.88, 0.92))
 	var rock := _mat("rock", Vector3(5, 3, 1), Color(0.7, 0.72, 0.8))
 	# Rocky knoll so every beacon stands high over the valley.
+	# Ellipsoid hull collider matching the taper (a vertical
+	# cylinder shape at the base radius blocked the ramp).
 	_cyl(tower, "BeaconKnoll", Vector3(0, 1.5, 0), 6.5, 3.0, rock,
-		4.6, Vector3.ZERO, 14, true, true)
+		4.6, Vector3.ZERO, 14, false, true)
+	_ellipsoid_collision(tower, Vector3(0, 1.2, 0),
+		Vector3(6.3, 1.95, 6.3))
 	_cyl(tower, "KnollGrass", Vector3(0, 3.05, 0), 4.7, 0.18,
 		_mat("grass", Vector3(6, 6, 1), Color(0.75, 0.82, 0.7)),
 		-1.0, Vector3.ZERO, 14, true)
 	# Stone steps up the south face of the knoll.
 	for i in 3:
+		var knoll_top: float = [1.05, 2.1, 3.05][i]
 		_box(tower, "KnollStep",
-			Vector3(0, 0.5 + i * 0.95, 6.4 - i * 1.15),
-			Vector3(2.6, 1.0 + i * 1.9, 1.3), stone, true)
-	_add_collision(tower, Vector3(0, 1.35, 5.6), Vector3(2.6, 0.25, 4.6),
-		Vector3(atan2(3.0, 3.8), 0, 0))
+			Vector3(0, knoll_top * 0.5 - 0.05, 6.4 - i * 1.15),
+			Vector3(2.6, knoll_top, 1.3), stone)
+	# Flush ramp: toe Y=0 at z=9.8, top 3.14 (knoll grass) at
+	# z=3.6, 27 degrees. The old 38-degree ramp ended at y=2.87,
+	# a 0.27 m lip under the grass top.
+	_add_collision(tower, Vector3(0, 1.43, 6.7), Vector3(2.6, 0.25, 6.95),
+		Vector3(atan2(3.14, 6.2), 0, 0))
 	# Tower body, platform, brazier.
 	_cyl(tower, "BeaconTower", Vector3(0, 7.5, 0), 2.3, 9.0, stone,
 		1.95, Vector3.ZERO, 14, true, true)
@@ -758,22 +798,24 @@ func _build_gorge() -> void:
 					Vector3(x0 + length * float(i) / float(posts - 1),
 						4.6, lip_z), 0.09, 1.15, rail_wood, -1.0,
 					Vector3.ZERO, 7)
-	# --- Stone arch bridge: deck z184..204 at y~4.4, width 5.5 ---
+	# --- Stone arch bridge: deck z184..204, width 5.5. Deck
+	# lowered 0.35 in v0.3.4: end tops 4.18 sit flush on the rim
+	# grass (4.13) / trail (4.21); they used to step up 0.39 m.
 	var bridge := Node3D.new()
 	bridge.name = "GorgeBridge"
 	gorge.add_child(bridge)
 	for i in 11:
 		var t := float(i) / 10.0
 		var z := 184.6 + t * 18.8
-		var y := 4.32 + sin(t * PI) * 0.55
+		var y := 3.97 + sin(t * PI) * 0.55
 		_box(bridge, "BridgeDeck", Vector3(0, y, z),
 			Vector3(5.5, 0.42, 2.05), stone, false,
 			Vector3(-cos(t * PI) * 0.16, 0, 0), true)
-	# One smooth ramp per half (deck top 4.53 -> 5.08 crown).
+	# One smooth ramp per half (deck top 4.18 -> 4.73 crown).
 	var deck_angle := atan2(0.55, 9.4)
-	_add_collision(bridge, Vector3(0, 4.68, 189.3),
+	_add_collision(bridge, Vector3(0, 4.33, 189.3),
 		Vector3(5.1, 0.25, 9.8), Vector3(-deck_angle, 0, 0))
-	_add_collision(bridge, Vector3(0, 4.68, 198.7),
+	_add_collision(bridge, Vector3(0, 4.33, 198.7),
 		Vector3(5.1, 0.25, 9.8), Vector3(deck_angle, 0, 0))
 	# Arch ribs under the deck + piers into the chasm.
 	for side in [-1.0, 1.0]:
@@ -794,7 +836,7 @@ func _build_gorge() -> void:
 		for i in 9:
 			var t := float(i) / 8.0
 			var z := 185.2 + t * 17.6
-			var y := 4.55 + sin(t * PI) * 0.55
+			var y := 4.20 + sin(t * PI) * 0.55
 			_box(bridge, "BridgeParapet", Vector3(side * 2.62, y + 0.62, z),
 				Vector3(0.42, 1.05, 2.35), stone, false,
 				Vector3(-cos(t * PI) * 0.16, 0, 0))
@@ -802,9 +844,9 @@ func _build_gorge() -> void:
 				0.17, 0.5, stone, 0.1, Vector3.ZERO, 8)
 	# Smooth sloped parapet walls (segment boxes snagged horses).
 	for side in [-1.0, 1.0]:
-		_add_collision(bridge, Vector3(side * 2.62, 5.35, 189.3),
+		_add_collision(bridge, Vector3(side * 2.62, 5.0, 189.3),
 			Vector3(0.42, 1.15, 9.8), Vector3(-deck_angle, 0, 0))
-		_add_collision(bridge, Vector3(side * 2.62, 5.35, 198.7),
+		_add_collision(bridge, Vector3(side * 2.62, 5.0, 198.7),
 			Vector3(0.42, 1.15, 9.8), Vector3(deck_angle, 0, 0))
 	for end_z in [185.0, 203.0]:
 		for side in [-1.0, 1.0]:
@@ -862,7 +904,7 @@ func _build_gorge() -> void:
 
 # ------------------------------------------------------------------
 # Dark Citadel silhouette spires behind the existing fortress:
-# jagged dark towers, crimson windows, no collision, long range.
+# jagged dark towers, crimson windows, solid bases, long range.
 # ------------------------------------------------------------------
 
 func _build_citadel_spires() -> void:
@@ -882,6 +924,9 @@ func _build_citadel_spires() -> void:
 		spire.visibility_range_end = 0.0
 		_cyl(root, "CitadelSpireBase", Vector3(x, 3.5, z), 6.2, 7.0,
 			dark, 4.8, Vector3.ZERO, 8).visibility_range_end = 0.0
+		# Solid base: the castle is reachable now (cliff road),
+		# so its masses must block like any building.
+		_add_collision(root, Vector3(x, 3.5, z), Vector3(10.5, 7.0, 10.5))
 		for i in 5:
 			var wy := 6.0 + i * (height - 10.0) / 5.0
 			var window := _box(root, "CitadelWindow",

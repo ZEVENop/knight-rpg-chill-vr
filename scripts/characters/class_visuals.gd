@@ -592,8 +592,13 @@ static func build_class_model(class_id: String, parent: Node,
 		"dwarf":
 			return build_dwarf(parent, opts)
 		_:
+			# Player knight = reference sheet look (feather plume,
+			# long tattered crimson cape, no tabard, RightHand
+			# longsword blade-forward in guard).
 			var knight := CharacterVisuals.build_knight(parent, {
 				"cape": true,
+				"reference": true,
+				"plume": Color(0.42, 0.12, 0.13),
 				"weapon_tier": int(opts.get("weapon_tier", 0)),
 				"armor_tier": int(opts.get("armor_tier", 0)),
 				"scale": float(opts.get("scale", 1.0)),

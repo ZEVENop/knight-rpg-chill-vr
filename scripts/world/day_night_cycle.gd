@@ -30,6 +30,7 @@ var _sun: DirectionalLight3D
 var _moon_light: DirectionalLight3D
 var _moon_mesh: MeshInstance3D
 var _halo_material: ShaderMaterial
+var _moon_material: ShaderMaterial
 var _stars: MultiMeshInstance3D
 var _star_material: StandardMaterial3D
 var _environment: WorldEnvironment
@@ -39,6 +40,15 @@ var _darkness: float = 0.0
 var _moon_elevation: float = 0.0
 var _glow_applied_darkness: float = -1.0
 var _player: Node3D
+# Demon Moon face animation state (see MOON_SHADER). Phase is
+# the 0..1 position in the open -> grin -> close loop; the
+# override freezes it for screenshots/previews.
+var _moon_phase: float = 0.0
+var _moon_time: float = 0.0
+var _moon_eerie: float = 1.0
+var _moon_phase_override: bool = false
+var _moon_eerie_override: float = -1.0
+var _moon_uniform_timer: float = 0.0
 
 const SKY_SHADER := """
 shader_type sky;
@@ -60,8 +70,8 @@ void sky() {
 	// Grounded night: deep indigo zenith, blue-grey horizon.
 	// (The old purple horizon + magenta nebula washed the whole
 	// kingdom neon pink on the phone playtest.)
-	vec3 night_top = vec3(0.012, 0.020, 0.045);
-	vec3 night_hor = vec3(0.045, 0.062, 0.098);
+	vec3 night_top = vec3(0.014, 0.020, 0.052);
+	vec3 night_hor = vec3(0.048, 0.058, 0.108);
 	vec3 top = mix(night_top, day_top, daylight);
 	vec3 hor = mix(night_hor, day_hor, daylight);
 	hor = mix(hor, vec3(0.82, 0.44, 0.26), dusk * 0.62);
@@ -84,7 +94,7 @@ void sky() {
 		0.0, 1.0), 3.0);
 	float moon_glow = north * smoothstep(-0.1, 0.3, h)
 		* (1.0 - smoothstep(0.3, 0.95, h));
-	col += vec3(0.52, 0.10, 0.10) * moon_glow * darkness * 0.10;
+	col += vec3(0.45, 0.09, 0.12) * moon_glow * darkness * 0.055;
 	// Sun disc + warm halo (strongest at sunset/sunrise).
 	float s = clamp(dot(dir, normalize(sun_dir)), 0.0, 1.0);
 	col += vec3(1.0, 0.55, 0.25) * pow(s, 16.0) * (0.2 + dusk * 0.95);
@@ -112,130 +122,147 @@ void fragment() {
 	float glow = pow(clamp(1.0 - d, 0.0, 1.0), 2.6);
 	ALBEDO = mix(vec3(0.30, 0.03, 0.04), vec3(0.72, 0.10, 0.08),
 		pow(clamp(1.0 - d, 0.0, 1.0), 1.5));
-	ALPHA = glow * 0.26 * intensity;
+	ALPHA = glow * 0.16 * intensity;
 }
 """
 
 
-## Demon Moon surface: painted in-shader from the local normal so
-## the face is always centred on the player-facing disc (no UV
-## seam/offset guessing). Mottled crimson maria, crater rings,
-## limb darkening, and a menacing face BLENDED into the texture:
-## dark slanted eye sockets with faint ember cores, brow shadow,
-## and a wide dark grin arc. No flat smiley, no teeth, no rays.
+## Demon Moon (v0.3.4): the user-supplied painted moon
+## (assets/textures/demon_moon.jpg, 1024px) on one additive
+## billboard quad. Additive blending makes the image's black
+## background disappear into the night sky.
+##
+## Animated face (same quad, same draw call): on a slow loop
+## the closed eyes open as ember slits widening into glowing
+## almond eyes, the mouth seam curves up into a grinning ember
+## crack with a soft laugh pulse, then everything closes again.
+## Additive blending cannot darken, so "opening" is ember glow
+## plus a small UV warp that lifts the sculpted lids / mouth
+## corners themselves, so the stone face moves instead of a
+## sticker glowing on top of it. Breathing scale + flame-ray
+## flicker run underneath. Feature UVs measured off the asset
+## (grid overlay): eye slits (0.365, 0.468) / (0.628, 0.460),
+## mouth seam y 0.618, lips x 0.41-0.60, face disc centre
+## (0.498, 0.502) r 0.285, rays beyond r 0.29.
+## Chill Mode caps the animation (sleepy half-open eyes, gentle
+## smile, no laugh, slower loop); Mission gets the full grin.
+## If the binary asset is missing (text-only snapshot clone),
+## a plain crimson disc is drawn instead so the game still runs.
+const MOON_TEXTURE_PATH := "res://assets/textures/demon_moon.jpg"
 const MOON_SHADER := """
 shader_type spatial;
-render_mode unshaded, fog_disabled, cull_back;
+render_mode unshaded, blend_add, depth_draw_never, cull_disabled,
+	fog_disabled;
 
-varying vec3 local_normal;
+uniform sampler2D moon_tex : source_color, filter_linear_mipmap;
+uniform float has_tex : hint_range(0.0, 1.0) = 0.0;
+uniform float intensity : hint_range(0.0, 1.0) = 0.0;
+uniform float eye_open : hint_range(0.0, 1.0) = 0.0;
+uniform float grin : hint_range(0.0, 1.0) = 0.0;
+uniform float laugh : hint_range(0.0, 1.0) = 0.0;
+uniform float eerie : hint_range(0.0, 1.0) = 1.0;
+uniform float moon_time = 0.0;
 
-void vertex() {
-	local_normal = NORMAL;
+float gauss(vec2 uv, vec2 centre, vec2 radius) {
+	vec2 p = (uv - centre) / radius;
+	return exp(-dot(p, p) * 2.2);
 }
 
-float hash21(vec2 p) {
-	return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
-}
-
-float vnoise(vec2 p) {
-	vec2 i = floor(p);
-	vec2 f = fract(p);
-	f = f * f * (3.0 - 2.0 * f);
-	return mix(mix(hash21(i), hash21(i + vec2(1.0, 0.0)), f.x),
-		mix(hash21(i + vec2(0.0, 1.0)),
-			hash21(i + vec2(1.0, 1.0)), f.x), f.y);
-}
-
-float fbm(vec2 p) {
-	float v = 0.0;
-	float amp = 0.55;
-	for (int i = 0; i < 4; i++) {
-		v += amp * vnoise(p);
-		p = p * 2.13 + vec2(17.3, 9.1);
-		amp *= 0.5;
-	}
-	return v;
-}
-
-float crater(vec2 p, vec2 c, float r) {
-	float d = length(p - c) / r;
-	float bowl = (1.0 - smoothstep(0.25, 1.0, d)) * 0.55;
-	float rim = smoothstep(0.72, 0.95, d)
-		* (1.0 - smoothstep(0.95, 1.25, d));
-	return rim * 0.8 - bowl;
-}
-
-float ellipse(vec2 p, vec2 c, vec2 r, float rot) {
-	vec2 q = p - c;
-	float cs = cos(rot);
-	float sn = sin(rot);
-	q = vec2(q.x * cs - q.y * sn, q.x * sn + q.y * cs) / r;
-	return 1.0 - smoothstep(0.55, 1.0, length(q));
+// One ember eye: a slit that widens into an almond as it opens,
+// hottest at the iris. tilt follows the painted lid line (inner
+// corner higher). Additive-only, so no dark pupil: the bright
+// iris disc inside a dimmer almond reads as the eye.
+vec3 ember_eye(vec2 uv, vec2 centre, float tilt, float open_amt) {
+	vec2 p = uv - centre;
+	float c = cos(tilt);
+	float s = sin(tilt);
+	p = vec2(p.x * c - p.y * s, p.x * s + p.y * c);
+	float almond_h = mix(0.0035, 0.037, open_amt);
+	float d = length(p / vec2(0.078, almond_h));
+	float mask = smoothstep(1.0, 0.45, d);
+	float core = smoothstep(0.62, 0.0, d);
+	float iris = smoothstep(1.0, 0.55, length(p) / 0.020)
+		* smoothstep(0.25, 0.75, open_amt);
+	vec3 ember = vec3(0.95, 0.30, 0.04);
+	vec3 hot = vec3(1.0, 0.72, 0.22);
+	vec3 glow = ember * mask * 0.62 + hot * core * 0.60
+		+ vec3(1.0, 0.85, 0.45) * iris * 0.85;
+	// Warm spill onto the lid/cheek stone so it sits in the face.
+	glow += ember * gauss(uv, centre, vec2(0.11, 0.07)) * 0.16;
+	return glow * open_amt;
 }
 
 void fragment() {
-	vec3 n = normalize(local_normal);
-	// Disc-space coords: visible face is local -Z, so p spans
-	// roughly -1..1 across the disc the player sees.
-	vec2 p = n.xy;
-	float r = length(p);
-	float maria = fbm(p * 2.6 + vec2(3.7, 1.2));
-	float grain = fbm(p * 9.0 - vec2(1.5, 4.2));
-	vec3 deep = vec3(0.30, 0.035, 0.045);
-	vec3 blood = vec3(0.58, 0.085, 0.075);
-	vec3 pale = vec3(0.78, 0.30, 0.20);
-	vec3 col = mix(deep, blood, smoothstep(0.25, 0.75, maria));
-	col = mix(col, pale, smoothstep(0.62, 0.92, grain) * 0.45);
-	// Craters: dark bowls, faint lit rims.
-	float cr = 0.0;
-	cr += crater(p, vec2(-0.62, 0.52), 0.17);
-	cr += crater(p, vec2(0.66, 0.44), 0.13);
-	cr += crater(p, vec2(-0.72, -0.28), 0.12);
-	cr += crater(p, vec2(0.60, -0.58), 0.15);
-	cr += crater(p, vec2(0.08, 0.74), 0.11);
-	cr += crater(p, vec2(-0.30, -0.72), 0.10);
-	cr += crater(p, vec2(0.82, -0.05), 0.09);
-	cr += crater(p, vec2(-0.12, 0.30), 0.07);
-	col *= 1.0 + cr * 0.38;
-	// --- Face, blended in like lunar maria, never sticker-flat.
-	vec3 shadow = vec3(0.10, 0.012, 0.02);
-	// Heavy brow shadow slanting down toward the centre.
-	float brow = ellipse(p, vec2(-0.34, 0.34), vec2(0.30, 0.10), -0.42)
-		+ ellipse(p, vec2(0.34, 0.34), vec2(0.30, 0.10), 0.42);
-	col = mix(col, shadow, clamp(brow, 0.0, 1.0) * 0.55);
-	// Slanted eye sockets with a faint ember core.
-	float socket = ellipse(p, vec2(-0.33, 0.16), vec2(0.21, 0.105), -0.38)
-		+ ellipse(p, vec2(0.33, 0.16), vec2(0.21, 0.105), 0.38);
-	col = mix(col, shadow, clamp(socket, 0.0, 1.0) * 0.82);
-	float ember = ellipse(p, vec2(-0.30, 0.15), vec2(0.075, 0.045), -0.38)
-		+ ellipse(p, vec2(0.30, 0.15), vec2(0.075, 0.045), 0.38);
-	col += vec3(0.85, 0.30, 0.08) * clamp(ember, 0.0, 1.0) * 0.55;
-	// Nose shadow: two small dark pits.
-	float nose = ellipse(p, vec2(-0.07, -0.06), vec2(0.045, 0.06), 0.0)
-		+ ellipse(p, vec2(0.07, -0.06), vec2(0.045, 0.06), 0.0);
-	col = mix(col, shadow, clamp(nose, 0.0, 1.0) * 0.6);
-	// Wide grin: dark arc following a parabola, ends curling up,
-	// ragged edge from the grain noise, faint ember under-glow.
-	float curve = -0.40 + 0.62 * p.x * p.x;
-	float mouth_dist = abs(p.y - curve + (grain - 0.5) * 0.05);
-	float mouth = (1.0 - smoothstep(0.03, 0.085, mouth_dist))
-		* (1.0 - smoothstep(0.52, 0.68, abs(p.x)));
-	col = mix(col, shadow, mouth * 0.85);
-	float under = (1.0 - smoothstep(0.09, 0.16,
-			abs(p.y - curve + 0.10)))
-		* (1.0 - smoothstep(0.45, 0.62, abs(p.x)));
-	col += vec3(0.55, 0.12, 0.04) * under * 0.28;
-	// Spherical shading: brighter upper-left, dark limb all round.
-	float shade = 0.72 + 0.38 * clamp(dot(n,
-		normalize(vec3(-0.45, 0.55, -0.72))), 0.0, 1.0);
-	col *= shade;
-	col *= 1.0 - smoothstep(0.78, 1.0, r) * 0.55;
-	// Thin dark-red rim so the disc reads against the halo.
-	col = mix(col, vec3(0.42, 0.05, 0.05),
-		smoothstep(0.94, 1.0, r) * 0.6);
-	ALBEDO = col;
+	vec3 col = vec3(0.0);
+	if (has_tex < 0.5) {
+		float d = length(UV - vec2(0.5)) * 2.0;
+		float disc = 1.0 - smoothstep(0.52, 0.58, d);
+		col = mix(vec3(0.0), vec3(0.55, 0.07, 0.06), disc);
+	} else {
+	vec2 centre = vec2(0.498, 0.502);
+	// Breathing, plus a slight loom as the grin grows.
+	float breathe = sin(moon_time * 0.45) * 0.0035 + grin * 0.006;
+	vec2 uv = centre + (UV - centre) * (1.0 - breathe);
+	// UV warp: sampling lower moves the painted feature up, so
+	// the sculpted lids rise as the eyes open and the mouth
+	// corners / cheeks lift into the grin.
+	float lift = 0.0;
+	lift += gauss(uv, vec2(0.365, 0.415), vec2(0.085, 0.055))
+		* eye_open * 0.011;
+	lift += gauss(uv, vec2(0.628, 0.408), vec2(0.085, 0.055))
+		* eye_open * 0.011;
+	lift += (gauss(uv, vec2(0.415, 0.618), vec2(0.045, 0.035))
+		+ gauss(uv, vec2(0.598, 0.618), vec2(0.045, 0.035)))
+		* grin * 0.016;
+	lift += gauss(uv, vec2(0.505, 0.580), vec2(0.11, 0.045))
+		* grin * 0.006;
+	col = texture(moon_tex, uv + vec2(0.0, lift)).rgb;
+	// Flame-ray flicker (rays live outside the face disc) and a
+	// warm pulse through the whole face while it laughs.
+	vec2 rp = uv - centre;
+	float r = length(rp);
+	float ang = atan(rp.y, rp.x);
+	float ray = smoothstep(0.285, 0.34, r)
+		* (1.0 - smoothstep(0.46, 0.52, r));
+	float flick = sin(ang * 18.0 + moon_time * 2.3) * 0.5
+		+ sin(ang * 7.0 - moon_time * 1.7) * 0.5;
+	col *= 1.0 + ray * (0.07 * flick + 0.10 * grin)
+		+ laugh * 0.05;
+	float ember_gain = 0.72 + 0.48 * eerie;
+	col += ember_eye(uv, vec2(0.365, 0.468), -0.10, eye_open)
+		* ember_gain;
+	col += ember_eye(uv, vec2(0.628, 0.460), 0.10, eye_open)
+		* ember_gain;
+	// Grin: the lip seam becomes an ember crack whose corners
+	// rise and stretch past the lips onto the cheeks; the centre
+	// thickens (mouth parting) and pulses with the laugh.
+	if (grin > 0.001) {
+		float mx = (uv.x - 0.505) / mix(0.088, 0.128, grin);
+		float curve_y = 0.619 - grin * 0.030 * mx * mx
+			+ grin * 0.006 * (1.0 - mx * mx);
+		float md = abs(uv.y - curve_y);
+		float thick = mix(0.0028, 0.0145, grin)
+			* (1.0 - 0.55 * mx * mx)
+			+ laugh * 0.0035 * max(1.0 - mx * mx, 0.0);
+		float seam = smoothstep(thick, thick * 0.35, md)
+			* smoothstep(1.0, 0.82, abs(mx));
+		vec3 ember = vec3(0.95, 0.30, 0.04);
+		vec3 hot = vec3(1.0, 0.55, 0.12);
+		col += (ember * seam * 0.55 + hot * seam * seam * 0.55)
+			* grin * ember_gain;
+		col += ember * gauss(uv, vec2(0.505, 0.622),
+			vec2(0.13, 0.045)) * 0.10 * grin * ember_gain;
+	}
+	}
+	// Slight lift so the face reads against deep blue/purple.
+	ALBEDO = col * intensity * 1.12;
+	ALPHA = 1.0;
 }
 """
+
+## Demon Moon face loop (seconds): Mission eerie / Chill gentle.
+const MOON_PERIOD_MISSION := 26.0
+const MOON_PERIOD_CHILL := 42.0
 
 
 func _ready() -> void:
@@ -275,6 +302,9 @@ func _setup_environment() -> void:
 	env.fog_sky_affect = 0.12
 	env.fog_sun_scatter = 0.08
 	env.adjustment_enabled = true
+	# No glow/bloom ever: it made white touch UI (BAG/QUEST)
+	# bloom and costs phone FPS. UI stays flat/unshaded.
+	env.glow_enabled = false
 
 
 func _fogless(color: Color, emission: Color = Color.BLACK,
@@ -298,19 +328,25 @@ func _build_moon_and_stars() -> void:
 	_moon_light.shadow_enabled = false
 	add_child(_moon_light)
 
+	# One additive billboard quad with the painted moon texture:
+	# black in the image adds nothing, so only the fiery disc +
+	# spikes show. 96 m across at ~168 m = looming, 1 draw call
+	# (cheaper than the old 40x26-segment shader sphere).
 	_moon_mesh = MeshInstance3D.new()
 	_moon_mesh.name = "DemonMoon"
-	var moon_sphere := SphereMesh.new()
-	moon_sphere.radius = 23.0
-	moon_sphere.height = 46.0
-	moon_sphere.radial_segments = 40
-	moon_sphere.rings = 26
-	var moon_material := ShaderMaterial.new()
+	var moon_quad := QuadMesh.new()
+	moon_quad.size = Vector2(132, 132)
+	_moon_material = ShaderMaterial.new()
 	var moon_shader := Shader.new()
 	moon_shader.code = MOON_SHADER
-	moon_material.shader = moon_shader
-	moon_sphere.material = moon_material
-	_moon_mesh.mesh = moon_sphere
+	_moon_material.shader = moon_shader
+	_moon_material.render_priority = 1
+	if ResourceLoader.exists(MOON_TEXTURE_PATH):
+		_moon_material.set_shader_parameter("moon_tex",
+			load(MOON_TEXTURE_PATH))
+		_moon_material.set_shader_parameter("has_tex", 1.0)
+	moon_quad.material = _moon_material
+	_moon_mesh.mesh = moon_quad
 	_moon_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_moon_mesh.custom_aabb = AABB(Vector3(-90, -90, -90), Vector3(180, 180, 180))
 	add_child(_moon_mesh)
@@ -356,7 +392,7 @@ func _build_halo() -> void:
 	var halo := MeshInstance3D.new()
 	halo.name = "MoonHalo"
 	var quad := QuadMesh.new()
-	quad.size = Vector2(185, 185)
+	quad.size = Vector2(195, 195)
 	_halo_material = ShaderMaterial.new()
 	var shader := Shader.new()
 	shader.code = HALO_SHADER
@@ -364,7 +400,7 @@ func _build_halo() -> void:
 	_halo_material.render_priority = -1
 	quad.material = _halo_material
 	halo.mesh = quad
-	halo.position = Vector3(0, 0, 8)
+	halo.position = Vector3(0, 0, 6)
 	halo.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	halo.custom_aabb = AABB(Vector3(-100, -100, -10), Vector3(200, 200, 20))
 	_moon_mesh.add_child(halo)
@@ -372,6 +408,7 @@ func _build_halo() -> void:
 
 func _process(delta: float) -> void:
 	_update_moon_transform()
+	_update_moon_face(delta)
 	if day_length_seconds <= 0.0 or GameState.controls_locked:
 		return
 	var speed := Settings.day_speed if Settings != null else 1.0
@@ -380,7 +417,7 @@ func _process(delta: float) -> void:
 
 ## Moon + stars follow the player so the Demon Moon always looms
 ## low in the northern sky over the village/castle, wherever the
-## player stands. ~168 m away, ~74 m across: unmissable.
+## player stands. ~168 m away, 96 m quad: unmissable.
 func _update_moon_transform() -> void:
 	if _moon_mesh == null:
 		return
@@ -402,8 +439,7 @@ func _update_moon_transform() -> void:
 	var moon_pos := anchor + Vector3(-30.0,
 		40.0 + _moon_elevation * 38.0, -165.0)
 	var to_player := (anchor + Vector3(0, 2.0, 0) - moon_pos).normalized()
-	var basis := Basis.looking_at(to_player, Vector3.UP) \
-		.scaled(Vector3.ONE * 1.62)
+	var basis := Basis.looking_at(to_player, Vector3.UP)
 	_moon_mesh.global_transform = Transform3D(basis, moon_pos)
 	if _stars != null:
 		_stars.global_position = Vector3(anchor.x, 0.0, anchor.z)
@@ -461,6 +497,95 @@ func darkness_factor() -> float:
 	return _darkness
 
 
+## --- Demon Moon face animation ---------------------------------
+## Loop timeline (phase 0..1, Mission period 26 s / Chill 42 s):
+##   0.00-0.30  eyes closed, breathing + ray flicker only
+##   0.30-0.46  eyes slowly open (ember slits -> almond eyes)
+##   0.46-0.54  open-eyed stare, no grin yet
+##   0.54-0.68  grin grows, laugh pulse joins at 0.60
+##   0.68-0.78  full grin / laugh, then easing off
+##   0.78-0.92  eyes and grin close again
+##   0.92-1.00  closed
+## The loop only advances while it is dark, so dusk does not
+## burn through it and dawn freezes it wherever it was.
+
+## Freeze the face at a deterministic loop position for
+## screenshots/previews (0.15 closed, 0.50 eyes open,
+## 0.70 full grin/laugh). eerie_override: -1 = follow game mode,
+## 0 = Chill caps, 1 = full Mission. Pair with set_time_hours(23)
+## so the moon is up. clear_moon_phase_override() resumes live.
+func set_moon_phase(t01: float, eerie_override: float = -1.0) -> void:
+	_moon_phase_override = true
+	_moon_eerie_override = eerie_override
+	_moon_phase = fposmod(t01, 1.0)
+	_refresh_moon_eerie()
+	_moon_time = _moon_phase * _moon_period()
+	_push_moon_face_uniforms()
+
+
+func clear_moon_phase_override() -> void:
+	_moon_phase_override = false
+	_moon_eerie_override = -1.0
+	_refresh_moon_eerie()
+
+
+func get_moon_phase() -> float:
+	return _moon_phase
+
+
+func _moon_period() -> float:
+	return lerpf(MOON_PERIOD_CHILL, MOON_PERIOD_MISSION, _moon_eerie)
+
+
+func _refresh_moon_eerie() -> void:
+	if _moon_eerie_override >= 0.0:
+		_moon_eerie = clampf(_moon_eerie_override, 0.0, 1.0)
+	else:
+		_moon_eerie = 0.0 if GameState.is_chill() else 1.0
+
+
+func _update_moon_face(delta: float) -> void:
+	if _moon_material == null or _moon_phase_override:
+		return
+	var night := smoothstep(0.03, 0.35, _darkness)
+	if night <= 0.0:
+		return
+	_refresh_moon_eerie()
+	_moon_time += delta * night
+	_moon_phase = fposmod(_moon_phase + delta * night / _moon_period(), 1.0)
+	# ~20 Hz uniform pushes: plenty for a slow face (and the
+	# ~2 Hz laugh pulse), near-zero CPU. Fragment cost is a few
+	# dozen ALU on the one existing moon quad; no new draw calls.
+	_moon_uniform_timer -= delta
+	if _moon_uniform_timer <= 0.0:
+		_moon_uniform_timer = 0.05
+		_push_moon_face_uniforms()
+
+
+func _push_moon_face_uniforms() -> void:
+	if _moon_material == null:
+		return
+	var p := _moon_phase
+	var eye := smoothstep(0.30, 0.46, p) \
+		* (1.0 - smoothstep(0.78, 0.92, p))
+	var grin := smoothstep(0.54, 0.68, p) \
+		* (1.0 - smoothstep(0.76, 0.90, p))
+	# Soft chuckle: ~2 Hz pulses inside the grin window.
+	var laugh_env := smoothstep(0.60, 0.68, p) \
+		* (1.0 - smoothstep(0.72, 0.80, p))
+	var laugh := laugh_env \
+		* pow(0.5 + 0.5 * sin(_moon_time * 13.0), 2.0)
+	# Chill caps: sleepy half-open eyes, gentle smile, no laugh.
+	eye *= lerpf(0.45, 1.0, _moon_eerie)
+	grin *= lerpf(0.35, 1.0, _moon_eerie)
+	laugh *= _moon_eerie
+	_moon_material.set_shader_parameter("eye_open", eye)
+	_moon_material.set_shader_parameter("grin", grin)
+	_moon_material.set_shader_parameter("laugh", laugh)
+	_moon_material.set_shader_parameter("eerie", _moon_eerie)
+	_moon_material.set_shader_parameter("moon_time", _moon_time)
+
+
 func phase_name() -> String:
 	if time_hours >= 5.2 and time_hours < 7.2:
 		return "dawn"
@@ -503,11 +628,16 @@ func _apply(force: bool = false) -> void:
 	var moon_angle := sun_angle + PI
 	if _moon_light != null:
 		_moon_light.rotation = Vector3(-moon_angle, deg_to_rad(28.0), 0.0)
-		_moon_light.light_energy = 0.24 * _darkness
+		_moon_light.light_energy = 0.42 * _darkness # carries the street; lanterns add warm pools
 	if _moon_mesh != null:
 		_moon_mesh.visible = _darkness > 0.02
 	if _halo_material != null:
 		_halo_material.set_shader_parameter("intensity", _darkness)
+	if _moon_material != null:
+		_moon_material.set_shader_parameter("intensity",
+			smoothstep(0.02, 0.55, _darkness))
+		_refresh_moon_eerie()
+		_push_moon_face_uniforms()
 	if _stars != null:
 		_stars.visible = _darkness > 0.03
 		_star_material.albedo_color.a = _darkness
@@ -533,23 +663,25 @@ func _apply(force: bool = false) -> void:
 		# Night fog/ambient: deep indigo + blue-grey only. The
 		# old purple ambient (0.30,0.20,0.50) x pink moonlight
 		# is what turned the ground neon red/magenta.
-		var sky := Color(0.045, 0.062, 0.098).lerp(
+		var sky := Color(0.075, 0.095, 0.14).lerp(
 			Color(0.52, 0.57, 0.55), daylight)
 		sky = sky.lerp(Color(0.80, 0.46, 0.30), dusk * 0.45)
 		env.background_color = sky
-		env.ambient_light_color = Color(0.22, 0.27, 0.40).lerp(
+		env.ambient_light_color = Color(0.32, 0.36, 0.48).lerp(
 			Color(0.70, 0.72, 0.69), daylight).lerp(
 			Color(0.85, 0.58, 0.44), dusk * 0.30)
-		env.ambient_light_energy = lerpf(0.38, 0.70, daylight)
+		env.ambient_light_energy = lerpf(0.55, 0.70, daylight) # readable ground, not solid dark blue
 		env.fog_light_color = sky
 		# Desaturate at night so earthy ground stays earthy and
 		# lantern amber is the only warm saturated colour.
-		env.adjustment_saturation = lerpf(0.78, 1.0, daylight)
-		env.adjustment_brightness = lerpf(0.97, 1.02, daylight)
+		env.adjustment_saturation = lerpf(0.86, 1.0, daylight)
+		env.adjustment_brightness = lerpf(1.0, 1.02, daylight)
 		env.adjustment_contrast = lerpf(1.06, 1.04, daylight)
 		# Gentle atmosphere only; the old 0.0042 night fog hid the
 		# moon and most of the kingdom.
 		env.fog_density = lerpf(0.0014, 0.0016, daylight)
+		if env.glow_enabled:
+			env.glow_enabled = false # bloom must never touch UI
 	# Windows/lamps/torches + monster eyes, throttled to real
 	# darkness changes (set_eye_glow allocates materials).
 	if force or absf(_darkness - _glow_applied_darkness) > 0.03:

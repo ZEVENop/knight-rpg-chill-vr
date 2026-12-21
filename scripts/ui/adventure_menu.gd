@@ -89,7 +89,9 @@ func _refresh() -> void:
 				if player != null and player.has_method("use_item"):
 					player.use_item(item_id)
 				_refresh())
-	_add_header("Powers (select one for the POW button; keys 1-6)")
+	_add_header("Powers (select one for the POW button)" \
+		if TouchControls.is_touch_platform() else
+		"Powers (select one for the POW button; keys 1-6)")
 	var player := _player()
 	var selected := ""
 	if player != null:

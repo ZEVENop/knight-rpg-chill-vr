@@ -14,6 +14,23 @@ extends Node3D
 ## Poses are keyframed in camera space: +x right, +y up, -z forward.
 ## get_swing_pose() is a pure function so tests can prove the blade
 ## travels forward/down across the screen, never backward.
+##
+## v0.3.4 unified melee hitbox: ONE Area3D ("MeleeHitArea")
+## parented to the player CharacterBody3D (never the camera or
+## sword), a box in front of the body: centre (0, 1.0, -1.4),
+## size 1.8 wide x 2.2 tall x 2.8 deep, so it reaches 2.8 m
+## along body -Z at chest height and nothing behind the body.
+## Identical in FPP/TPP/VR — the old camera-parented box sat
+## ~2 m BEHIND the knight in TPP, so TPP swings whiffed. The
+## player keeps body yaw synced to the model/camera facing, so
+## body -Z is always the attack direction. is_in_melee_box() is
+## the pure, testable containment check; perform_melee_hit()
+## runs the shared overlap query at the hit window.
+##
+## The FPP drawn sword lives only under a "RightHand" node inside
+## SwordPivot (grip at its origin, Combat poses animate the
+## pivot); _ensure_right_hand() adopts swords/hands that other
+## systems rebuild directly into the pivot.
 
 signal hp_changed(current: float, maximum: float)
 signal stamina_changed(current: float, maximum: float)
@@ -52,6 +69,15 @@ var _view_bob: Vector3 = Vector3.ZERO
 var _view_roll: float = 0.0
 const CRIT_CHANCE: float = 0.15
 const CRIT_MULTIPLIER: float = 1.8
+## Unified melee box, body space: chest height, 2.8 m reach.
+const MELEE_BOX_CENTER := Vector3(0.0, 1.0, -1.4)
+const MELEE_BOX_SIZE := Vector3(1.8, 2.2, 2.8)
+const MELEE_RANGE: float = 2.8
+const MELEE_WIDTH: float = 1.8
+
+var _body: CharacterBody3D
+var _right_hand: Node3D
+var _melee_shape: BoxShape3D
 
 @onready var hit_area: Area3D = $SwordHitArea
 @onready var sword_pivot: Node3D = $SwordPivot
@@ -61,7 +87,8 @@ const CRIT_MULTIPLIER: float = 1.8
 func _ready() -> void:
 	hp = max_hp
 	stamina = max_stamina
-	hit_area.monitoring = false
+	_setup_melee_hit_area()
+	_ensure_right_hand()
 	hit_area.body_entered.connect(_on_hit_area_body_entered)
 	_apply_pose(get_rest_pose(Settings.grip_style))
 	Settings.settings_changed.connect(func(key: String) -> void:
@@ -72,6 +99,128 @@ func _ready() -> void:
 	apply_progress_stats(false)
 	hp_changed.emit(hp, max_hp)
 	stamina_changed.emit(stamina, max_stamina)
+
+
+# ------------------------------------------------------------------
+# Unified melee hitbox (body space, all cameras)
+# ------------------------------------------------------------------
+
+## Pure: melee box transform in CharacterBody3D local space.
+static func melee_box_transform() -> Transform3D:
+	return Transform3D(Basis.IDENTITY, MELEE_BOX_CENTER)
+
+
+## Pure: melee box size (width, height, depth/reach).
+static func melee_box_size() -> Vector3:
+	return MELEE_BOX_SIZE
+
+
+## Pure: is a world-space chest point inside the melee box of a
+## body with the given global transform? Behind the body
+## (local z > 0), beyond 2.8 m reach, or outside the 1.8 m
+## width all miss, in every camera mode.
+static func is_in_melee_box(body_transform: Transform3D,
+		target_chest_global: Vector3) -> bool:
+	var local := body_transform.affine_inverse() * target_chest_global
+	return absf(local.x) <= MELEE_BOX_SIZE.x * 0.5 \
+		and absf(local.y - MELEE_BOX_CENTER.y) <= MELEE_BOX_SIZE.y * 0.5 \
+		and local.z <= 0.0 and local.z >= -MELEE_RANGE
+
+
+func melee_hit_area() -> Area3D:
+	return hit_area
+
+
+func right_hand() -> Node3D:
+	return _right_hand
+
+
+## Move the scene's hit area off the camera and onto the player
+## body with the unified box. Runtime reparent (scene file is
+## shared); after this the area follows body -Z only.
+func _setup_melee_hit_area() -> void:
+	var node: Node = get_parent()
+	while node != null and not (node is CharacterBody3D):
+		node = node.get_parent()
+	_body = node as CharacterBody3D
+	_melee_shape = BoxShape3D.new()
+	_melee_shape.size = MELEE_BOX_SIZE
+	if _body != null:
+		# Fresh area on the body, added deferred: _ready runs
+		# while the player scene is still setting up children,
+		# so a direct reparent/add_child here fails. The scene's
+		# camera-parented SwordHitArea is discarded.
+		var old_area := hit_area
+		hit_area = Area3D.new()
+		_body.add_child.call_deferred(hit_area)
+		if old_area != null:
+			old_area.queue_free()
+	hit_area.name = "MeleeHitArea"
+	hit_area.transform = Transform3D.IDENTITY
+	hit_area.collision_layer = 0
+	hit_area.collision_mask = 1
+	hit_area.monitorable = false
+	hit_area.monitoring = false
+	var shape_node := hit_area.get_node_or_null("MeleeShape") \
+		as CollisionShape3D
+	if shape_node == null:
+		for child in hit_area.get_children():
+			if child is CollisionShape3D:
+				shape_node = child
+				break
+	if shape_node == null:
+		shape_node = CollisionShape3D.new()
+		hit_area.add_child(shape_node)
+	shape_node.name = "MeleeShape"
+	shape_node.shape = _melee_shape
+	shape_node.transform = melee_box_transform()
+
+
+## The drawn FPP sword (and its gauntlet hand) live only under
+## RightHand inside SwordPivot. Other systems rebuild the sword
+## directly into the pivot on equipment/class changes; adopt
+## those strays here, replacing the previous sword/hand.
+func _ensure_right_hand() -> void:
+	if _right_hand == null or not is_instance_valid(_right_hand):
+		_right_hand = sword_pivot.get_node_or_null("RightHand") as Node3D
+	if _right_hand == null:
+		_right_hand = Node3D.new()
+		_right_hand.name = "RightHand"
+		sword_pivot.add_child(_right_hand)
+	for stray_name in ["Sword", "Hand"]:
+		var stray := sword_pivot.get_node_or_null(stray_name) as Node3D
+		if stray == null:
+			continue
+		var old := _right_hand.get_node_or_null(stray_name) as Node3D
+		if old != null:
+			_right_hand.remove_child(old)
+			old.queue_free()
+		sword_pivot.remove_child(stray)
+		_right_hand.add_child(stray)
+
+
+## Run the shared melee overlap once (hit-window open). Returns
+## the bodies actually damaged. Shape query against the same
+## box the Area3D carries, validated by is_in_melee_box() on
+## each target's chest point so capsule-edge grazes behind or
+## beyond reach still miss. Safe to call from tests directly.
+func perform_melee_hit() -> Array:
+	var hits: Array = []
+	if _body == null or not is_instance_valid(_body):
+		return hits
+	var query := PhysicsShapeQueryParameters3D.new()
+	query.shape = _melee_shape
+	query.transform = _body.global_transform * melee_box_transform()
+	query.collision_mask = 1
+	query.collide_with_bodies = true
+	query.collide_with_areas = false
+	query.exclude = [_body.get_rid()]
+	var space := _body.get_world_3d().direct_space_state
+	for result in space.intersect_shape(query, 16):
+		var body := result.get("collider") as Node3D
+		if body != null and _hit_body(body):
+			hits.append(body)
+	return hits
 
 
 # ------------------------------------------------------------------
@@ -220,6 +369,7 @@ func damage_multiplier() -> float:
 
 
 func _process(delta: float) -> void:
+	_ensure_right_hand()
 	tonic_timer = maxf(0.0, tonic_timer - delta)
 	fire_blade_timer = maxf(0.0, fire_blade_timer - delta)
 	if _swing_timer > 0.0:
@@ -231,8 +381,7 @@ func _process(delta: float) -> void:
 			_whoosh_played = true
 			AudioManager.play_sfx("swing_%d" % (combo_index % 3 + 1), -5.0)
 			hit_area.monitoring = true
-			for body in hit_area.get_overlapping_bodies():
-				_hit_body(body)
+			perform_melee_hit()
 		if progress > 0.68 and hit_area.monitoring:
 			hit_area.monitoring = false
 		if _swing_timer <= 0.0:
@@ -359,10 +508,15 @@ func _on_hit_area_body_entered(body: Node3D) -> void:
 	_hit_body(body)
 
 
-func _hit_body(body: Node3D) -> void:
+func _hit_body(body: Node3D) -> bool:
 	if body in _hit_this_swing:
-		return
+		return false
 	if body.has_method("take_damage") and not body.is_in_group("player"):
+		# Unified box gate: chest point must be in front of the
+		# body within reach/width — identical FPP/TPP/VR.
+		if _body != null and not is_in_melee_box(_body.global_transform,
+				body.global_position + Vector3(0, 1.0, 0)):
+			return false
 		_hit_this_swing.append(body)
 		# Armoured targets clang; flesh thuds.
 		if body.is_in_group("boss"):
@@ -380,3 +534,5 @@ func _hit_body(body: Node3D) -> void:
 			damage *= CRIT_MULTIPLIER
 			AudioManager.play_sfx("crit_hit", -4.0)
 		body.take_damage(damage, 0.0, crit)
+		return true
+	return false

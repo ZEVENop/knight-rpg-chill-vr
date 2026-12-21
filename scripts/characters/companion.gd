@@ -113,7 +113,7 @@ func setup(data: Dictionary, manager: Node) -> void:
 	capsule.radius = 0.36
 	capsule.height = 1.75
 	shape.shape = capsule
-	shape.position = Vector3(0, 0.92, 0)
+	shape.position = Vector3(0, 0.875, 0)
 	add_child(shape)
 
 	if class_id == "knight":

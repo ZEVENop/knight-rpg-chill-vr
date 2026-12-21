@@ -76,3 +76,14 @@ publishing needs the user's own Play Console account and signing key.
 3. Export the AAB preset (release, signed with the upload key).
 4. Upload to Play Console → Testing track first → promote.
 5. Keep the debug APK preset for quick phone tests between releases.
+
+## v0.3.4 binary assets — copy step before export
+
+`assets/textures/demon_moon.jpg` (1024px, ~175 KB) and
+`assets/textures/kingdom_map.jpg` (2048px, ~770 KB) are binary and
+are **not** carried by the text-only GitHub snapshot push (only their
+`.jpg.import` text files are). Before exporting the APK/AAB, copy
+both JPGs into `assets/textures/` from your local copies and run
+`godot --headless --path . --import --quit`. Verify they are in the
+build (night sky shows the painted Demon Moon; MAP shows the painted
+parchment) — without them the game silently uses fallback art.

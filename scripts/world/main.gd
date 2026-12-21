@@ -18,7 +18,11 @@ var _was_inside_hall: bool = false
 var _night_wave_spawned: bool = false
 var _night_check_timer: float = 0.0
 var _fortress_gate: Node3D
-var _was_safe: bool = true
+var _zone_banner_id: String = ""
+var _zone_candidate_id: String = ""
+var _zone_candidate_checks: int = 0
+var _zone_banner_cooldown_until: int = 0
+var _lantern_pools: Array = []
 
 
 func _ready() -> void:
@@ -82,6 +86,7 @@ func _ready() -> void:
 			_art.refresh_shards())
 	_build_objective_marker()
 	_setup_positional_audio()
+	_build_village_lantern_pools()
 	_build_fortress_lock()
 	Settings.apply_quality()
 	# Performance: culling/light caps/auto-quality + title freeze.
@@ -489,16 +494,75 @@ func _check_night_spawns() -> void:
 	hud.show_toast("🌕 The Demon Moon rises — monsters hunt the wilds!")
 
 
+## Zone banner with gate hysteresis + cooldown (v0.3.4): the
+## player must stay in the new zone for 2 checks (~2 s) and
+## banners fire at most once per 15 s, so pacing on a village
+## gate boundary never spams "Safe Zone / Danger" toasts.
 func _check_zone_crossing() -> void:
+	_update_lantern_pools()
 	var player := get_tree().get_first_node_in_group("player")
 	if player == null or not GameState.session_started:
 		return
 	var zone := ProgressManager.safe_zone_at(player.global_position)
-	var safe := not zone.is_empty()
-	if safe != _was_safe:
-		_was_safe = safe
-		hud.show_toast(("🛡 " + String(zone["name"])) if safe
-			else "🌲 Dark Forest — Danger")
+	var zone_id := String(zone.get("id", "wilds")) \
+		if not zone.is_empty() else "wilds"
+	if _zone_banner_id == "":
+		_zone_banner_id = zone_id # spawn: no banner
+		return
+	if zone_id == _zone_banner_id:
+		_zone_candidate_checks = 0
+		return
+	if zone_id == _zone_candidate_id:
+		_zone_candidate_checks += 1
+	else:
+		_zone_candidate_id = zone_id
+		_zone_candidate_checks = 1
+	if _zone_candidate_checks < 2:
+		return
+	_zone_banner_id = zone_id
+	_zone_candidate_checks = 0
+	var now := Time.get_ticks_msec()
+	if now < _zone_banner_cooldown_until:
+		return
+	_zone_banner_cooldown_until = now + 15000
+	hud.show_toast(("🛡 " + String(zone["name"])) \
+		if not zone.is_empty() else "🌲 Dark Forest — Danger")
+
+
+## Warm lantern pools for Emberford at night (v0.3.4): the
+## village ground was unreadable dark blue. Four shadowless
+## warm omnis, only on when dark AND the player is near, so
+## phone FPS (50-64) is untouched elsewhere.
+func _build_village_lantern_pools() -> void:
+	for pos in [Vector3(0, 2.6, 150), Vector3(5, 2.2, 154),
+			Vector3(-8, 2.6, 144), Vector3(8, 2.6, 138)]:
+		var light := OmniLight3D.new()
+		light.name = "VillageLanternPool"
+		light.position = pos
+		light.light_color = Color(1.0, 0.62, 0.32)
+		light.light_energy = 0.0
+		light.omni_range = 17.0
+		light.omni_attenuation = 1.15
+		light.shadow_enabled = false
+		light.visible = false
+		add_child(light)
+		_lantern_pools.append(light)
+
+
+func _update_lantern_pools() -> void:
+	if _lantern_pools.is_empty():
+		return
+	var cycle := get_tree().get_first_node_in_group("day_night")
+	var player := get_tree().get_first_node_in_group("player")
+	var darkness: float = cycle.darkness_factor() \
+		if cycle != null and cycle.has_method("darkness_factor") else 0.0
+	var near := player != null and Vector2(
+		player.global_position.x,
+		player.global_position.z - 148.0).length() < 62.0
+	var on := darkness > 0.25 and near
+	for light in _lantern_pools:
+		(light as OmniLight3D).visible = on
+		(light as OmniLight3D).light_energy = 1.5 * darkness
 
 
 ## Fortress sealed until Princess Elia is rescued.
