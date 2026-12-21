@@ -1,0 +1,19 @@
+KNIGHTBOUND — Cliffside Witch Citadel Coven Pack (CC0 1.0)
+Source: https://github.com/mintdotgg/free-3d-models
+License: CC0 1.0 Universal (Public Domain — free for commercial & Google Play Store use, no attribution required).
+
+Included GLB Assets:
+- witch__medieval-witch-character.glb (1.38 MB, 18710 tris) — from medieval-witch-character
+- witch__female-sorceress.glb (1.59 MB, 19942 tris) — from female-sorceress
+- warlock__hooded-necromancer-character.glb (1.40 MB, 19984 tris) — from hooded-necromancer-character
+- warlock__lich-undead-sorcerer.glb (1.76 MB, 19820 tris) — from lich-undead-sorcerer
+- warlock__skeleton-mage-character.glb (1.26 MB, 19826 tris) — from skeleton-mage-character
+- citadel__grim-reaper-character.glb (1.21 MB, 18412 tris) — from grim-reaper-character
+- cultist__plague-doctor-character.glb (1.23 MB, 19078 tris) — from plague-doctor-character
+- guardian__dark-angel-with-black-wings.glb (1.52 MB, 19468 tris) — from dark-angel-with-black-wings
+- prop__witch-broom.glb (2.78 MB, 19470 tris) — from witch-broom
+- prop__pointed-witch-hat.glb (1.17 MB, 19162 tris) — from pointed-witch-hat
+- prop__wizard-staff.glb (1.71 MB, 19536 tris) — from wizard-staff
+- ambient__common-raven.glb (1.82 MB, 19666 tris) — from common-raven
+- prop__witch-cauldron.glb (1.36 MB, 19214 tris) — from witch-cauldron
+- prop__witch-spell-book.glb (1.83 MB, 18836 tris) — from witch-spell-book

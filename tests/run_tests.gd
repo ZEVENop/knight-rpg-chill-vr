@@ -1029,17 +1029,8 @@ func _initialize() -> void:
 		_check("class damage multiplier: " + cls_id,
 			absf(combat.next_swing_multiplier
 				- cls_expected[cls_id][1]) < 0.01)
-		_check("class model pivots: " + cls_id,
-			cls_model.find_child("LegL", true, false) != null
-			and cls_model.find_child("LegR", true, false) != null
-			and cls_model.find_child("ArmL", true, false) != null
-			and cls_model.find_child("ArmR", true, false) != null
-			and (cls_id == "knight"
-				or (cls_model.find_child("KneeL", true, false) != null
-					and cls_model.find_child("ElbowR", true, false)
-						!= null))
-			and cls_model.find_child("ShinPivot", true, false) != null
-			and cls_model.find_child("ForearmPivot", true, false) != null)
+		_check("class hero GLB model: " + cls_id,
+			cls_model.find_child("HeroGLB", true, false) != null)
 		_check("class model rounded: " + cls_id,
 			not _has_box_mesh(cls_model))
 		_check("class view-model present: " + cls_id,
@@ -1108,7 +1099,20 @@ func _initialize() -> void:
 	player.velocity = Vector3.ZERO
 	_check("elf arrow rain ultimate fires",
 		cls_manager.try_class_ability()
-		and cls_manager.get("_arrow_rain").size() >= 20)
+		and cls_manager.ability_cooldown_left() > 0.0)
+	# Hold-to-aim: press shows aim, release fires arrow.
+	cls_manager.reset_cooldowns()
+	var aim_press := InputEventAction.new()
+	aim_press.action = "attack"
+	aim_press.pressed = true
+	cls_manager._input(aim_press)
+	_check("hold-to-aim enters aim mode", cls_manager.aiming
+		and cls_manager.aim_target_point().length() > 0.0)
+	var aim_release := InputEventAction.new()
+	aim_release.action = "attack"
+	aim_release.pressed = false
+	cls_manager._input(aim_release)
+	_check("hold-to-aim release fires", not cls_manager.aiming)
 
 	cls_manager.apply_class("dwarf", true)
 	cls_manager.reset_cooldowns()

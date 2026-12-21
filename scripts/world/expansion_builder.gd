@@ -65,6 +65,9 @@ var _eye_pupil: MeshInstance3D
 var _eye_lid: MeshInstance3D
 var _moon_faces: Array = []
 var _demon_face: Node3D
+var _ravens: MultiMesh
+var _cauldron_brew: MeshInstance3D
+var _bolt_timer: float = 0.0
 
 
 func _chunk_key(pos: Vector3) -> Vector2i:
@@ -117,6 +120,8 @@ func setup(main: Node3D, art_builder: ArtBuilder) -> void:
 	_build_ravine_citadel()
 	_build_hero_models()
 	_build_surreal_beings()
+	_build_monster_zones()
+	_build_eye_weenie()
 	for entry in LANDMARKS:
 		var marker := Node3D.new()
 		marker.name = "Landmark_" + String(entry[0]).replace(" ", "")
@@ -1009,32 +1014,156 @@ func _build_surreal_beings() -> void:
 	crescent.rotation = Vector3(0.3, 0.5, 0.9)
 	crescent.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	root.add_child(crescent)
-	# Flying witches circling the citadel spires.
-	for i in 6:
+	_build_witch_coven(root)
+
+const COVEN_DIR := "res://assets/models/witch_citadel/"
+
+
+func _coven(parent: Node, file: String, pos: Vector3,
+		target_h: float, yaw: float = 0.0) -> Node3D:
+	var path := COVEN_DIR + file
+	if not ResourceLoader.exists(path):
+		return null
+	var scene := load(path) as PackedScene
+	if scene == null:
+		return null
+	var inst := scene.instantiate() as Node3D
+	inst.name = "Coven_" + file.get_basename()
+	var k := target_h / 1.9
+	inst.scale = Vector3.ONE * k
+	inst.position = pos + Vector3(0, target_h * 0.5, 0)
+	inst.rotation.y = yaw + PI # pack faces +Z, game faces -Z
+	parent.add_child(inst)
+	var stack: Array = [inst]
+	while not stack.is_empty():
+		var n: Node = stack.pop_back()
+		for c in n.get_children():
+			stack.append(c)
+		if n is MeshInstance3D:
+			(n as MeshInstance3D).visibility_range_end = 260.0
+			(n as MeshInstance3D).visibility_range_end_margin = 40.0
+			(n as MeshInstance3D).cast_shadow = \
+				GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return inst
+
+
+## Witch coven (v0.4.4): NO flying knights anywhere — broom
+## witches/warlocks hover, lich/reaper/dark-angel circle the
+## spires, plague doctor + skeleton mage hold the courtyard.
+func _build_witch_coven(root: Node3D) -> void:
+	var flyers := [
+		["witch__medieval-witch-character.glb", Color(0.65, 0.35, 1.0)],
+		["witch__female-sorceress.glb", Color(0.35, 1.0, 0.55)],
+		["warlock__hooded-necromancer-character.glb",
+			Color(0.45, 0.3, 0.95)],
+	]
+	for i in flyers.size():
 		var witch := Node3D.new()
 		witch.name = "FlyingWitch"
 		root.add_child(witch)
-		var dress := art._flat(Color(0.16, 0.1, 0.28) if i % 2 == 0
-			else Color(0.1, 0.22, 0.16))
-		art._cyl(witch, "WitchDress", Vector3(0, 0.55, 0), 0.42, 1.15,
-			dress, 0.16, Vector3.ZERO, 8)
-		art._sphere(witch, "WitchHead", Vector3(0, 1.32, 0), 0.24,
-			art._flat(Color(0.62, 0.78, 0.55)), Vector3.ONE, false)
-		art._cyl(witch, "WitchHatBrim", Vector3(0, 1.52, 0), 0.52, 0.07,
-			dress, -1.0, Vector3.ZERO, 10)
-		art._cyl(witch, "WitchHat", Vector3(0.08, 1.95, 0), 0.3, 0.85,
-			dress, 0.03, Vector3(0, 0, 0.22), 8)
-		art._cyl(witch, "BroomStick", Vector3(0, 0.32, 0.25), 0.055, 2.3,
-			art._mat("bark", Vector3(1, 3, 1)), -1.0,
-			Vector3(deg_to_rad(90), 0, 0), 6)
-		art._cyl(witch, "BroomBrush", Vector3(0, 0.32, 1.55), 0.3, 0.75,
-			art._flat(Color(0.72, 0.58, 0.3)), 0.08,
-			Vector3(deg_to_rad(90), 0, 0), 7)
-		art._flame(witch, Vector3(0, 0.45, 1.95), 0.55,
-			Color(0.65, 0.35, 1.0))
-		witch.scale = Vector3.ONE * 2.7
-		_witches.append({"node": witch, "phase": TAU * float(i) / 6.0,
-			"radius": 27.0 + i * 4.0, "height": 58.0 + i * 2.6})
+		_coven(witch, flyers[i][0], Vector3(0, 0.35, 0), 2.5, 0.0)
+		var broom := _coven(witch, "prop__witch-broom.glb",
+			Vector3(0, -0.55, 0.4), 2.6, 0.0)
+		if broom != null:
+			broom.rotation.x = deg_to_rad(82.0)
+		# Mist trail.
+		var mist := GPUParticles3D.new()
+		mist.name = "MistTrail"
+		mist.amount = 14
+		mist.lifetime = 1.1
+		mist.local_coords = false
+		mist.visibility_aabb = AABB(Vector3(-6, -6, -6),
+			Vector3(12, 12, 12))
+		var pm := ParticleProcessMaterial.new()
+		pm.direction = Vector3(0, -0.4, 1)
+		pm.spread = 35.0
+		pm.initial_velocity_min = 1.2
+		pm.initial_velocity_max = 2.6
+		pm.gravity = Vector3.ZERO
+		pm.scale_min = 0.7
+		pm.scale_max = 1.6
+		var c: Color = flyers[i][1]
+		pm.color = Color(c.r, c.g, c.b, 0.4)
+		mist.process_material = pm
+		var quad := QuadMesh.new()
+		quad.size = Vector2(0.55, 0.55)
+		var qm := StandardMaterial3D.new()
+		qm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		qm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		qm.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+		qm.albedo_color = Color(c.r, c.g, c.b, 0.35)
+		quad.material = qm
+		mist.draw_pass_1 = quad
+		mist.position = Vector3(0, 0.2, 1.4)
+		witch.add_child(mist)
+		_witches.append({"node": witch,
+			"phase": TAU * float(i) / 3.0,
+			"radius": 30.0 + i * 6.0, "height": 56.0 + i * 3.0,
+			"elite": false, "bolt": flyers[i][1]})
+	var elites := [
+		["warlock__lich-undead-sorcerer.glb", Color(0.4, 0.9, 1.0)],
+		["citadel__grim-reaper-character.glb", Color(0.7, 0.7, 0.85)],
+		["guardian__dark-angel-with-black-wings.glb",
+			Color(0.85, 0.3, 0.9)],
+	]
+	for i in elites.size():
+		var elite := Node3D.new()
+		elite.name = "SpireElite"
+		root.add_child(elite)
+		_coven(elite, elites[i][0], Vector3.ZERO, 3.4, 0.0)
+		_witches.append({"node": elite,
+			"phase": TAU * float(i) / 3.0 + 1.1,
+			"radius": 46.0 + i * 7.0, "height": 74.0 + i * 4.0,
+			"elite": true, "bolt": elites[i][1]})
+	# Courtyard (grounded, plateau y=26): plague doctor,
+	# skeleton mage, bubbling cauldron, spell book, staff, hat.
+	var court := _chunk_holder(Vector3(1750, 0, -1700))
+	_coven(court, "cultist__plague-doctor-character.glb",
+		Vector3(1688, 26, -1622), 1.85, 2.4)
+	_coven(court, "warlock__skeleton-mage-character.glb",
+		Vector3(1696, 26, -1630), 1.9, 2.1)
+	_coven(court, "prop__witch-cauldron.glb",
+		Vector3(1692, 26, -1626), 1.15, 0.4)
+	_coven(court, "prop__witch-spell-book.glb",
+		Vector3(1690.4, 26.55, -1624.2), 0.55, 0.8)
+	_coven(court, "prop__wizard-staff.glb",
+		Vector3(1697.2, 26, -1629), 1.9, 0.0)
+	_coven(court, "prop__pointed-witch-hat.glb",
+		Vector3(1686.8, 26.7, -1620.6), 0.6, 0.5)
+	_cauldron_brew = art._sphere(court, "CauldronBrew",
+		Vector3(1692, 27.02, -1626), 0.42,
+		art._flat(Color(0.3, 1.0, 0.4), 1.6),
+		Vector3(1, 0.35, 1), false)
+	art._flame(court, Vector3(1692, 26.75, -1626), 0.8,
+		Color(0.35, 1.0, 0.45))
+	# Ravens: one MultiMesh, transforms animated in _animate.
+	var raven_path := COVEN_DIR + "ambient__common-raven.glb"
+	if ResourceLoader.exists(raven_path):
+		var raven_scene := load(raven_path) as PackedScene
+		var probe := raven_scene.instantiate()
+		var mesh: Mesh = null
+		var stack: Array = [probe]
+		while not stack.is_empty() and mesh == null:
+			var n: Node = stack.pop_back()
+			if n is MeshInstance3D:
+				mesh = (n as MeshInstance3D).mesh
+			for c in n.get_children():
+				stack.append(c)
+		probe.free()
+		if mesh != null:
+			_ravens = MultiMesh.new()
+			_ravens.transform_format = MultiMesh.TRANSFORM_3D
+			_ravens.mesh = mesh
+			_ravens.instance_count = 24
+			var mmi := MultiMeshInstance3D.new()
+			mmi.name = "Ravens"
+			mmi.multimesh = _ravens
+			mmi.custom_aabb = AABB(Vector3(1600, 20, -1850),
+				Vector3(320, 130, 320))
+			mmi.visibility_range_end = 280.0
+			mmi.cast_shadow = \
+				GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			root.add_child(mmi)
 
 
 func _moon_face(parent: Node, pos: Vector3, radius: float,
@@ -1071,25 +1200,98 @@ func _moon_face(parent: Node, pos: Vector3, radius: float,
 	return face
 
 
+func _cast_coven_bolt(player: Node3D) -> void:
+	if _witches.is_empty():
+		return
+	var entry: Dictionary = _witches[
+		int(_time * 7.0) % _witches.size()]
+	var witch: Node3D = entry["node"]
+	var color: Color = entry["bolt"]
+	var bolt := MeshInstance3D.new()
+	bolt.name = "CovenBolt"
+	var sm := SphereMesh.new()
+	sm.radius = 0.32
+	sm.height = 0.64
+	sm.radial_segments = 10
+	sm.rings = 6
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.albedo_color = color
+	mat.emission_enabled = true
+	mat.emission = color
+	mat.emission_energy_multiplier = 3.5
+	sm.material = mat
+	bolt.mesh = sm
+	bolt.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(bolt)
+	bolt.global_position = witch.global_position
+	var target := player.global_position + Vector3(0, 1.2, 0)
+	var tw := create_tween()
+	tw.tween_property(bolt, "global_position", target, 1.15)
+	tw.tween_callback(func() -> void:
+		if is_instance_valid(player) \
+				and bolt.global_position.distance_to(
+					player.global_position) < 2.6:
+			var combat := player.get_node_or_null("Combat")
+			if combat != null and combat.has_method("take_damage"):
+				combat.call("take_damage", 9.0)
+		bolt.queue_free())
+
+
 func _animate_surreal() -> void:
 	var chill := GameState.is_chill()
 	var speed := 0.45 if chill else 1.0
 	var t := _time * speed
-	# Witches circle the citadel spires, bobbing and banking.
+	# Coven circles the spires. Chill: passive. Mission + player
+	# near citadel: swoop lower and cast bolts at the player.
+	var player := get_tree().get_first_node_in_group("player") as Node3D
+	var aggro := not chill and player != null \
+		and player.global_position.distance_to(
+			Vector3(1750, 26, -1700)) < 170.0
 	for entry in _witches:
 		var witch: Node3D = entry["node"]
-		var a: float = t * 0.32 + float(entry["phase"])
+		var a: float = t * (0.42 if aggro else 0.3) \
+			+ float(entry["phase"])
 		var r: float = entry["radius"]
+		var h: float = entry["height"]
+		if aggro and not bool(entry["elite"]):
+			var swoop := 0.5 + 0.5 * sin(t * 0.9
+				+ float(entry["phase"]) * 2.0)
+			r = lerpf(r, 15.0, swoop * 0.75)
+			h = lerpf(h, player.global_position.y + 7.0,
+				swoop * 0.8)
 		witch.position = Vector3(1750 + cos(a) * r,
-			float(entry["height"]) + sin(t * 1.7 + float(entry["phase"])) * 2.4,
+			h + sin(t * 1.7 + float(entry["phase"])) * 2.0,
 			-1700 + sin(a) * r)
-		witch.rotation = Vector3(0.22, -a, 0.38)
+		witch.rotation = Vector3(0.22, -a - PI * 0.5, 0.3)
+	if aggro:
+		_bolt_timer -= 0.016
+		if _bolt_timer <= 0.0:
+			_bolt_timer = 2.6
+			_cast_coven_bolt(player)
+	# Ravens wheel over the citadel (one MultiMesh).
+	if _ravens != null:
+		for i in _ravens.instance_count:
+			var ra := t * 0.5 + TAU * float(i) / 24.0
+			var rr := 38.0 + fmod(float(i) * 7.3, 30.0)
+			var pos := Vector3(1750 + cos(ra) * rr,
+				66.0 + sin(t * 1.3 + i) * 4.0
+				+ fmod(float(i) * 3.1, 14.0),
+				-1700 + sin(ra) * rr)
+			var basis := Basis(Vector3.UP, -ra - PI * 0.5) \
+				.scaled(Vector3.ONE * 0.55)
+			_ravens.set_instance_transform(i,
+				Transform3D(basis, pos))
+	# Cauldron brew bubbles.
+	if _cauldron_brew != null:
+		var bub := 1.0 + sin(_time * 3.4) * 0.14
+		_cauldron_brew.scale = Vector3(bub, 0.35
+			+ sin(_time * 4.7) * 0.1, bub)
 	# Eye mountain blinks; pupil tracks the player in Mission.
 	if _eye_lid != null:
 		var blink := pow(maxf(0.0, sin(_time * 0.55)), 24.0)
 		_eye_lid.position.y = 52.0 - blink * 9.0
 	if _eye_pupil != null:
-		var player := get_tree().get_first_node_in_group("player") as Node3D
 		if player != null and not chill:
 			var rel := player.global_position - Vector3(-150, 44, -210)
 			_eye_pupil.position = Vector3(
@@ -1112,6 +1314,126 @@ func _animate_surreal() -> void:
 	if _demon_face != null:
 		_demon_face.position.y = 102.0 + sin(t * 0.5) * 3.0
 		_demon_face.rotation.y = sin(t * 0.23) * 0.14
+
+
+const MONSTER_DIR := "res://assets/models/monsters/"
+const SETTLEMENTS: Array = [
+	Vector3(0, 0, 150), Vector3(-27, 0, 82), Vector3(48, 0, 88),
+	Vector3(-58, 0, 18), Vector3(-8, 0, 4), Vector3(30, 0, 40),
+	Vector3(-900, 0, 700), Vector3(1150, 0, -850)]
+
+
+## Pooled zone monsters (fixed set, PerfManager sleeps far
+## actors). Grounded GLB visuals, never within 80 m of a village.
+func _zone_monster(pos: Vector3, file: String, display: String,
+		hp: float, dmg: float, height: float) -> void:
+	for c in SETTLEMENTS:
+		if Vector2(pos.x - c.x, pos.z - c.z).length() < 80.0:
+			push_warning("monster too close to village " + str(pos))
+			return
+	var scene := load("res://scenes/characters/enemy.tscn") \
+		as PackedScene
+	if scene == null:
+		return
+	var enemy := scene.instantiate() as CharacterBody3D
+	enemy.name = display.replace(" ", "")
+	enemy.position = pos
+	enemy.set("max_hp", hp)
+	enemy.set("attack_damage", dmg)
+	enemy.set("move_speed", 3.4)
+	enemy.set("aggro_range", 16.0)
+	enemy.set("enemy_type", "zone_monster")
+	enemy.set("display_name", display)
+	enemy.set_meta("zone_monster", file)
+	add_child(enemy)
+	enemy.add_to_group("zone_monsters")
+	CharacterVisuals.strip_old_visuals(enemy)
+	var holder := Node3D.new()
+	holder.name = "Visuals"
+	holder.set_meta("hero_glb", file)
+	enemy.add_child(holder)
+	var path := MONSTER_DIR + file
+	if ResourceLoader.exists(path):
+		var glb := (load(path) as PackedScene).instantiate() as Node3D
+		glb.name = "MonsterGLB"
+		var k := height / 1.9
+		glb.scale = Vector3.ONE * k
+		glb.position = Vector3(0, height * 0.5, 0)
+		glb.rotation.y = PI
+		holder.add_child(glb)
+		var stack: Array = [glb]
+		while not stack.is_empty():
+			var n: Node = stack.pop_back()
+			for c in n.get_children():
+				stack.append(c)
+			if n is MeshInstance3D:
+				(n as MeshInstance3D).visibility_range_end = 90.0
+				(n as MeshInstance3D).cast_shadow = \
+					GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+
+func _build_monster_zones() -> void:
+	# Hellfire + throne (citadel plateau y=26).
+	_zone_monster(Vector3(1706, 26, -1660),
+		"demon__horned-red-demon.glb", "Horned Demon", 260, 24, 2.5)
+	_zone_monster(Vector3(1714, 26, -1652),
+		"demon__imp-creature.glb", "Hell Imp", 110, 15, 1.3)
+	_zone_monster(Vector3(1698, 26, -1668),
+		"hellfire__hellhound-creature.glb", "Hellhound", 170, 20, 1.5)
+	_zone_monster(Vector3(1762, 26, -1722),
+		"demon__armored-demon-lord.glb", "Demon Lord", 650, 34, 3.1)
+	# Citadel courtyard cult.
+	_zone_monster(Vector3(1682, 26, -1616),
+		"citadel__stone-gargoyle-creature.glb", "Stone Gargoyle",
+		220, 21, 2.2)
+	_zone_monster(Vector3(1700, 26, -1638),
+		"cultist__medieval-monk-in-brown-robe.glb", "Dark Monk",
+		130, 14, 1.8)
+	_zone_monster(Vector3(1676, 26, -1632),
+		"cultist__priest-in-black-cassock.glb", "Black Priest",
+		150, 17, 1.85)
+	# Haunted forest east: goblin / shaman / mushroom.
+	_zone_monster(Vector3(196, 0, -30),
+		"goblin__fantasy-goblin.glb", "Forest Goblin", 85, 13, 1.35)
+	_zone_monster(Vector3(188, 0, -48),
+		"goblin__goblin-shaman.glb", "Goblin Shaman", 120, 17, 1.5)
+	_zone_monster(Vector3(206, 0, -62),
+		"forest__walking-mushroom-creature.glb",
+		"Walking Mushroom", 140, 15, 1.6)
+	# Scarecrows on far roads.
+	_zone_monster(Vector3(-420, 0, 430),
+		"scarecrow__scarecrow-character.glb", "Road Scarecrow",
+		160, 18, 2.1)
+	_zone_monster(Vector3(620, 0, 420),
+		"scarecrow__scarecrow-character.glb", "Road Scarecrow",
+		160, 18, 2.1)
+	# Graveyard undead.
+	_zone_monster(Vector3(-1688, 0, 1288),
+		"undead__skeleton-warrior.glb", "Skeleton Warrior",
+		150, 18, 1.85)
+	_zone_monster(Vector3(-1712, 0, 1312),
+		"undead__skeleton-archer.glb", "Skeleton Archer",
+		120, 16, 1.8)
+	_zone_monster(Vector3(-1696, 0, 1320),
+		"undead__crawling-zombie.glb", "Crawling Zombie",
+		180, 19, 1.2)
+
+
+## Eye-mountain weenie behind the citadel + blinking sun/moon.
+func _build_eye_weenie() -> void:
+	var eye := EyeMountainWeenie.new()
+	eye.name = "EyeMountainWeenie"
+	eye.position = Vector3(1905, 0, -1905)
+	eye.mountain_height = 170.0
+	eye.base_radius = 85.0
+	eye.iris_color = Color(0.15, 0.95, 0.45)
+	add_child(eye)
+	var faces := BlinkingCelestialFaces.new()
+	faces.name = "BlinkingSunMoon"
+	faces.sun_position = Vector3(1520, 150, -1900)
+	faces.moon_position = Vector3(1980, 135, -1560)
+	faces.face_scale = 26.0
+	add_child(faces)
 
 
 # ------------------------------------------------------------------

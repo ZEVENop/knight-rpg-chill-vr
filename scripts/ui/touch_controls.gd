@@ -453,6 +453,7 @@ func _release_button(button: String) -> void:
 
 
 var _redraw_timer: float = 0.0
+var _context_timer: float = 0.0
 
 
 func _process(delta: float) -> void:
@@ -469,7 +470,10 @@ func _process(delta: float) -> void:
 			_apply_move_actions(Vector2.ZERO)
 	if _player == null or not is_instance_valid(_player):
 		_find_player()
-	_refresh_context()
+	_context_timer -= delta
+	if _context_timer <= 0.0:
+		_context_timer = 0.15
+		_refresh_context()
 	for id in _cached_buttons():
 		if _button_hidden(id) and _pressed_buttons.has(id):
 			_pressed_buttons.erase(id)

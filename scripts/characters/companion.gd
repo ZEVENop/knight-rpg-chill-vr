@@ -119,7 +119,10 @@ func setup(data: Dictionary, manager: Node) -> void:
 	# v0.3.5: each crew member has a unique outfit, distinct
 	# from the player knight and from each other.
 	match companion_id:
-		"alden": # blue-and-silver Emberford shield-knight
+		"alden": # GLB knight (v0.4.4)
+			_model = ClassVisuals.build_class_model("knight", self, {
+				"weapon_tier": 1, "armor_tier": 2})
+		"alden_procedural_unused":
 			_model = CharacterVisuals.build_knight(self, {
 				"cape": true, "weapon_tier": 1, "armor_tier": 2,
 				"plume": Color(0.75, 0.72, 0.62),
@@ -153,10 +156,9 @@ func setup(data: Dictionary, manager: Node) -> void:
 					"cape": true, "weapon_tier": 1, "armor_tier": 2,
 					"plume": Color(0.36, 0.13, 0.14)})
 			elif class_id == "healer":
-				_model = CharacterVisuals.build_villager(self, {
-					"tunic": Color(0.66, 0.62, 0.52),
-					"hair": Color(0.45, 0.3, 0.18),
-					"robe": true, "staff": true})
+				_model = ClassVisuals.build_class_model("mage", self, {
+					"weapon_tier": 1, "armor_tier": 1,
+					"hero_variant": "mage_apprentice"})
 			else:
 				_model = ClassVisuals.build_class_model(class_id, self, {
 					"weapon_tier": 1, "armor_tier": 1})

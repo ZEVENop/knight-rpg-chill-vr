@@ -1,0 +1,19 @@
+KNIGHTBOUND — Dark Fantasy Video Monsters Pack (CC0 1.0)
+Source: https://github.com/mintdotgg/free-3d-models
+License: CC0 1.0 Universal (Public Domain — free for commercial & Google Play Store use, no attribution required).
+
+Included GLB Assets (matched to 1000035736.mp4 / ref_video_monsters_sheet.jpg):
+- demon__horned-red-demon.glb (1.34 MB, 18800 tris) — from horned-red-demon
+- demon__armored-demon-lord.glb (1.43 MB, 19278 tris) — from armored-demon-lord
+- demon__imp-creature.glb (1.33 MB, 19474 tris) — from imp-creature
+- goblin__fantasy-goblin.glb (1.52 MB, 19492 tris) — from fantasy-goblin
+- goblin__goblin-shaman.glb (1.59 MB, 18780 tris) — from goblin-shaman
+- scarecrow__scarecrow-character.glb (3.00 MB, 18898 tris) — from scarecrow-character
+- cultist__medieval-monk-in-brown-robe.glb (2.17 MB, 19500 tris) — from medieval-monk-in-brown-robe
+- cultist__priest-in-black-cassock.glb (1.06 MB, 19068 tris) — from priest-in-black-cassock
+- undead__skeleton-warrior.glb (1.86 MB, 19498 tris) — from skeleton-warrior
+- undead__skeleton-archer.glb (1.70 MB, 19920 tris) — from skeleton-archer
+- undead__crawling-zombie.glb (2.38 MB, 19604 tris) — from crawling-zombie
+- forest__walking-mushroom-creature.glb (1.21 MB, 19430 tris) — from walking-mushroom-creature
+- citadel__stone-gargoyle-creature.glb (2.11 MB, 19300 tris) — from stone-gargoyle-creature
+- hellfire__hellhound-creature.glb (1.21 MB, 19926 tris) — from hellhound-creature

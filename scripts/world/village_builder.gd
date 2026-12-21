@@ -134,7 +134,8 @@ func _build_town(town_name: String, centre: Vector3, count: int,
 		mmi.position = centre
 		mmi.custom_aabb = AABB(Vector3(-radius - 15, -2, -radius - 15),
 			Vector3((radius + 15) * 2, 30, (radius + 15) * 2))
-		mmi.visibility_range_end = 115.0
+		mmi.visibility_range_end = 70.0
+		mmi.add_to_group("town_buildings")
 		mmi.visibility_range_end_margin = 25.0
 		holder.add_child(mmi)
 	# Market square + farm fields + perimeter wall segments.
@@ -150,7 +151,8 @@ func _build_town(town_name: String, centre: Vector3, count: int,
 			mmi.scale = Vector3.ONE * (4.2 / 1.9)
 			mmi.position = stall_pos + Vector3(0, 2.1, 0)
 			mmi.rotation.y = -a
-			mmi.visibility_range_end = 75.0
+			mmi.visibility_range_end = 45.0
+			mmi.add_to_group("town_stalls")
 			holder.add_child(mmi)
 			placed += 1
 	for i in 6:
@@ -207,7 +209,7 @@ func _process(delta: float) -> void:
 		return
 	var p := player.global_position
 	for entry in _holders:
-		var near: bool = p.distance_to(entry["centre"]) < 190.0
+		var near: bool = p.distance_to(entry["centre"]) < 140.0
 		(entry["root"] as Node3D).visible = near
 	for entry in _colliders:
 		var shape := entry["shape"] as CollisionShape3D

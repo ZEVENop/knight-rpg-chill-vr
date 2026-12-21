@@ -114,6 +114,9 @@ var _base_sprint: float = 7.0
 var _base_swing: float = 0.38
 var _ability_ready_at: float = 0.0
 var _bow_draw_started: float = 0.0
+var aiming: bool = false ## hold-to-aim (Mage/Elf, v0.4.4)
+var _aim_ring: MeshInstance3D
+var _crosshair: Label
 var _arrow_rain: Array = [] # {at, pos}
 var _ranged_ready_at: float = 0.0
 var _watchdog: float = 0.0
@@ -255,12 +258,7 @@ func _apply_model() -> void:
 		return
 	if String(model.get_meta("class_model_key", "")) == _model_key():
 		return
-	# Knight: the player already built exactly this model (and set
-	# up locomotion on it) — don't churn/free its cached limbs.
-	if current_class == "knight" and _applied_model_class in ["", "knight"]:
-		model.set_meta("class_model_key", _model_key())
-		_applied_model_class = "knight"
-		return
+	# v0.4.4: every class (knight included) gets the GLB hero.
 	for child in model.get_children():
 		model.remove_child(child)
 		child.queue_free()
@@ -333,18 +331,19 @@ func _input(event: InputEvent) -> void:
 	if not _gameplay_active():
 		return
 	if current_class in ["mage", "elf"] and event.is_action_pressed("attack"):
-		# Elf/Mage NEVER swing a melee weapon: attack is always
-		# bow-draw / magic bolt, even with no arrows/mana.
+		# Hold-to-aim: press enters aim (crosshair + ground ring),
+		# drag look thumb to aim, release fires. NEVER a melee swing.
 		get_viewport().set_input_as_handled()
-		if current_class == "elf":
-			_bow_draw_started = Time.get_ticks_msec() / 1000.0
-		else:
-			try_ranged_attack()
-	elif current_class == "elf" and event.is_action_released("attack"):
+		aiming = true
+		_bow_draw_started = Time.get_ticks_msec() / 1000.0
+		_update_aim_visuals()
+	elif current_class in ["mage", "elf"] and event.is_action_released("attack"):
 		get_viewport().set_input_as_handled()
 		var draw := clampf(Time.get_ticks_msec() / 1000.0
 			- _bow_draw_started, 0.0, 1.0) if _bow_draw_started > 0.0 else 0.3
 		_bow_draw_started = 0.0
+		aiming = false
+		_update_aim_visuals()
 		try_ranged_attack(0.45 + draw)
 	elif event.is_action_pressed("use_power"):
 		if try_class_ability():
@@ -384,9 +383,9 @@ func _aim() -> Array:
 	var origin := camera.global_position + forward * 1.0 \
 		+ basis.x * 0.3 - basis.y * 0.12
 	# Crosshair aim assist: bend toward the best enemy within a
-	# 14-degree cone / 45 m of the crosshair line.
+	# 8-degree cone / 45 m of the crosshair line.
 	var best_dir := forward
-	var best_dot := cos(deg_to_rad(14.0))
+	var best_dot := cos(deg_to_rad(8.0))
 	for group_name in ["enemies", "boss"]:
 		for node in get_tree().get_nodes_in_group(group_name):
 			var body := node as Node3D
@@ -400,6 +399,48 @@ func _aim() -> Array:
 				best_dot = dot
 				best_dir = to_target.normalized()
 	return [origin, best_dir]
+
+
+## Hold-to-aim visuals: screen crosshair + ground target ring
+## along the camera ray (identical FPP/TPP/VR via _aim()).
+func aim_target_point() -> Vector3:
+	var aim := _aim()
+	var origin: Vector3 = aim[0]
+	var dir: Vector3 = aim[1]
+	var point := origin + dir * 18.0
+	if _find_player():
+		# Keep the ring on the player's ground plane.
+		point.y = _player.global_position.y + 0.15
+	return point
+
+
+func _update_aim_visuals() -> void:
+	if _crosshair != null:
+		_crosshair.visible = aiming
+	if aiming and _aim_ring == null and _find_player():
+		_aim_ring = MeshInstance3D.new()
+		_aim_ring.name = "AimRing"
+		var torus := TorusMesh.new()
+		torus.inner_radius = 0.85
+		torus.outer_radius = 1.0
+		torus.rings = 32
+		torus.ring_segments = 8
+		var mat := StandardMaterial3D.new()
+		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		mat.albedo_color = Color(0.55, 1.0, 0.65, 0.9)
+		mat.emission_enabled = true
+		mat.emission = Color(0.4, 1.0, 0.55)
+		mat.emission_energy_multiplier = 2.5
+		torus.material = mat
+		_aim_ring.mesh = torus
+		_aim_ring.cast_shadow = \
+			GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_world().add_child(_aim_ring)
+	if _aim_ring != null:
+		_aim_ring.visible = aiming
+		if aiming:
+			_aim_ring.global_position = aim_target_point()
 
 
 ## Fire the class projectile. Returns it, or null when the attack
@@ -490,70 +531,25 @@ func try_class_ability() -> bool:
 		_player.add_camera_shake(0.09, 0.45)
 	var aim := _aim()
 	var target_point: Vector3 = pos + _facing() * 13.0
+	# v0.4.4: drop-in UltimateSkillsVFX (hit-stop + light flash
+	# + AoE damage/knockback inside), SFX per class here.
 	match current_class:
 		"knight":
-			# Divine Golden Slash: golden wave, one-shots regular
-			# enemies, massive vs bosses.
 			AudioManager.play_sfx("power_slash", -2.0)
-			var wave := ClassProjectile.launch(_world(), "wave",
-				pos + Vector3(0, 1.3, 0) + _facing() * 1.2,
-				_facing(), 30.0, 999.0)
-			wave.splash_radius = 3.2
-			CombatVFX.ring(_world(), pos + Vector3(0, 0.4, 0),
-				Color(1.0, 0.85, 0.3), 3.0)
+			UltimateSkillsVFX.knight_divine_golden_slash(
+				self, pos, _facing(), 999.0)
 		"mage":
-			# Arcane Explosion: meteor + shockwave at crosshair.
 			AudioManager.play_sfx("fireball_cast", -2.0)
-			var meteor := ClassProjectile.launch(_world(), "meteor",
-				target_point + Vector3(0, 26, 0),
-				Vector3(0.12, -1, 0.05), 34.0, 240.0)
-			meteor.splash_radius = 7.5
-			CombatVFX.ring(_world(), target_point + Vector3(0, 0.3, 0),
-				Color(0.65, 0.4, 1.0), 7.5)
+			UltimateSkillsVFX.mage_arcane_explosion(
+				self, target_point, 240.0, 7.5)
 		"elf":
-			# Arrow Rain: marker ring, then 25 arrows over 1.6 s.
 			AudioManager.play_sfx("bow_shoot", -3.0)
-			CombatVFX.ring(_world(), target_point + Vector3(0, 0.3, 0),
-				Color(0.55, 1.0, 0.6), 6.0)
-			for i in 25:
-				_arrow_rain.append({
-					"at": Time.get_ticks_msec() / 1000.0 + i * 0.064,
-					"pos": target_point + Vector3(
-						randf_range(-5.5, 5.5), 0,
-						randf_range(-5.5, 5.5))})
+			UltimateSkillsVFX.archer_arrow_rain(
+				self, target_point, 55.0, 28)
 		"dwarf":
-			# Earthshaker: slam, fissures, shards, knockback.
 			AudioManager.play_sfx("dwarf_slam", -2.0)
-			CombatVFX.ring(_world(), pos + Vector3(0, 0.2, 0),
-				Color(0.95, 0.6, 0.3), 6.5, 0.6)
-			CombatVFX.burst(_world(), pos + Vector3(0, 0.5, 0),
-				Color(0.8, 0.62, 0.42), 60, 5.0)
-			for i in 8:
-				var a := TAU * float(i) / 8.0
-				var shard := MeshInstance3D.new()
-				var cone := CylinderMesh.new()
-				cone.top_radius = 0.05
-				cone.bottom_radius = 0.42
-				cone.height = randf_range(1.2, 2.4)
-				cone.radial_segments = 6
-				var sm := StandardMaterial3D.new()
-				sm.albedo_color = Color(0.42, 0.36, 0.3)
-				cone.material = sm
-				shard.mesh = cone
-				shard.position = pos + Vector3(cos(a) * randf_range(1.5, 5.0),
-					0.5, sin(a) * randf_range(1.5, 5.0))
-				shard.rotation = Vector3(randf_range(-0.4, 0.4), a,
-					randf_range(-0.4, 0.4))
-				_world().add_child(shard)
-				var tw := create_tween()
-				tw.tween_interval(2.2)
-				tw.tween_callback(shard.queue_free)
-			for enemy in _enemies_within(6.5):
-				var to_enemy: Vector3 = enemy.global_position - pos
-				to_enemy.y = 0.0
-				enemy.take_damage(210.0, 1.6, false)
-				if to_enemy.length() > 0.1:
-					enemy.global_position += to_enemy.normalized() * 3.2
+			UltimateSkillsVFX.dwarf_earthshaker(
+				self, pos, 210.0, 7.0)
 	mana_changed.emit(mana, max_mana())
 	ability_used.emit(current_class)
 	_refresh_ui()
@@ -586,6 +582,11 @@ func _enemies_within(radius: float) -> Array:
 # ------------------------------------------------------------------
 
 func _process(delta: float) -> void:
+	if aiming:
+		_update_aim_visuals()
+		if _player != null and is_instance_valid(_player):
+			_player.set("walk_speed", _base_walk \
+				* float(def()["speed_mult"]) * 0.45)
 	if not _arrow_rain.is_empty():
 		var now := Time.get_ticks_msec() / 1000.0
 		for i in range(_arrow_rain.size() - 1, -1, -1):
@@ -659,6 +660,14 @@ func _build_ui() -> void:
 	_status_label.size = Vector2(600, 26)
 	_status_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_ui_layer.add_child(_status_label)
+	_crosshair = MenuStyle.make_label("+", 44,
+		Color(0.65, 1.0, 0.75, 0.95))
+	_crosshair.set_anchors_preset(Control.PRESET_CENTER)
+	_crosshair.position = Vector2(-22, -30)
+	_crosshair.size = Vector2(44, 44)
+	_crosshair.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_crosshair.visible = false
+	_ui_layer.add_child(_crosshair)
 	_ui_layer.visible = false
 
 

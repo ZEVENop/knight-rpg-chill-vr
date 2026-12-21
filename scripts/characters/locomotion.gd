@@ -811,6 +811,19 @@ func _emit_plants(prev_phase: float, advance: float) -> void:
 
 func _apply(p: Dictionary) -> void:
 	_root.position.y = _base_y + float(p["bob_y"]) + float(p["root_y"])
+	if _root.has_meta("hero_glb"):
+		# Static GLB hero (no skeleton): weighty bob/lean/roll/yaw
+		# sway sells the stride; idle breathing when standing.
+		var idle_w := 1.0 - weight
+		_root.rotation.x = float(p["lean"]) * 0.8 \
+			+ sin(TAU * phase * 2.0) * 0.035 * weight
+		_root.rotation.z = float(p["roll"]) * 1.6 \
+			+ sin(TAU * phase) * 0.045 * weight
+		_root.rotation.y = float(p["yaw"]) \
+			+ sin(TAU * phase) * 0.06 * weight \
+			+ sin(_idle_time * 0.5 + _idle_seed) * 0.05 * idle_w
+		_root.position.y += absf(sin(TAU * phase)) * 0.045 * weight \
+			+ sin(_idle_time * 1.7 + _idle_seed) * 0.008 * idle_w
 	_apply_limb(_leg_l, float(p["hip_l"]), float(p["leg_spread_l"]), -1.0)
 	_apply_limb(_leg_r, float(p["hip_r"]), float(p["leg_spread_r"]), 1.0)
 	_apply_joint(_shin_l, float(p["knee_l"]))

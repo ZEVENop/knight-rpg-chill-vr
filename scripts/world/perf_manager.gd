@@ -37,7 +37,7 @@ const LABEL_RANGE: Array[float] = [18.0, 24.0, 32.0, 45.0]
 ## High keeps only >=1.6 m casters inside its tight cascade,
 ## Ultra >=1.0 m. Low/Medium/blob/off: no casters at all.
 const SHADOW_MIN_SIZE: Array[float] = [999.0, 999.0, 1.6, 1.0]
-const SWEEP_SECONDS: float = 0.4
+const SWEEP_SECONDS: float = 0.6
 ## Registry is spawn-driven (SceneTree.node_added + tree_exiting,
 ## one initial registration at setup). The old periodic full
 ## 13k-node registry walk is gone for good.
@@ -513,12 +513,19 @@ func _apply_big_mesh_ranges() -> void:
 		elif state == 0 and current is MeshInstance3D:
 			_apply_mesh_range(current as MeshInstance3D, tier)
 		elif state == 0 and current is MultiMeshInstance3D \
-				and current.is_in_group("decor_density"):
+				and (current.is_in_group("decor_density")
+				or current.is_in_group("town_buildings")
+				or current.is_in_group("town_stalls")):
 			var mmi := current as MultiMeshInstance3D
 			if not mmi.has_meta("perf_range_original"):
 				mmi.set_meta("perf_range_original",
 					mmi.visibility_range_end)
-			mmi.visibility_range_end = [18.0, 30.0, 48.0, 70.0][tier]
+			if current.is_in_group("town_buildings"):
+				mmi.visibility_range_end = [55.0, 75.0, 100.0, 130.0][tier]
+			elif current.is_in_group("town_stalls"):
+				mmi.visibility_range_end = [35.0, 50.0, 65.0, 85.0][tier]
+			else:
+				mmi.visibility_range_end = [18.0, 30.0, 48.0, 70.0][tier]
 			mmi.visibility_range_end_margin = 8.0
 		for child in current.get_children():
 			stack.append([child, state])

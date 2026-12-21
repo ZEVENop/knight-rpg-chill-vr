@@ -584,6 +584,11 @@ static func _inject_joint(model: Node3D, limb_name: String,
 
 static func build_class_model(class_id: String, parent: Node,
 		opts: Dictionary = {}) -> Node3D:
+	# v0.4.4: real CC0 GLB heroes replace the primitive models;
+	# procedural builders remain as the missing-asset fallback.
+	var hero := HeroModels.build(class_id, parent, opts)
+	if hero != null:
+		return hero
 	match class_id:
 		"mage":
 			return build_mage(parent, opts)
