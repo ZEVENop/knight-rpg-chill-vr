@@ -1,0 +1,22 @@
+[remap]
+
+importer="wavefront_obj"
+importer_version=1
+type="Mesh"
+uid="uid://bexuxk7am1r7h"
+path="res://.godot/imported/sign.obj-6e7cedb7423d62de13659fae90e1000e.mesh"
+
+[deps]
+
+files=["res://.godot/imported/sign.obj-6e7cedb7423d62de13659fae90e1000e.mesh"]
+
+source_file="res://assets/models/world/camping/sign.obj"
+dest_files=["res://.godot/imported/sign.obj-6e7cedb7423d62de13659fae90e1000e.mesh", "res://.godot/imported/sign.obj-6e7cedb7423d62de13659fae90e1000e.mesh"]
+
+[params]
+
+generate_tangents=true
+scale_mesh=Vector3(1, 1, 1)
+offset_mesh=Vector3(0, 0, 0)
+optimize_mesh=true
+force_disable_mesh_compression=false

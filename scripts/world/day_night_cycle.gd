@@ -443,7 +443,13 @@ func _refresh_hdri_sky(tier: int) -> void:
 					key + "_pano", _hdri_placeholder)
 			_hdri_textures.clear()
 		if env != null and env.sky != null:
-			env.sky.radiance_size = Sky.RADIANCE_SIZE_256
+			# Low: tiny radiance + no sky reflections (FPS);
+			# Medium keeps cheap procedural reflections.
+			env.sky.radiance_size = Sky.RADIANCE_SIZE_64 \
+				if tier == 0 else Sky.RADIANCE_SIZE_128
+			env.reflected_light_source = \
+				Environment.REFLECTION_SOURCE_DISABLED \
+				if tier == 0 else Environment.REFLECTION_SOURCE_SKY
 		return
 	var wanted: Array[String] = ["day", "night", "deep"]
 	if tier >= 3:
@@ -470,6 +476,7 @@ func _refresh_hdri_sky(tier: int) -> void:
 	if env != null and env.sky != null:
 		env.sky.radiance_size = Sky.RADIANCE_SIZE_512 \
 			if tier >= 3 else Sky.RADIANCE_SIZE_256
+		env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 
 
 func _fogless(color: Color, emission: Color = Color.BLACK,

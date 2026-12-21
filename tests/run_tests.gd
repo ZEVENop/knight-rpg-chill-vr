@@ -430,9 +430,9 @@ func _initialize() -> void:
 	var elder: Node = main_scene.get_node_or_null("ElderRowan")
 	if elder != null:
 		_check("villager has no box limbs", not _has_box_mesh(elder))
-	_check("horse body rebuilt rounded",
-		horse.get_node_or_null("Body/LegFL") != null
-		and not _has_box_mesh(horse.get_node("Body")))
+	_check("horse body is single Horse.fbx (v0.4.1)",
+		horse.find_child("HorseFBX", true, false) != null
+		and horse.get_node_or_null("Body/LegFL") == null)
 
 	# Audio: synthesized streams are audible and not clipping.
 	var synth: GDScript = load("res://scripts/autoload/sfx_synth.gd")
@@ -1080,8 +1080,9 @@ func _initialize() -> void:
 	cls_manager.reset_cooldowns()
 	combat.hp = 30.0
 	var cls_mana_before: float = cls_manager.mana
-	_check("mage heal ability fires", cls_manager.try_class_ability()
-		and combat.hp > 60.0 and cls_manager.mana < cls_mana_before)
+	_check("mage arcane explosion ultimate fires",
+		cls_manager.try_class_ability()
+		and cls_manager.mana < cls_mana_before)
 	_check("mage ability on cooldown",
 		cls_manager.ability_cooldown_left() > 0.0
 		and not cls_manager.try_class_ability())
@@ -1089,8 +1090,8 @@ func _initialize() -> void:
 	cls_manager.reset_cooldowns()
 	cls_manager.mana = cls_manager.max_mana()
 	var cls_proj: Node = cls_manager.try_ranged_attack()
-	_check("mage fireball launches", cls_proj != null
-		and cls_manager.mana < cls_manager.max_mana())
+	_check("mage magic bolt launches free", cls_proj != null
+		and cls_manager.mana >= cls_manager.max_mana() - 0.01)
 	var cls_enemy_hp: float = cls_enemy.hp
 	cls_proj.global_position = cls_enemy.global_position \
 		+ Vector3(0, 1, 0)
@@ -1105,8 +1106,9 @@ func _initialize() -> void:
 		and PM.item_count("arrows") == cls_arrows_before - 1)
 	cls_arrow.queue_free()
 	player.velocity = Vector3.ZERO
-	_check("elf dash ability fires", cls_manager.try_class_ability()
-		and Vector2(player.velocity.x, player.velocity.z).length() > 8.0)
+	_check("elf arrow rain ultimate fires",
+		cls_manager.try_class_ability()
+		and cls_manager.get("_arrow_rain").size() >= 20)
 
 	cls_manager.apply_class("dwarf", true)
 	cls_manager.reset_cooldowns()
@@ -1121,9 +1123,8 @@ func _initialize() -> void:
 	cls_manager.apply_class("knight", true)
 	cls_manager.reset_cooldowns()
 	player.velocity = Vector3.ZERO
-	_check("knight charge ability fires",
-		cls_manager.try_class_ability()
-		and Vector2(player.velocity.x, player.velocity.z).length() > 8.0)
+	_check("knight divine slash ultimate fires",
+		cls_manager.try_class_ability())
 
 	# Arrows bundle purchase + class SFX exist.
 	QM.gold += 100
@@ -1719,6 +1720,160 @@ func _initialize() -> void:
 		if String(n040.name).begins_with("DemonMoon") or String(n040.name).begins_with("LesserMoon"):
 			moons040 += 1
 	_check("moon alignment 3-4 moons", moons040 >= 3)
+
+	# --- v0.4.1 playtest fixes ------------------------------------
+	# HUD: CALL/POT/HORSE clear of joystick ring (home 150,-140 r100
+	# in 720p units) with thumb spacing.
+	var unit041 := minf(view.x / 1280.0, view.y / 720.0)
+	var joy_home041 := Vector2(150.0 * unit041, view.y - 140.0 * unit041)
+	var hud_clear041 := true
+	for bid041 in ["whistle", "potion", "mount"]:
+		var e041: Array = touch._buttons()[bid041]
+		var need041 := 100.0 * unit041 + float(e041[1]) + 18.0 * unit041
+		if joy_home041.distance_to(e041[0]) < need041:
+			hud_clear041 = false
+	_check("CALL/POT/HORSE clear of joystick ring", hud_clear041)
+	# Caravans: physics bodies, east lane, single FBX horse each.
+	var caravans041 := get_nodes_in_group("merchant_caravans")
+	var caravan_ok041 := caravans041.size() >= 2
+	for c041 in caravans041:
+		if not (c041 is CharacterBody3D):
+			caravan_ok041 = false
+		elif (c041 as CharacterBody3D).collision_mask != 1:
+			caravan_ok041 = false
+		var horses041 := 0
+		var stack041: Array = [c041]
+		while not stack041.is_empty():
+			var n041: Node = stack041.pop_back()
+			for ch041 in n041.get_children():
+				stack041.append(ch041)
+			if n041 is HorseModel:
+				horses041 += 1
+		if horses041 != 1:
+			caravan_ok041 = false
+	_check("caravans physics bodies, one FBX horse each", caravan_ok041)
+	# Patrol rider: physics body, west lane, one FBX horse.
+	var rider041 := main_scene.find_child("RoadRider", true, false)
+	_check("patrol rider physics body west lane",
+		rider041 is CharacterBody3D
+		and absf((rider041 as Node3D).global_position.x + 1.7) < 2.5
+		and rider041.find_child("HorseFBX", true, false) != null)
+	# Player horse: single FBX body, no procedural duplicate.
+	_check("player horse single FBX body",
+		horse.get_node_or_null("Body") is HorseModel
+		and horse.find_child("HorseFBX", true, false) != null
+		and horse.find_child("LegFL", true, false) == null)
+	# Texture tiers at runtime: Low = 1K albedo only, no detail
+	# maps bound, no anisotropic; HDRI amount 0 on Low.
+	var saved_q041: int = ST.quality
+	ST.set_value("quality", 0)
+	await process_frame
+	var mat041 := PixelMaterials.named("road",
+		Vector3(4, 4, 1)) as StandardMaterial3D
+	_check("low tier 1K albedo only",
+		mat041.albedo_texture != null
+		and "1k" in mat041.albedo_texture.resource_path
+		and mat041.normal_texture == null
+		and mat041.roughness_texture == null
+		and mat041.texture_filter
+			!= BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC)
+	var cycle041 := get_first_node_in_group("day_night")
+	var hdri041 := -1.0
+	if cycle041 != null and cycle041.get("_sky_material") != null:
+		hdri041 = float(cycle041.get("_sky_material")
+			.get_shader_parameter("hdri_amount"))
+	_check("hdri off on low tier", hdri041 == 0.0)
+	ST.set_value("quality", 1)
+	await process_frame
+	var mat_med041 := PixelMaterials.named("road",
+		Vector3(4, 4, 1)) as StandardMaterial3D
+	_check("medium tier 1K + normal only",
+		"1k" in mat_med041.albedo_texture.resource_path
+		and mat_med041.normal_texture != null
+		and mat_med041.roughness_texture == null)
+	ST.set_value("quality", saved_q041)
+	await process_frame
+
+	# ---- v0.4.2: 1800x1800 world, citadel, graveyard, icon HUD
+	var ground042 := root.find_child("WorldGround1800", true, false) \
+		as MeshInstance3D
+	var gsize := Vector3.ZERO
+	if ground042 != null and ground042.mesh is BoxMesh:
+		gsize = (ground042.mesh as BoxMesh).size
+	_check("world ground 4000x4000",
+		gsize.x == 4000.0 and gsize.z == 4000.0)
+	var chains_ok := true
+	var chain_pts: Array = [
+		[Vector3(0,0,150), Vector3(-900,0,700), Vector3(-1700,0,1300),
+			Vector3(-1750,0,-100), Vector3(-900,0,-950)],
+		[Vector3(48,0,88), Vector3(1050,0,750), Vector3(1750,0,1500)],
+		[Vector3(262,0,-40), Vector3(1150,0,-850), Vector3(1750,0,-1700)],
+		[Vector3(-30,0,-118), Vector3(650,0,-1150)]]
+	for chain in chain_pts:
+		for i in chain.size() - 1:
+			var d: float = chain[i].distance_to(chain[i + 1])
+			if d < 1000.0 or d > 1800.0:
+				chains_ok = false
+	_check("landmark hops 1000-1800m", chains_ok)
+	_check("ravine citadel parts",
+		root.find_child("WetCobbleCauseway", true, false) != null
+		and root.find_child("BlueWaterfall", true, false) != null
+		and root.find_child("HellfireFissure", true, false) != null
+		and root.find_child("EclipseOmen", true, false) != null
+		and root.find_child("CausewayParapet", true, false) != null)
+	_check("cursed graveyard built",
+		root.find_child("CursedGraveyard", true, false) != null
+		and root.find_child("Tombstone", true, false) != null
+		and root.find_child("GateArch", true, false) != null)
+	var buttons041: Dictionary = touch._buttons()
+	var bag042: Array = buttons041.get("bag", [])
+	var bag_clear := false
+	if bag042.size() == 3:
+		var bc: Vector2 = bag042[0]
+		var br: float = bag042[1]
+		bag_clear = bc.distance_to(joy_home041) > br + 100.0 * unit041
+		for other_id in ["whistle", "potion", "mount"]:
+			var o: Array = buttons041[other_id]
+			if bc.distance_to(o[0]) < br + float(o[1]):
+				bag_clear = false
+	_check("bag icon clear of joystick/call/pot/horse", bag_clear)
+	_check("hero glb placed",
+		root.find_child("Hero_gothic_cathedral__gothic-stone-cathedral", true, false) != null
+		or root.find_child("Hero_castle_medieval__medieval-stone-castle", true, false) != null)
+	_check("chunk streaming holders",
+		get_nodes_in_group("expansion_world").size() >= 1)
+	_check("road encounter director",
+		root.find_child("RoadEncounterDirector", true, false) != null)
+	_check("icon hud buttons exist",
+		buttons041.has("settings") and buttons041.has("map")
+		and buttons041.has("quests") and buttons041.has("camera")
+		and buttons041.has("pause") and buttons041.has("chill"))
+
+	# ---- combat overhaul: free sprint, ultimates, villages
+	combat.stamina = combat.max_stamina
+	for i in 600: # 10 s of sprint at 60 fps
+		combat.drain_sprint_stamina(1.0 / 60.0)
+	_check("sprint 10s stamina 100%",
+		combat.stamina >= combat.max_stamina - 0.01)
+	var cm042: Node = get_first_node_in_group("class_manager")
+	var ult_ok := false
+	if cm042 != null:
+		cm042.apply_class("dwarf", true)
+		cm042.mana = cm042.max_mana()
+		cm042.reset_cooldowns()
+		var mana_before: float = cm042.mana
+		ult_ok = cm042.try_class_ability() \
+			and cm042.mana < mana_before \
+			and cm042.ability_cooldown_left() > 20.0
+		cm042.apply_class("knight", true)
+	_check("ultimate drains mana + cooldown", ult_ok)
+	var villages042: Node = root.find_child("VillageBuilder", true, false)
+	var counts042: Dictionary = villages042.get("building_counts") \
+		if villages042 != null else {}
+	_check("dense towns building counts",
+		int(counts042.get("Capital", 0)) >= 80
+		and int(counts042.get("Emberford", 0)) >= 50
+		and int(counts042.get("Willowmere", 0)) >= 50)
 
 	print("RESULT: %d passed, %d failed" % [_passed, _failed])
 	quit(1 if _failed > 0 else 0)

@@ -194,16 +194,22 @@ func _on_hoof_planted(_leg: int) -> void:
 
 
 func _animate_gait(delta: float) -> void:
-	_ensure_locomotion()
-	if _loco == null:
-		return
 	# Signed speed along facing (backing up walks in reverse).
 	var forward_speed := Vector3(velocity.x, 0, velocity.z).dot(
 		-transform.basis.z)
+	# v0.4.1: Horse.fbx clip gait (Idle/WalkSlow/Walk/Run).
+	if body_mesh is HorseModel:
+		(body_mesh as HorseModel).set_speed(forward_speed)
+		return
+	_ensure_locomotion()
+	if _loco == null:
+		return
 	_loco.update(delta, forward_speed, is_on_floor(), velocity.y)
 
 
 ## Gait phase for the rider's seated bounce sync.
 func get_gait_phase() -> float:
+	if body_mesh is HorseModel:
+		return (body_mesh as HorseModel).gait_phase
 	_ensure_locomotion()
 	return _loco.phase if _loco != null else 0.0

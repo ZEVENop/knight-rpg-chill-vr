@@ -835,6 +835,13 @@ func _build_forests_and_hills(world: Node3D) -> void:
 			continue
 		if absf(pos.z - 58.0) < 7.0:
 			continue
+		# v0.4.1: never on branch paths / trails caravans use.
+		if absf(pos.z - 82.0) < 6.0 and pos.x > -32.0 and pos.x < 5.0:
+			continue # Willowmere branch path
+		if absf(pos.z - 19.0) < 5.0 and pos.x > -24.0 and pos.x < -2.0:
+			continue # Stonepeak path
+		if absf(pos.z + 76.0) < 5.0 and pos.x > 0.0 and pos.x < 20.0:
+			continue # dungeon path
 		if pos.x > 32.0 and pos.x < 74.0 and pos.z > 74.0 and pos.z < 118.0:
 			continue
 		if pos.x > -82.0 and pos.x < -42.0 and pos.z > 0.0 and pos.z < 36.0:
@@ -1806,23 +1813,34 @@ func _build_wagons_and_patrols(world: Node3D) -> void:
 		Vector3(-22, 0.2, 84), Vector3(-32, 0.2, 84)])
 	# Mounted rider patrolling the north road (scripted if present,
 	# otherwise a tagged static rider for patrol_rider.gd to adopt).
-	var rider := Node3D.new()
+	# v0.4.1: physics body in the WEST lane + single Horse.fbx.
+	var rider := CharacterBody3D.new()
 	rider.name = "RoadRider"
-	rider.position = Vector3(2, 0, 138)
-	CharacterVisuals.build_horse(rider)
+	rider.position = Vector3(-1.7, 0, 138)
+	rider.collision_layer = 1
+	rider.collision_mask = 1
+	var rider_shape := CollisionShape3D.new()
+	var rider_capsule := CapsuleShape3D.new()
+	rider_capsule.radius = 0.55
+	rider_capsule.height = 2.6
+	rider_shape.shape = rider_capsule
+	rider_shape.position = Vector3(0, 0.55, 0)
+	rider_shape.rotation.x = deg_to_rad(90.0)
+	rider.add_child(rider_shape)
+	HorseModel.build(rider, 1.95, true)
 	var knight_holder := Node3D.new()
 	knight_holder.name = "RiderKnight"
-	knight_holder.position = Vector3(0, 1.62, 0.08)
+	knight_holder.position = Vector3(0, 1.58, 0.08)
 	knight_holder.rotation.x = deg_to_rad(-4)
 	rider.add_child(knight_holder)
 	CharacterVisuals.build_knight(knight_holder,
 		{"spear": true, "cape": true, "plume": Color(0.16, 0.3, 0.75),
 		"scale": 0.95})
 	var rider_points := PackedVector3Array(
-		[Vector3(2, 0, 138), Vector3(2, 0, 44)])
+		[Vector3(-1.7, 0, 138), Vector3(-1.7, 0, 44)])
 	rider.set_meta("patrol_points", rider_points)
-	rider.set_meta("patrol_from", Vector3(2, 0, 138))
-	rider.set_meta("patrol_to", Vector3(2, 0, 44))
+	rider.set_meta("patrol_from", Vector3(-1.7, 0, 138))
+	rider.set_meta("patrol_to", Vector3(-1.7, 0, 44))
 	if ResourceLoader.exists("res://scripts/world/patrol_rider.gd"):
 		rider.set_script(load("res://scripts/world/patrol_rider.gd"))
 		rider.set("patrol_points", rider_points)

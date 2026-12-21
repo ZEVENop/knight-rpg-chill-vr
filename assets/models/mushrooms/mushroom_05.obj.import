@@ -1,0 +1,22 @@
+[remap]
+
+importer="wavefront_obj"
+importer_version=1
+type="Mesh"
+uid="uid://bk47dng27kscr"
+path="res://.godot/imported/mushroom_05.obj-9c394b7f74a5fb60303f7d0a4df04c33.mesh"
+
+[deps]
+
+files=["res://.godot/imported/mushroom_05.obj-9c394b7f74a5fb60303f7d0a4df04c33.mesh"]
+
+source_file="res://assets/models/mushrooms/mushroom_05.obj"
+dest_files=["res://.godot/imported/mushroom_05.obj-9c394b7f74a5fb60303f7d0a4df04c33.mesh", "res://.godot/imported/mushroom_05.obj-9c394b7f74a5fb60303f7d0a4df04c33.mesh"]
+
+[params]
+
+generate_tangents=true
+scale_mesh=Vector3(1, 1, 1)
+offset_mesh=Vector3(0, 0, 0)
+optimize_mesh=true
+force_disable_mesh_compression=false

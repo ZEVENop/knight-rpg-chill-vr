@@ -1,0 +1,22 @@
+[remap]
+
+importer="wavefront_obj"
+importer_version=1
+type="Mesh"
+uid="uid://csgyl3yfgytix"
+path="res://.godot/imported/sword_11.obj-ec41d3ca4c3ef0fced7cff439da8395e.mesh"
+
+[deps]
+
+files=["res://.godot/imported/sword_11.obj-ec41d3ca4c3ef0fced7cff439da8395e.mesh"]
+
+source_file="res://assets/models/swords/sword_11.obj"
+dest_files=["res://.godot/imported/sword_11.obj-ec41d3ca4c3ef0fced7cff439da8395e.mesh", "res://.godot/imported/sword_11.obj-ec41d3ca4c3ef0fced7cff439da8395e.mesh"]
+
+[params]
+
+generate_tangents=true
+scale_mesh=Vector3(1, 1, 1)
+offset_mesh=Vector3(0, 0, 0)
+optimize_mesh=true
+force_disable_mesh_compression=false

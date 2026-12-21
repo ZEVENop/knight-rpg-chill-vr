@@ -1,0 +1,22 @@
+[remap]
+
+importer="wavefront_obj"
+importer_version=1
+type="Mesh"
+uid="uid://bluiwo0tt6pwa"
+path="res://.godot/imported/prop_floor_crate.obj-84955a6204e1d9316753f22a01f6122c.mesh"
+
+[deps]
+
+files=["res://.godot/imported/prop_floor_crate.obj-84955a6204e1d9316753f22a01f6122c.mesh"]
+
+source_file="res://assets/models/ruins/dungeon/prop_floor_crate.obj"
+dest_files=["res://.godot/imported/prop_floor_crate.obj-84955a6204e1d9316753f22a01f6122c.mesh", "res://.godot/imported/prop_floor_crate.obj-84955a6204e1d9316753f22a01f6122c.mesh"]
+
+[params]
+
+generate_tangents=true
+scale_mesh=Vector3(1, 1, 1)
+offset_mesh=Vector3(0, 0, 0)
+optimize_mesh=true
+force_disable_mesh_compression=false

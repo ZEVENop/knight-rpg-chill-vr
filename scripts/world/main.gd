@@ -51,6 +51,27 @@ func _ready() -> void:
 		"res://scripts/world/living_world_builder.gd"))
 	add_child(living_world)
 	living_world.setup(self, _art)
+	# v0.4.2 true 1800x1800 world: outer landmark ring, winding
+	# roads, Cursed Graveyard, Ravine Citadel. Before PerfManager
+	# so lights/actors register for culling/sleeping.
+	var expansion := Node3D.new()
+	expansion.name = "ExpansionBuilder"
+	expansion.set_script(load(
+		"res://scripts/world/expansion_builder.gd"))
+	add_child(expansion)
+	expansion.setup(self, _art)
+	var encounters := Node3D.new()
+	encounters.name = "RoadEncounterDirector"
+	encounters.set_script(load(
+		"res://scripts/world/road_encounter_director.gd"))
+	add_child(encounters)
+	encounters.setup(self, _art)
+	var villages := Node3D.new()
+	villages.name = "VillageBuilder"
+	villages.set_script(load(
+		"res://scripts/world/village_builder.gd"))
+	add_child(villages)
+	villages.setup(self, _art)
 	# v0.4.0 imported-model dressing (animals/town houses/camps/
 	# tavern food/haunted-forest nature/ruins/golem/blade traps).
 	# Same hook point: before enemy wiring + quality passes.

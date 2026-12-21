@@ -442,8 +442,9 @@ func _road_camp(parent: Node, pos: Vector3, yaw: float) -> void:
 	camp.position = _ground(pos)
 	camp.rotation.y = yaw
 	parent.add_child(camp)
-	_place(camp, W + "camping/tent.obj", Vector3(-2.4, 0, 0.6),
-		0.5, 2.1, 80.0)
+	var tent := _place(camp, W + "camping/tent.obj",
+		Vector3(-2.4, 0, 0.6), 0.5, 2.1, 80.0)
+	_mute_tent_canvas(tent)
 	_place(camp, W + "camping/camp_fire.obj", Vector3(0, 0, 0),
 		0.0, 0.75, 60.0)
 	_place(camp, W + "camping/chair.obj", Vector3(1.5, 0, 0.9),
@@ -458,6 +459,33 @@ func _road_camp(parent: Node, pos: Vector3, yaw: float) -> void:
 		Color(1.0, 0.58, 0.22))
 	art._torch_light(camp, Vector3(0, 1.25, 0),
 		Color(1.0, 0.62, 0.3), 1.1, 11.0, 2)
+
+
+## v0.4.1: the camping tent ships neon-orange/yellow canvas
+## (laranja/amarelo MTL) — recolour saturated warm surfaces to
+## weathered dark canvas / muted brown for the gritty palette.
+func _mute_tent_canvas(node: Node) -> void:
+	if node == null:
+		return
+	if node is MeshInstance3D:
+		var mi := node as MeshInstance3D
+		var mesh := mi.mesh
+		if mesh != null:
+			for i in mesh.get_surface_count():
+				var mat := mi.get_surface_override_material(i)
+				if mat == null:
+					mat = mesh.surface_get_material(i)
+				if mat is StandardMaterial3D:
+					var c := (mat as StandardMaterial3D).albedo_color
+					if c.r > 0.55 and c.r > c.b * 1.8:
+						var muted := (mat as StandardMaterial3D).duplicate() as StandardMaterial3D
+						muted.albedo_color = Color(
+							0.36 + c.g * 0.12, 0.29 + c.g * 0.08,
+							0.21, c.a)
+						muted.roughness = 0.96
+						mi.set_surface_override_material(i, muted)
+	for child in node.get_children():
+		_mute_tent_canvas(child)
 
 
 func _build_road_camps() -> void:

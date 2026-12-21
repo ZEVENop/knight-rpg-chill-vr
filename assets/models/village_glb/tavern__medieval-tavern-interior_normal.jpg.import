@@ -1,0 +1,37 @@
+[remap]
+
+importer="texture"
+type="CompressedTexture2D"
+uid="uid://dg8ir8ealgxqi"
+path="res://.godot/imported/tavern__medieval-tavern-interior_normal.jpg-ff0c49e716dfa9de58d6f26d5f7eb4d7.ctex"
+metadata={
+"vram_texture": false
+}
+generator_parameters={
+"md5": "0cb3cdbfba273d5214c0cfd4cbfaa6ca"
+}
+
+[deps]
+
+source_file="res://assets/models/village_glb/tavern__medieval-tavern-interior_normal.jpg"
+dest_files=["res://.godot/imported/tavern__medieval-tavern-interior_normal.jpg-ff0c49e716dfa9de58d6f26d5f7eb4d7.ctex"]
+
+[params]
+
+compress/mode=0
+compress/high_quality=false
+compress/lossy_quality=0.7
+compress/hdr_compression=1
+compress/normal_map=0
+compress/channel_pack=0
+mipmaps/generate=true
+mipmaps/limit=-1
+roughness/mode=0
+roughness/src_normal=""
+process/fix_alpha_border=true
+process/premult_alpha=false
+process/normal_map_invert_y=false
+process/hdr_as_srgb=false
+process/hdr_clamp_exposure=false
+process/size_limit=0
+detect_3d/compress_to=1

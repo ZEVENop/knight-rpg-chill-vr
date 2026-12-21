@@ -49,6 +49,17 @@ const WAYSTONES: Dictionary = {
 		"arrival": Vector3(-45, 1.2, 13.5)},
 	"capital": {"name": "Capital Waystone",
 		"pos": Vector3(12.5, 0, 15), "arrival": Vector3(9.5, 1.2, 15)},
+	# v0.4.2 outer-ring waystones (4 km world fast travel).
+	"westwatch": {"name": "Westwatch Waystone",
+		"pos": Vector3(-892, 0, 692), "arrival": Vector3(-895, 1.2, 692)},
+	"graveyard": {"name": "Graveyard Waystone",
+		"pos": Vector3(-1700, 0, 1334), "arrival": Vector3(-1700, 1.2, 1338)},
+	"ember_pass": {"name": "Ember Pass Waystone",
+		"pos": Vector3(1158, 0, -842), "arrival": Vector3(1155, 1.2, -842)},
+	"citadel": {"name": "Ravine Citadel Waystone",
+		"pos": Vector3(1628, 0, -1570), "arrival": Vector3(1631, 1.2, -1573)},
+	"sky_shrine": {"name": "Sky Shrine Waystone",
+		"pos": Vector3(1758, 0, 1492), "arrival": Vector3(1755, 1.2, 1492)},
 }
 
 ## Viewpoints: standing in the radius discovers it, reveals the

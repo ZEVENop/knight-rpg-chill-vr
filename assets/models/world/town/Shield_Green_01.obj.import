@@ -1,0 +1,22 @@
+[remap]
+
+importer="wavefront_obj"
+importer_version=1
+type="Mesh"
+uid="uid://btmmctd83mes3"
+path="res://.godot/imported/Shield_Green_01.obj-47f68b281aec07f2aa4216cec5a0277a.mesh"
+
+[deps]
+
+files=["res://.godot/imported/Shield_Green_01.obj-47f68b281aec07f2aa4216cec5a0277a.mesh"]
+
+source_file="res://assets/models/world/town/Shield_Green_01.obj"
+dest_files=["res://.godot/imported/Shield_Green_01.obj-47f68b281aec07f2aa4216cec5a0277a.mesh", "res://.godot/imported/Shield_Green_01.obj-47f68b281aec07f2aa4216cec5a0277a.mesh"]
+
+[params]
+
+generate_tangents=true
+scale_mesh=Vector3(1, 1, 1)
+offset_mesh=Vector3(0, 0, 0)
+optimize_mesh=true
+force_disable_mesh_compression=false

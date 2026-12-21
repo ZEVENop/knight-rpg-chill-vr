@@ -118,6 +118,14 @@ static func collect(tree: SceneTree) -> Array:
 				"pos": (node as Node3D).global_position,
 				"discovered": true, "travel": ""})
 			caravan_index += 1
+	# --- v0.4.2 outer-ring landmarks (1800x1800 world).
+	for node in tree.get_nodes_in_group("expansion_landmarks"):
+		if node is Node3D:
+			var lname := String(node.get_meta("landmark_name", node.name))
+			icons.append({"id": "landmark_" + String(node.name),
+				"kind": "landmark", "label": lname,
+				"pos": (node as Node3D).global_position,
+				"discovered": true, "travel": ""})
 	# --- Tracked quest.
 	var qm := tree.root.get_node_or_null("QuestManager")
 	var tracked := String(qm.get("tracked_quest_id")) if qm != null else ""

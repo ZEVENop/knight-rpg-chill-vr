@@ -1534,22 +1534,50 @@ func _load_guild() -> void:
 # ------------------------------------------------------------------
 
 func _build_caravans() -> void:
-	var route_a := [Vector3(2.4, 0, 140), Vector3(2.4, 0, 118),
-		Vector3(2.4, 0, 92), Vector3(-8, 0, 85), Vector3(-20, 0, 85),
-		Vector3(-8, 0, 79), Vector3(2.4, 0, 74), Vector3(2.4, 0, 58),
-		Vector3(2.4, 0, 40), Vector3(2.4, 0, 29), Vector3(6, 0, 18),
-		Vector3(9, 0, 13)]
-	var route_b := [Vector3(-2.4, 0, 14), Vector3(-2.4, 0, -6),
-		Vector3(1, 0, -18), Vector3(-2.4, 0, -38),
-		Vector3(-2.4, 0, -60), Vector3(0, 0, -76)]
+	# v0.4.1: strict road-centreline lanes. Caravans keep the
+	# EAST lane (x=+1.3) so they never meet the patrol rider
+	# (west lane x=-1.7) head-on / overlapping (two-headed
+	# horse screenshot). Willowmere detour follows the branch
+	# path (z=82) out AND back on offset lanes instead of
+	# cutting diagonally through houses/trees; the bridge
+	# segment centres on x=0.55 so cart + guards stay inside
+	# the rails (never in the river).
+	var route_a := [Vector3(1.3, 0, 140), Vector3(1.3, 0, 118),
+		Vector3(1.3, 0, 96), Vector3(1.0, 0, 86),
+		Vector3(-6, 0, 83.2), Vector3(-14, 0, 83.2),
+		Vector3(-20, 0, 83.2), Vector3(-20, 0, 80.8),
+		Vector3(-14, 0, 80.8), Vector3(-6, 0, 80.8),
+		Vector3(0.8, 0, 76), Vector3(0.55, 0, 66),
+		Vector3(0.55, 0, 58), Vector3(0.55, 0, 50),
+		Vector3(1.3, 0, 40), Vector3(1.3, 0, 29),
+		Vector3(4, 0, 20), Vector3(8, 0, 15)]
+	var route_b := [Vector3(1.3, 0, 14), Vector3(1.3, 0, -6),
+		Vector3(1.3, 0, -18), Vector3(1.3, 0, -38),
+		Vector3(1.3, 0, -60), Vector3(0.8, 0, -74)]
 	_make_caravan("Merchant Toma", route_a, 0, Color(0.72, 0.3, 0.22))
 	_make_caravan("Merchant Sella", route_b, 3, Color(0.25, 0.45, 0.7))
 
 
 func _make_caravan(merchant_name: String, route: Array,
 		start_index: int, canopy_color: Color) -> void:
-	var root := Node3D.new()
+	# CharacterBody3D + move_and_slide (layer 1): the cart
+	# physically cannot clip trees/houses/bridge rails.
+	var root := CharacterBody3D.new()
 	root.name = "Caravan_" + merchant_name.replace(" ", "")
+	root.collision_layer = 1
+	root.collision_mask = 1
+	root.floor_max_angle = deg_to_rad(55.0)
+	root.floor_snap_length = 0.9
+	root.floor_block_on_wall = false
+	root.safe_margin = 0.04
+	var body_shape := CollisionShape3D.new()
+	var capsule := CapsuleShape3D.new()
+	capsule.radius = 0.85
+	capsule.height = 6.2
+	body_shape.shape = capsule
+	body_shape.position = Vector3(0, 0.85, -1.1)
+	body_shape.rotation.x = deg_to_rad(90.0)
+	root.add_child(body_shape)
 	root.add_to_group("merchant_caravans")
 	var start: Vector3 = route[start_index]
 	root.position = Vector3(start.x, _ground_y(start), start.z)
@@ -1589,14 +1617,13 @@ func _make_caravan(merchant_name: String, route: Array,
 		art._cyl(root, "CartShaft", Vector3(side * 0.55, 0.95, -2.2),
 			0.06, 2.6, wood, -1.0, Vector3(deg_to_rad(84), 0, 0), 7,
 			false, false)
-	# Horse (procedural model) + merchant on the bench.
+	# ONE clean animated Horse.fbx (v0.4.1: no procedural
+	# duplicate overlapping it) + merchant on the bench.
 	var horse_holder := Node3D.new()
 	horse_holder.name = "CaravanHorse"
 	horse_holder.position = Vector3(0, 0, -3.9)
 	root.add_child(horse_holder)
-	CharacterVisuals.build_horse(horse_holder)
-	var horse_loco := Locomotion.new()
-	horse_loco.setup(horse_holder.get_node("Body"), {"style": "horse"})
+	var horse_model := HorseModel.build(horse_holder, 1.9)
 	var merchant_holder := Node3D.new()
 	merchant_holder.name = "Merchant"
 	merchant_holder.position = Vector3(0.35, 1.18, -1.15)
@@ -1606,9 +1633,11 @@ func _make_caravan(merchant_name: String, route: Array,
 	var label := art._label(root, merchant_name + " · Merchant",
 		Vector3(0, 4.15, 0), Color(1, 0.9, 0.62), 0.007)
 	label.visible = true
-	_proxy(root, "MerchantProxy", Vector3(0, 1.7, -0.6),
+	var proxy := _proxy(root, "MerchantProxy", Vector3(0, 1.7, -0.6),
 		Vector3(2.4, 2.6, 3.2), "Trade with " + merchant_name,
 		"merchant:" + merchant_name)
+	# Cart must not collide with its own interact proxy.
+	root.add_collision_exception_with(proxy)
 	# Lantern (lit at night rest) + tier-2 light.
 	art._box(root, "CaravanLantern", Vector3(-1.05, 2.5, -1.2),
 		Vector3(0.3, 0.42, 0.3), art._flat(Color(1.0, 0.72, 0.35), 1.8),
@@ -1620,7 +1649,7 @@ func _make_caravan(merchant_name: String, route: Array,
 	for side in [-1.0, 1.0]:
 		var guard := Node3D.new()
 		guard.name = "CaravanGuard"
-		guard.position = Vector3(side * 1.9, 0, 0.6)
+		guard.position = Vector3(side * 1.45, 0, 0.6)
 		root.add_child(guard)
 		var visuals := CharacterVisuals.build_knight(guard, {
 			"plume": canopy_color, "tabard_color": canopy_color,
@@ -1631,20 +1660,22 @@ func _make_caravan(merchant_name: String, route: Array,
 	_caravans.append({
 		"root": root, "route": route, "index": start_index,
 		"dir": 1, "speed": 1.65, "wheels": wheels,
-		"horse_loco": horse_loco, "guards": guards,
+		"horse_model": horse_model, "guards": guards,
 		"lantern": lantern, "resting": false, "name": merchant_name,
-		"pause": 0.0,
+		"pause": 0.0, "proxy": proxy,
 	})
 
 
 func _update_caravans(delta: float) -> void:
 	var night := _darkness > 0.55
 	for caravan in _caravans:
-		var root := caravan["root"] as Node3D
+		var root := caravan["root"] as CharacterBody3D
 		var route: Array = caravan["route"]
 		var lantern := caravan["lantern"] as OmniLight3D
 		# Night rest: park at the nearest route waypoint that is
-		# beside a campfire, lantern lit, until dawn.
+		# beside a campfire, lantern lit, until dawn. The cart
+		# DRIVES there along the route (no teleporting through
+		# houses): resting only holds it once it arrives.
 		if night and not bool(caravan["resting"]):
 			var best := 0
 			var best_d := INF
@@ -1654,7 +1685,7 @@ func _update_caravans(delta: float) -> void:
 					if d < best_d:
 						best_d = d
 						best = i
-			caravan["index"] = best
+			caravan["rest_index"] = best
 			caravan["resting"] = true
 		elif not night:
 			caravan["resting"] = false
@@ -1664,30 +1695,101 @@ func _update_caravans(delta: float) -> void:
 		to_target.y = 0
 		var dist := to_target.length()
 		var moving := 0.0
+		var desired := Vector3.ZERO
 		if float(caravan["pause"]) > 0.0:
 			caravan["pause"] = float(caravan["pause"]) - delta
-		elif dist < 0.7:
-			if not bool(caravan["resting"]):
-				var next := int(caravan["index"]) + int(caravan["dir"])
+		elif dist < 0.9:
+			var arrived_rest := bool(caravan["resting"]) and \
+				int(caravan["index"]) == int(caravan.get("rest_index", -1))
+			if not arrived_rest:
+				var step_dir := int(caravan["dir"])
+				if bool(caravan["resting"]):
+					# Head toward the rest waypoint along the route.
+					step_dir = 1 if int(caravan["rest_index"]) \
+						> int(caravan["index"]) else -1
+				var next := int(caravan["index"]) + step_dir
 				if next < 0 or next >= route.size():
 					caravan["dir"] = -int(caravan["dir"])
 					next = int(caravan["index"]) + int(caravan["dir"])
 					caravan["pause"] = 6.0 # trade stop at route ends
 				caravan["index"] = clampi(next, 0, route.size() - 1)
 		else:
-			var step := minf(dist, float(caravan["speed"]) * delta)
 			var dir := to_target.normalized()
-			root.global_position += dir * step
-			root.global_position.y = _ground_y(root.global_position)
+			# Obstacle avoidance: whisker raycasts ahead/left/right;
+			# steer around trees, houses, rails, the patrol rider
+			# and the player horse instead of clipping through.
+			var steer := _avoidance_steer(root, dir, caravan)
+			dir = (dir + steer).normalized()
+			var speed := float(caravan["speed"])
+			if steer.length() > 0.35:
+				speed *= 0.55 # slow while squeezing past
+			desired = dir * speed
+			moving = speed
+			var yaw_target := atan2(-dir.x, -dir.z)
 			root.rotation.y = lerp_angle(root.rotation.y,
-				atan2(-dir.x, -dir.z), delta * 2.4)
-			moving = float(caravan["speed"])
+				yaw_target, clampf(delta * 2.2, 0.0, 1.0))
 			for wheel in caravan["wheels"]:
 				(wheel as Node3D).rotate_object_local(
-					Vector3.RIGHT, step / 0.72)
-		(caravan["horse_loco"] as Locomotion).update(delta, moving, true)
+					Vector3.RIGHT, speed * delta / 0.72)
+		# Real physics: gravity + move_and_slide on layer 1, so
+		# the bridge ramp carries the cart and walls/trees/rails
+		# block it. Ground Y is never teleported.
+		if root.is_on_floor():
+			root.velocity.y = -1.0
+		else:
+			root.velocity.y -= 22.0 * delta
+		root.velocity.x = move_toward(root.velocity.x, desired.x,
+			4.0 * delta)
+		root.velocity.z = move_toward(root.velocity.z, desired.z,
+			4.0 * delta)
+		root.move_and_slide()
+		var actual_speed := Vector2(root.velocity.x,
+			root.velocity.z).length()
+		(caravan["horse_model"] as HorseModel).set_speed(
+			actual_speed if moving > 0.0 else 0.0)
 		for loco in caravan["guards"]:
-			(loco as Locomotion).update(delta, moving, true)
+			(loco as Locomotion).update(delta,
+				actual_speed if moving > 0.0 else 0.0, true)
+
+
+## Whisker-ray obstacle avoidance for road actors. Returns a
+## lateral steering offset (0 when the road ahead is clear).
+## Excludes the actor's own body + interact proxy.
+func _avoidance_steer(body: CharacterBody3D, dir: Vector3,
+		extra: Dictionary = {}) -> Vector3:
+	var space := body.get_world_3d().direct_space_state
+	if space == null:
+		return Vector3.ZERO
+	var exclude: Array[RID] = [body.get_rid()]
+	var proxy: Variant = extra.get("proxy")
+	if proxy is CollisionObject3D:
+		exclude.append((proxy as CollisionObject3D).get_rid())
+	var origin := body.global_position + Vector3(0, 1.0, 0) \
+		+ dir * 1.6
+	var side := Vector3(-dir.z, 0, dir.x)
+	var steer := Vector3.ZERO
+	for probe in [[dir, 4.2, 1.0], [dir + side * 0.55, 3.2, 0.7],
+			[dir - side * 0.55, 3.2, 0.7]]:
+		var probe_dir: Vector3 = (probe[0] as Vector3).normalized()
+		var length := float(probe[1])
+		var query := PhysicsRayQueryParameters3D.create(
+			origin, origin + probe_dir * length, 1, exclude)
+		var hit := space.intersect_ray(query)
+		if hit.is_empty():
+			continue
+		# Only steer for things at cart height (ignore ground
+		# ramps / bridge deck hits below the whiskers).
+		var hit_pos: Vector3 = hit["position"]
+		if hit_pos.y < body.global_position.y + 0.35:
+			continue
+		var closeness := 1.0 - clampf(
+			origin.distance_to(hit_pos) / length, 0.0, 1.0)
+		var away := origin - hit_pos
+		away.y = 0
+		if away.length() > 0.01:
+			steer += away.normalized() * closeness \
+				* float(probe[2]) * 1.6
+	return steer.limit_length(1.4)
 
 
 # ------------------------------------------------------------------
@@ -2159,6 +2261,11 @@ func _inject_menu_buttons() -> void:
 # Per-frame drivers (cheap: 2 caravans, 4 adventurers, dragon)
 # ------------------------------------------------------------------
 
+## Caravans are CharacterBody3D: drive them on physics ticks.
+func _physics_process(delta: float) -> void:
+	_update_caravans(delta)
+
+
 func _process(delta: float) -> void:
 	_time += delta
 	_dark_timer -= delta
@@ -2167,7 +2274,6 @@ func _process(delta: float) -> void:
 		_darkness = _darkness_now()
 	_update_dragon(delta)
 	_update_flyer(delta)
-	_update_caravans(delta)
 	_update_adventurers(delta)
 	for entry in _wisps:
 		var wisp := entry[0] as Node3D

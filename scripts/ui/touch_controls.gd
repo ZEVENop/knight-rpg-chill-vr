@@ -145,16 +145,21 @@ func _buttons() -> Dictionary:
 		"block": [Vector2(s.x - 248.0 * unit, s.y - 92.0 * unit), 44.0 * unit, "BLK"],
 		"jump": [Vector2(s.x - 96.0 * unit, s.y - 248.0 * unit), 44.0 * unit, "JUMP"],
 		"use": [Vector2(s.x - 232.0 * unit, s.y - 218.0 * unit), 46.0 * unit, "USE"],
-		"draw": [Vector2(s.x - 338.0 * unit, s.y - 168.0 * unit), 34.0 * unit, "DRAW"],
-		"power": [Vector2(s.x - 352.0 * unit, s.y - 86.0 * unit), 40.0 * unit, "POW"],
-		"mount": [Vector2(292.0 * unit, s.y - 92.0 * unit), 40.0 * unit, "HORSE"],
-		"whistle": [Vector2(292.0 * unit, s.y - 188.0 * unit), 34.0 * unit, "CALL"],
-		"potion": [Vector2(382.0 * unit, s.y - 92.0 * unit), 36.0 * unit, "POTION"],
+		"draw": [Vector2(s.x - 462.0 * unit, s.y - 110.0 * unit), 34.0 * unit, "DRAW"],
+		"power": [Vector2(s.x - 356.0 * unit, s.y - 196.0 * unit), 40.0 * unit, "POW"],
+		# v0.4.1: CALL/POT/HORSE sit well clear of the joystick
+		# ring (home 150,-140 r100) with generous thumb spacing.
+		"mount": [Vector2(338.0 * unit, s.y - 88.0 * unit), 40.0 * unit, "HORSE"],
+		"whistle": [Vector2(338.0 * unit, s.y - 212.0 * unit), 34.0 * unit, "CALL"],
+		"potion": [Vector2(452.0 * unit, s.y - 88.0 * unit), 36.0 * unit, "POTION"],
 		"chill": [Vector2(s.x - 40.0 * unit, top_y), 27.0 * unit, "CHILL"],
 		"pause": [Vector2(s.x - 98.0 * unit, top_y), 27.0 * unit, "II"],
 		"camera": [Vector2(s.x - 156.0 * unit, top_y), 27.0 * unit, "CAM"],
 		"quests": [Vector2(s.x - 214.0 * unit, top_y), 27.0 * unit, "QUEST"],
-		"bag": [Vector2(s.x - 272.0 * unit, top_y), 27.0 * unit, "BAG"],
+		# v0.4.2 PUBG HUD: BAG icon beside the left joystick
+		# cluster, clear of joystick/CALL/POT/HORSE.
+		"bag": [Vector2(452.0 * unit, s.y - 212.0 * unit), 36.0 * unit, "BAG"],
+		"settings": [Vector2(s.x - 272.0 * unit, top_y), 27.0 * unit, "SET"],
 		"map": [Vector2(s.x - 330.0 * unit, top_y), 27.0 * unit, "MAP"],
 	}
 
@@ -302,7 +307,14 @@ func _on_touch_pressed(index: int, point: Vector2) -> void:
 	elif point.x < _view_size().x * 0.45 and point.y > _view_size().y * 0.35 \
 			and _joy_touch == -1:
 		_joy_touch = index
-		_joy_origin = point
+		# Clamp the floating origin near home so the ring can
+		# never slide under CALL/POT (playtest overlap).
+		var unit := minf(_view_size().x / 1280.0,
+			_view_size().y / 720.0)
+		_joy_origin = Vector2(
+			clampf(point.x, 110.0 * unit, 190.0 * unit),
+			clampf(point.y, _view_size().y - 185.0 * unit,
+				_view_size().y - 105.0 * unit))
 		_update_joystick(point)
 	elif _look_touch == -1:
 		_look_touch = index
@@ -392,6 +404,8 @@ func _press_button(button: String) -> void:
 			_send_action_event("use_power", true)
 		"bag":
 			_send_action_event("open_bag", true)
+		"settings":
+			_send_action_event("pause", true)
 		"map":
 			_send_action_event("open_map", true)
 		"draw":
@@ -430,6 +444,8 @@ func _release_button(button: String) -> void:
 			_send_action_event("use_power", false)
 		"bag":
 			_send_action_event("open_bag", false)
+		"settings":
+			_send_action_event("pause", false)
 		"map":
 			_send_action_event("open_map", false)
 		"draw":
@@ -516,6 +532,61 @@ func _draw_camera_segment(font: Font, gold: Color, dark: Color,
 		gold, 2.0)
 
 
+## Vector icons (no emoji/font dependency) for the PUBG HUD.
+func _draw_icon(id: String, c: Vector2, r: float,
+		col: Color) -> void:
+	var u := r / 30.0
+	match id:
+		"pause":
+			draw_rect(Rect2(c + Vector2(-9, -12) * u,
+				Vector2(6, 24) * u), col)
+			draw_rect(Rect2(c + Vector2(3, -12) * u,
+				Vector2(6, 24) * u), col)
+		"settings":
+			draw_arc(c, 8.0 * u, 0, TAU, 24, col, 4.0 * u)
+			for i in 6:
+				var d := Vector2.from_angle(i * PI / 3.0)
+				draw_line(c + d * 10.0 * u, c + d * 15.0 * u,
+					col, 4.0 * u)
+		"camera":
+			draw_rect(Rect2(c + Vector2(-15, -9) * u,
+				Vector2(30, 19) * u), col, false, 3.5 * u)
+			draw_arc(c + Vector2(0, 1) * u, 6.5 * u, 0, TAU,
+				24, col, 3.5 * u)
+			draw_rect(Rect2(c + Vector2(-6, -14) * u,
+				Vector2(12, 5) * u), col)
+		"map":
+			var pts := PackedVector2Array([
+				c + Vector2(-14, -10) * u, c + Vector2(-5, -14) * u,
+				c + Vector2(5, -10) * u, c + Vector2(14, -14) * u,
+				c + Vector2(14, 10) * u, c + Vector2(5, 14) * u,
+				c + Vector2(-5, 10) * u, c + Vector2(-14, 14) * u,
+				c + Vector2(-14, -10) * u])
+			draw_polyline(pts, col, 3.0 * u)
+			draw_line(c + Vector2(-5, -14) * u,
+				c + Vector2(-5, 10) * u, col, 2.5 * u)
+			draw_line(c + Vector2(5, -10) * u,
+				c + Vector2(5, 14) * u, col, 2.5 * u)
+		"bag":
+			draw_rect(Rect2(c + Vector2(-13, -6) * u,
+				Vector2(26, 20) * u), col, false, 3.5 * u)
+			draw_arc(c + Vector2(0, -6) * u, 8.0 * u, PI, TAU,
+				20, col, 3.5 * u)
+			draw_line(c + Vector2(-13, 2) * u,
+				c + Vector2(13, 2) * u, col, 2.5 * u)
+		"quests":
+			draw_rect(Rect2(c + Vector2(-10, -14) * u,
+				Vector2(20, 28) * u), col, false, 3.0 * u)
+			draw_line(c + Vector2(-5, -6) * u,
+				c + Vector2(5, -6) * u, col, 2.5 * u)
+			draw_line(c + Vector2(-5, 0) * u,
+				c + Vector2(5, 0) * u, col, 2.5 * u)
+			draw_circle(c + Vector2(0, 8) * u, 2.6 * u, col)
+		"chill":
+			draw_arc(c, 12.0 * u, 0.6, 5.4, 28, col, 4.5 * u)
+			draw_circle(c + Vector2(9, -9) * u, 2.8 * u, col)
+
+
 func _draw() -> void:
 	if not visible:
 		return
@@ -556,11 +627,22 @@ func _draw() -> void:
 		var center: Vector2 = entry[0]
 		var radius: float = entry[1]
 		var active := _pressed_buttons.has(id)
+		# Translucent dark-glass disc (PUBG style).
 		draw_circle(center, radius,
-			Color(0.85, 0.68, 0.38, 0.85) if active else dark)
+			Color(0.95, 0.75, 0.25, 0.92) if id == "power"
+			else Color(0.85, 0.68, 0.38, 0.85) if active
+			else Color(0.03, 0.04, 0.07, 0.48))
+		draw_arc(center, radius * 0.94, -2.4, -0.7, 24,
+			Color(1, 1, 1, 0.28), 2.0) # glass sheen
 		draw_arc(center, radius, 0, TAU, 56, gold, 2.5)
 		draw_arc(center, radius * 0.86, 0, TAU, 48,
 			Color(0.78, 0.62, 0.34, 0.3), 1.5)
+		if id in ["map", "bag", "quests", "camera", "pause",
+				"chill", "settings"]:
+			_draw_icon(id, center, radius,
+				Color(0.08, 0.06, 0.03, 0.95) if active
+				else Color(0.94, 0.9, 0.8, 0.95))
+			continue
 		var label: String = entry[2]
 		if id == "potion":
 			label = "POT %d" % ProgressManager.item_count("health_potion")

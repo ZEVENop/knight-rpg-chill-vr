@@ -28,9 +28,9 @@ extends Node
 ## Settings: 0.65/0.80/0.95/1.0, MSAA off/off/2x/4x, dynamic
 ## sun shadow High 45 m / Ultra 90 m, blob discs all tiers).
 const LIGHT_CAP: Array[int] = [2, 3, 5, 8]
-const LIGHT_RANGE: Array[float] = [20.0, 28.0, 42.0, 60.0]
-const ACTOR_SLEEP_RANGE: Array[float] = [28.0, 42.0, 56.0, 80.0]
-const BIG_MESH_RANGE: Array[float] = [32.0, 48.0, 70.0, 105.0]
+const LIGHT_RANGE: Array[float] = [16.0, 24.0, 38.0, 55.0]
+const ACTOR_SLEEP_RANGE: Array[float] = [24.0, 38.0, 52.0, 75.0]
+const BIG_MESH_RANGE: Array[float] = [28.0, 42.0, 64.0, 100.0]
 const LABEL_RANGE: Array[float] = [18.0, 24.0, 32.0, 45.0]
 ## Smallest mesh (max dimension, metres) that still casts a shadow.
 ## 5.5k casters were submitting to the shadow pass every frame;
@@ -43,7 +43,7 @@ const SWEEP_SECONDS: float = 0.25
 ## 13k-node registry walk is gone for good.
 ## Auto governor: evaluate over a window, then cool down so tier
 ## changes never oscillate frame to frame.
-const AUTO_WINDOW: float = 0.8
+const AUTO_WINDOW: float = 0.5
 const AUTO_COOLDOWN: float = 1.5
 const AUTO_UP_COOLDOWN: float = 12.0
 
@@ -344,7 +344,8 @@ func _apply_particle_amount(particles: GPUParticles3D) -> void:
 func _apply_spawned_mesh_range(mi: MeshInstance3D) -> void:
 	if _title_mode or mi.name in ["BlobShadow", "SlashArc",
 			"CombatRing", "DemonMoon", "MoonHalo",
-			"SlamTelegraph", "DemonFireball"]:
+			"SlamTelegraph", "DemonFireball", "WorldBoundary",
+			"WorldGround1800", "EclipseDisc", "EclipseCorona"]:
 		return
 	var ancestor := mi.get_parent()
 	var under_body := false
@@ -524,6 +525,18 @@ func _apply_big_mesh_ranges() -> void:
 
 
 func _apply_mesh_range(mi: MeshInstance3D, tier: int) -> void:
+	if mi.name in ["WorldBoundary", "WorldGround1800",
+			"EclipseDisc", "EclipseCorona", "EyeMountainPeak",
+			"GiantEye", "GiantIris", "GiantPupil", "GiantEyelid",
+			"MoonHead", "MoonEyeL", "MoonEyeR", "MoonGrin",
+			"DemonHead", "DemonEye", "DemonHorn", "DemonVein",
+			"DemonMouth", "DemonFang", "NebulaWisp",
+			"CrescentMoon", "WitchDress", "WitchHead",
+			"WitchHat", "WitchHatBrim", "BroomStick",
+			"BroomBrush"]:
+		mi.visibility_range_end = 0.0 # always drawn (world frame)
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		return
 	if not mi.has_meta("perf_range_applied"):
 		mi.set_meta("perf_range_applied", true)
 		mi.set_meta("perf_range_original", mi.visibility_range_end)
@@ -623,14 +636,34 @@ func _update_auto_governor(delta: float) -> void:
 	if manual:
 		_update_emergency_rescue(fps)
 		return
-	var down_threshold := 28.0 if target >= 60.0 else target * 0.8
+	var down_threshold := 30.0 if target >= 60.0 else target * 0.85
 	if fps < down_threshold:
 		_auto_good_windows = 0
-		if Settings.auto_scale > 0.605:
-			var step := 0.08 if fps < 22.0 else 0.05
+		# v0.4.1: collapse = instant floor. FPS 8-9 must not take
+		# ~8 s of 0.05 steps to recover (playtest bug).
+		if fps < 15.0:
+			Settings.auto_tier = 0
+			Settings.auto_scale = 0.6
+			Settings.emergency_scale = 0.55 if fps >= 10.0 else 0.48
+			_auto_cooldown = 2.0
+			Settings.apply_quality()
+			_apply_big_mesh_ranges()
+			_apply_particle_tier()
+			_culling_sweep()
+		elif fps < 22.0 and Settings.auto_tier > 0:
+			Settings.auto_tier -= 1
+			Settings.auto_scale = clampf(
+				Settings.auto_scale - 0.15, 0.6, 1.0)
+			_auto_cooldown = AUTO_COOLDOWN
+			Settings.apply_quality()
+			_apply_big_mesh_ranges()
+			_apply_particle_tier()
+			_culling_sweep()
+		elif Settings.auto_scale > 0.605:
+			var step := 0.1 if fps < 22.0 else 0.05
 			Settings.auto_scale = clampf(
 				Settings.auto_scale - step, 0.6, 1.0)
-			_auto_cooldown = 0.8
+			_auto_cooldown = 0.5
 			Settings.apply_quality()
 		elif fps < 25.0 and Settings.auto_tier > 0:
 			Settings.auto_tier = maxi(0, Settings.auto_tier
@@ -653,9 +686,10 @@ func _update_auto_governor(delta: float) -> void:
 		if _auto_good_windows < 2:
 			return
 		_auto_good_windows = 0
-		if Settings.auto_scale < 0.995:
+		var scale_cap := 0.8 if OS.has_feature("mobile") else 1.0
+		if Settings.auto_scale < scale_cap - 0.005:
 			Settings.auto_scale = clampf(
-				Settings.auto_scale + 0.05, 0.6, 1.0)
+				Settings.auto_scale + 0.05, 0.6, scale_cap)
 			_auto_cooldown = 2.5
 			Settings.apply_quality()
 		elif Settings.auto_tier < auto_max:
@@ -673,11 +707,11 @@ func _update_auto_governor(delta: float) -> void:
 ## steps under 25 FPS, restore once 45+ FPS is proven again.
 func _update_emergency_rescue(fps: float) -> void:
 	if fps < 25.0:
-		var next_scale := 0.75 if Settings.emergency_scale > 0.8 else 0.62
+		var next_scale := 0.7 if Settings.emergency_scale > 0.8 else 0.58
 		if fps < 15.0:
-			next_scale = 0.55
+			next_scale = 0.5
 		if fps < 10.0:
-			next_scale = 0.48
+			next_scale = 0.42
 		if next_scale < Settings.emergency_scale:
 			Settings.emergency_scale = next_scale
 			_auto_cooldown = AUTO_COOLDOWN

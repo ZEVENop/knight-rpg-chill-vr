@@ -44,9 +44,9 @@ const CLASSES: Dictionary = {
 		"swing_mult": 1.0, "max_mana": 30.0, "mana_regen": 3.0,
 		"weapon": "Sword & Shield",
 		"attack_name": "Sword combo",
-		"ability_name": "Shield Charge", "ability_icon": "",
+		"ability_name": "Divine Golden Slash", "ability_icon": "",
 		"ability_desc": "Charge forward, stunning enemies in your path.",
-		"ability_cooldown": 8.0, "ability_mana": 0.0,
+		"ability_cooldown": 25.0, "ability_mana": 15.0,
 		"accent": Color(0.85, 0.3, 0.3),
 		"starting_items": {},
 	},
@@ -60,9 +60,9 @@ const CLASSES: Dictionary = {
 		"swing_mult": 0.9, "max_mana": 100.0, "mana_regen": 6.0,
 		"weapon": "Wizard Staff",
 		"attack_name": "Fireball (8 mana)",
-		"ability_name": "Healing Glow", "ability_icon": "",
+		"ability_name": "Arcane Explosion", "ability_icon": "",
 		"ability_desc": "Restore 45 HP. Costs 30 mana.",
-		"ability_cooldown": 12.0, "ability_mana": 30.0,
+		"ability_cooldown": 25.0, "ability_mana": 40.0,
 		"accent": Color(0.62, 0.45, 1.0),
 		"starting_items": {"scroll_heal": 1, "mana_potion": 2},
 	},
@@ -76,9 +76,9 @@ const CLASSES: Dictionary = {
 		"swing_mult": 0.85, "max_mana": 50.0, "mana_regen": 4.0,
 		"weapon": "Longbow",
 		"attack_name": "Arrow shot (uses arrows)",
-		"ability_name": "Swift Dash", "ability_icon": "",
+		"ability_name": "Arrow Rain", "ability_icon": "",
 		"ability_desc": "Dash forward in a blur. Costs 10 mana.",
-		"ability_cooldown": 3.5, "ability_mana": 10.0,
+		"ability_cooldown": 25.0, "ability_mana": 25.0,
 		"accent": Color(0.4, 0.85, 0.45),
 		"starting_items": {"arrows": 30},
 	},
@@ -92,9 +92,9 @@ const CLASSES: Dictionary = {
 		"swing_mult": 1.35, "max_mana": 20.0, "mana_regen": 2.0,
 		"weapon": "Battle Axe",
 		"attack_name": "Heavy axe swings (+40% dmg)",
-		"ability_name": "Ground Slam", "ability_icon": "",
+		"ability_name": "Earthshaker", "ability_icon": "",
 		"ability_desc": "Slam the earth: damage + stun all around you.",
-		"ability_cooldown": 10.0, "ability_mana": 0.0,
+		"ability_cooldown": 25.0, "ability_mana": 10.0,
 		"accent": Color(0.95, 0.6, 0.25),
 		"starting_items": {"health_potion": 1},
 	},
@@ -113,6 +113,8 @@ var _base_walk: float = 4.2
 var _base_sprint: float = 7.0
 var _base_swing: float = 0.38
 var _ability_ready_at: float = 0.0
+var _bow_draw_started: float = 0.0
+var _arrow_rain: Array = [] # {at, pos}
 var _ranged_ready_at: float = 0.0
 var _watchdog: float = 0.0
 var _mana_potions_seen: int = -1
@@ -330,10 +332,20 @@ func _input(event: InputEvent) -> void:
 		return
 	if not _gameplay_active():
 		return
-	if event.is_action_pressed("attack") \
-			and current_class in ["mage", "elf"]:
-		if try_ranged_attack() != null:
-			get_viewport().set_input_as_handled()
+	if current_class in ["mage", "elf"] and event.is_action_pressed("attack"):
+		# Elf/Mage NEVER swing a melee weapon: attack is always
+		# bow-draw / magic bolt, even with no arrows/mana.
+		get_viewport().set_input_as_handled()
+		if current_class == "elf":
+			_bow_draw_started = Time.get_ticks_msec() / 1000.0
+		else:
+			try_ranged_attack()
+	elif current_class == "elf" and event.is_action_released("attack"):
+		get_viewport().set_input_as_handled()
+		var draw := clampf(Time.get_ticks_msec() / 1000.0
+			- _bow_draw_started, 0.0, 1.0) if _bow_draw_started > 0.0 else 0.3
+		_bow_draw_started = 0.0
+		try_ranged_attack(0.45 + draw)
 	elif event.is_action_pressed("use_power"):
 		if try_class_ability():
 			get_viewport().set_input_as_handled()
@@ -371,12 +383,28 @@ func _aim() -> Array:
 	var forward := -basis.z
 	var origin := camera.global_position + forward * 1.0 \
 		+ basis.x * 0.3 - basis.y * 0.12
-	return [origin, forward]
+	# Crosshair aim assist: bend toward the best enemy within a
+	# 14-degree cone / 45 m of the crosshair line.
+	var best_dir := forward
+	var best_dot := cos(deg_to_rad(14.0))
+	for group_name in ["enemies", "boss"]:
+		for node in get_tree().get_nodes_in_group(group_name):
+			var body := node as Node3D
+			if body == null or float(body.get("hp")) <= 0.0:
+				continue
+			var to_target := body.global_position + Vector3(0, 1.1, 0) - origin
+			if to_target.length() > 45.0 or to_target.length() < 1.0:
+				continue
+			var dot := forward.dot(to_target.normalized())
+			if dot > best_dot:
+				best_dot = dot
+				best_dir = to_target.normalized()
+	return [origin, best_dir]
 
 
 ## Fire the class projectile. Returns it, or null when the attack
 ## cannot fire (cooldown / mana / arrows) so melee can fall through.
-func try_ranged_attack() -> ClassProjectile:
+func try_ranged_attack(draw_power: float = 1.0) -> ClassProjectile:
 	if current_class not in ["mage", "elf"] or not _find_player():
 		return null
 	if _combat != null and bool(_combat.get("is_dead")):
@@ -386,6 +414,13 @@ func try_ranged_attack() -> ClassProjectile:
 	var aim := _aim()
 	var projectile: ClassProjectile
 	if current_class == "mage":
+		# Basic magic bolt is free; only POW/skills drain mana.
+		_ranged_ready_at = Time.get_ticks_msec() / 1000.0 + 0.38
+		projectile = ClassProjectile.launch(_world(), "bolt",
+			aim[0], aim[1], 36.0,
+			ProgressManager.weapon_damage() * 1.15 + 6.0)
+		AudioManager.play_sfx("fireball_cast", -7.0)
+	elif false:
 		if mana < FIREBALL_MANA:
 			ProgressManager.toast_requested.emit(
 				"Not enough mana for Fireball!")
@@ -408,8 +443,9 @@ func try_ranged_attack() -> ClassProjectile:
 		_ranged_ready_at = Time.get_ticks_msec() / 1000.0 \
 			+ ARROW_COOLDOWN
 		projectile = ClassProjectile.launch(_world(), "arrow",
-			aim[0], aim[1], 34.0,
-			ProgressManager.weapon_damage() * 1.25 + 4.0)
+			aim[0], aim[1], 26.0 + 22.0 * draw_power,
+			(ProgressManager.weapon_damage() * 1.25 + 4.0)
+			* (0.7 + 0.8 * draw_power))
 		AudioManager.play_sfx("bow_shoot", -6.0)
 	mana_changed.emit(mana, max_mana())
 	_refresh_ui()
@@ -448,40 +484,76 @@ func try_class_ability() -> bool:
 	_ability_ready_at = Time.get_ticks_msec() / 1000.0 \
 		+ float(def()["ability_cooldown"])
 	var pos := _player.global_position
+	# --- ULTIMATES (POW): hit-stop + shake + SFX + AoE.
+	CombatVFX.hit_stop(self, 0.09)
+	if _player.has_method("add_camera_shake"):
+		_player.add_camera_shake(0.09, 0.45)
+	var aim := _aim()
+	var target_point: Vector3 = pos + _facing() * 13.0
 	match current_class:
 		"knight":
-			_dash_impulse(15.0)
-			AudioManager.play_sfx("shield_bash", -4.0)
-			CombatVFX.ring(_world(), pos + Vector3(0, 0.15, 0),
-				Color(0.9, 0.85, 0.6), 2.2)
-			for enemy in _enemies_within(3.0):
+			# Divine Golden Slash: golden wave, one-shots regular
+			# enemies, massive vs bosses.
+			AudioManager.play_sfx("power_slash", -2.0)
+			var wave := ClassProjectile.launch(_world(), "wave",
+				pos + Vector3(0, 1.3, 0) + _facing() * 1.2,
+				_facing(), 30.0, 999.0)
+			wave.splash_radius = 3.2
+			CombatVFX.ring(_world(), pos + Vector3(0, 0.4, 0),
+				Color(1.0, 0.85, 0.3), 3.0)
+		"mage":
+			# Arcane Explosion: meteor + shockwave at crosshair.
+			AudioManager.play_sfx("fireball_cast", -2.0)
+			var meteor := ClassProjectile.launch(_world(), "meteor",
+				target_point + Vector3(0, 26, 0),
+				Vector3(0.12, -1, 0.05), 34.0, 240.0)
+			meteor.splash_radius = 7.5
+			CombatVFX.ring(_world(), target_point + Vector3(0, 0.3, 0),
+				Color(0.65, 0.4, 1.0), 7.5)
+		"elf":
+			# Arrow Rain: marker ring, then 25 arrows over 1.6 s.
+			AudioManager.play_sfx("bow_shoot", -3.0)
+			CombatVFX.ring(_world(), target_point + Vector3(0, 0.3, 0),
+				Color(0.55, 1.0, 0.6), 6.0)
+			for i in 25:
+				_arrow_rain.append({
+					"at": Time.get_ticks_msec() / 1000.0 + i * 0.064,
+					"pos": target_point + Vector3(
+						randf_range(-5.5, 5.5), 0,
+						randf_range(-5.5, 5.5))})
+		"dwarf":
+			# Earthshaker: slam, fissures, shards, knockback.
+			AudioManager.play_sfx("dwarf_slam", -2.0)
+			CombatVFX.ring(_world(), pos + Vector3(0, 0.2, 0),
+				Color(0.95, 0.6, 0.3), 6.5, 0.6)
+			CombatVFX.burst(_world(), pos + Vector3(0, 0.5, 0),
+				Color(0.8, 0.62, 0.42), 60, 5.0)
+			for i in 8:
+				var a := TAU * float(i) / 8.0
+				var shard := MeshInstance3D.new()
+				var cone := CylinderMesh.new()
+				cone.top_radius = 0.05
+				cone.bottom_radius = 0.42
+				cone.height = randf_range(1.2, 2.4)
+				cone.radial_segments = 6
+				var sm := StandardMaterial3D.new()
+				sm.albedo_color = Color(0.42, 0.36, 0.3)
+				cone.material = sm
+				shard.mesh = cone
+				shard.position = pos + Vector3(cos(a) * randf_range(1.5, 5.0),
+					0.5, sin(a) * randf_range(1.5, 5.0))
+				shard.rotation = Vector3(randf_range(-0.4, 0.4), a,
+					randf_range(-0.4, 0.4))
+				_world().add_child(shard)
+				var tw := create_tween()
+				tw.tween_interval(2.2)
+				tw.tween_callback(shard.queue_free)
+			for enemy in _enemies_within(6.5):
 				var to_enemy: Vector3 = enemy.global_position - pos
 				to_enemy.y = 0.0
-				if to_enemy.normalized().dot(_facing()) > 0.25:
-					enemy.take_damage(
-						ProgressManager.weapon_damage() * 1.1, 1.0,
-						false)
-		"mage":
-			_combat.heal(45.0)
-			AudioManager.play_sfx("class_heal", -5.0)
-			CombatVFX.burst(_world(), pos + Vector3(0, 1.2, 0),
-				Color(0.55, 1.0, 0.65), 30, 2.2)
-			CombatVFX.ring(_world(), pos + Vector3(0, 0.15, 0),
-				Color(0.55, 1.0, 0.65), 1.8)
-		"elf":
-			_dash_impulse(19.0)
-			AudioManager.play_sfx("dash", -5.0)
-			CombatVFX.burst(_world(), pos + Vector3(0, 0.9, 0),
-				Color(0.55, 1.0, 0.6), 20, 2.4)
-		"dwarf":
-			AudioManager.play_sfx("dwarf_slam", -3.0)
-			CombatVFX.ring(_world(), pos + Vector3(0, 0.15, 0),
-				Color(0.95, 0.65, 0.35), 4.2, 0.55)
-			CombatVFX.burst(_world(), pos + Vector3(0, 0.4, 0),
-				Color(0.8, 0.65, 0.45), 34, 3.6)
-			for enemy in _enemies_within(4.2):
-				enemy.take_damage(
-					ProgressManager.weapon_damage() * 1.6, 1.2, false)
+				enemy.take_damage(210.0, 1.6, false)
+				if to_enemy.length() > 0.1:
+					enemy.global_position += to_enemy.normalized() * 3.2
 	mana_changed.emit(mana, max_mana())
 	ability_used.emit(current_class)
 	_refresh_ui()
@@ -514,6 +586,15 @@ func _enemies_within(radius: float) -> Array:
 # ------------------------------------------------------------------
 
 func _process(delta: float) -> void:
+	if not _arrow_rain.is_empty():
+		var now := Time.get_ticks_msec() / 1000.0
+		for i in range(_arrow_rain.size() - 1, -1, -1):
+			if now >= float(_arrow_rain[i]["at"]):
+				var p: Vector3 = _arrow_rain[i]["pos"]
+				ClassProjectile.launch(_world(), "arrow",
+					p + Vector3(0, 24, 0), Vector3(0.08, -1, 0.03),
+					38.0, 55.0)
+				_arrow_rain.remove_at(i)
 	# Mana potions also restore class mana (player.use_item already
 	# clears power cooldowns). Track count so shop sales while
 	# paused don't count as drinking.

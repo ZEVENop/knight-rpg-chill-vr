@@ -1,0 +1,22 @@
+[remap]
+
+importer="wavefront_obj"
+importer_version=1
+type="Mesh"
+uid="uid://6lbspedphvo0"
+path="res://.godot/imported/prop_wall_big_door_iron.obj-c488014b5e42ee18264f81f51a3bf95b.mesh"
+
+[deps]
+
+files=["res://.godot/imported/prop_wall_big_door_iron.obj-c488014b5e42ee18264f81f51a3bf95b.mesh"]
+
+source_file="res://assets/models/ruins/dungeon/prop_wall_big_door_iron.obj"
+dest_files=["res://.godot/imported/prop_wall_big_door_iron.obj-c488014b5e42ee18264f81f51a3bf95b.mesh", "res://.godot/imported/prop_wall_big_door_iron.obj-c488014b5e42ee18264f81f51a3bf95b.mesh"]
+
+[params]
+
+generate_tangents=true
+scale_mesh=Vector3(1, 1, 1)
+offset_mesh=Vector3(0, 0, 0)
+optimize_mesh=true
+force_disable_mesh_compression=false

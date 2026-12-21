@@ -1,0 +1,22 @@
+[remap]
+
+importer="wavefront_obj"
+importer_version=1
+type="Mesh"
+uid="uid://chewb4m6tm1a7"
+path="res://.godot/imported/Grey_Arch_01.obj-02eb714cbee8076b1e232542c477df8c.mesh"
+
+[deps]
+
+files=["res://.godot/imported/Grey_Arch_01.obj-02eb714cbee8076b1e232542c477df8c.mesh"]
+
+source_file="res://assets/models/world/town/Grey_Arch_01.obj"
+dest_files=["res://.godot/imported/Grey_Arch_01.obj-02eb714cbee8076b1e232542c477df8c.mesh", "res://.godot/imported/Grey_Arch_01.obj-02eb714cbee8076b1e232542c477df8c.mesh"]
+
+[params]
+
+generate_tangents=true
+scale_mesh=Vector3(1, 1, 1)
+offset_mesh=Vector3(0, 0, 0)
+optimize_mesh=true
+force_disable_mesh_compression=false

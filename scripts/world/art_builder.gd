@@ -1543,14 +1543,15 @@ func _upgrade_characters(main: Node3D) -> void:
 				NameplateScript.style(boss_label,
 					Color(0.98, 0.62, 0.55), 1.5, false)
 				boss_label.position.y = 4.6
-	# Horse: replace the boxy blockout body with the rounded horse.
+	# Horse: replace the boxy blockout with the ONE clean
+	# animated Horse.fbx (v0.4.1, no procedural duplicate).
 	var horse := get_tree().get_first_node_in_group("horse")
 	if horse != null:
 		var old_body := horse.get_node_or_null("Body")
 		if old_body != null:
 			horse.remove_child(old_body)
 			old_body.queue_free()
-		var new_body := CharacterVisuals.build_horse(horse)
+		var new_body := HorseModel.build(horse, 1.95, true)
 		horse.set("body_mesh", new_body)
 		var horse_label := horse.get_node_or_null("NameLabel") as Label3D
 		if horse_label != null:

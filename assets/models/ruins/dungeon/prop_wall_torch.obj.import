@@ -1,0 +1,22 @@
+[remap]
+
+importer="wavefront_obj"
+importer_version=1
+type="Mesh"
+uid="uid://cdrv8b6yy52s4"
+path="res://.godot/imported/prop_wall_torch.obj-3b96205d445da963e2bd21846869ffd5.mesh"
+
+[deps]
+
+files=["res://.godot/imported/prop_wall_torch.obj-3b96205d445da963e2bd21846869ffd5.mesh"]
+
+source_file="res://assets/models/ruins/dungeon/prop_wall_torch.obj"
+dest_files=["res://.godot/imported/prop_wall_torch.obj-3b96205d445da963e2bd21846869ffd5.mesh", "res://.godot/imported/prop_wall_torch.obj-3b96205d445da963e2bd21846869ffd5.mesh"]
+
+[params]
+
+generate_tangents=true
+scale_mesh=Vector3(1, 1, 1)
+offset_mesh=Vector3(0, 0, 0)
+optimize_mesh=true
+force_disable_mesh_compression=false

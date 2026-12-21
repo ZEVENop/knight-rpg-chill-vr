@@ -11,10 +11,13 @@ extends CanvasLayer
 ## asset is missing (text-only snapshot clone) the original
 ## hand-drawn diagram map is used instead. Tree paused open.
 
-const MIN_X := -90.0
-const MAX_X := 90.0
-const MIN_Z := -120.0
-const MAX_Z := 185.0
+# v0.4.2 true world bounds (diagram fallback + edge pinning).
+const MIN_X := -2000.0
+const MAX_X := 2000.0
+const MIN_Z := -2000.0
+const MAX_Z := 2000.0
+# Painted parchment covers the core kingdom only.
+const CORE_MAX_X := 90.0
 const CLICK_RADIUS := 36.0
 const MAP_TEXTURE_PATH := "res://assets/textures/kingdom_map.jpg"
 ## Pin positions as UV over the painted parchment, matched to
@@ -127,8 +130,8 @@ func _icon_screen_pos(icon: Dictionary, canvas_size: Vector2) -> Vector2:
 	var pos: Vector3 = icon["pos"]
 	if _map_texture != null:
 		var rect := _image_rect(canvas_size)
-		if pos.x > MAX_X + 20.0:
-			var uv := world_to_image_uv(Vector3(MAX_X, 0, pos.z))
+		if pos.x > CORE_MAX_X + 20.0:
+			var uv := world_to_image_uv(Vector3(CORE_MAX_X, 0, pos.z))
 			return Vector2(rect.end.x - 26.0,
 				rect.position.y + uv.y * rect.size.y)
 		var uv2 := world_to_image_uv(pos)
@@ -144,7 +147,7 @@ func live_icons() -> Array:
 	var result: Array = []
 	for icon in MapIcons.collect(get_tree()):
 		if String(icon["kind"]) in ["home", "guild", "dragon",
-				"waystone", "merchant"]:
+				"waystone", "merchant", "landmark"]:
 			result.append(icon)
 	return result
 
@@ -174,7 +177,7 @@ func _draw_live_icons(canvas: Control, font: Font) -> void:
 			HORIZONTAL_ALIGNMENT_LEFT, -1, 17,
 			Color(0.12, 0.09, 0.05))
 		var label := String(icon["label"])
-		if kind == "dragon" and (icon["pos"] as Vector3).x > MAX_X + 20.0:
+		if kind in ["dragon", "landmark"] and (icon["pos"] as Vector3).x > CORE_MAX_X + 20.0:
 			label += " →"
 		_draw_pin_label(canvas, font, point, radius, label, full)
 

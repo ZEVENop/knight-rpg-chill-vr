@@ -1,0 +1,22 @@
+[remap]
+
+importer="wavefront_obj"
+importer_version=1
+type="Mesh"
+uid="uid://caavmcr52wr2g"
+path="res://.godot/imported/struct_wall_cracked_2.obj-1df1b7e2b61580d7cdf3f65bc6236395.mesh"
+
+[deps]
+
+files=["res://.godot/imported/struct_wall_cracked_2.obj-1df1b7e2b61580d7cdf3f65bc6236395.mesh"]
+
+source_file="res://assets/models/ruins/dungeon/struct_wall_cracked_2.obj"
+dest_files=["res://.godot/imported/struct_wall_cracked_2.obj-1df1b7e2b61580d7cdf3f65bc6236395.mesh", "res://.godot/imported/struct_wall_cracked_2.obj-1df1b7e2b61580d7cdf3f65bc6236395.mesh"]
+
+[params]
+
+generate_tangents=true
+scale_mesh=Vector3(1, 1, 1)
+offset_mesh=Vector3(0, 0, 0)
+optimize_mesh=true
+force_disable_mesh_compression=false

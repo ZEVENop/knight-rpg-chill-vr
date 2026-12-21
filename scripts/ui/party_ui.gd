@@ -59,7 +59,7 @@ func _build() -> void:
 	# floating over the right-hand action cluster.
 	_crew_touch_button = Button.new()
 	_crew_touch_button.name = "CrewButton"
-	_crew_touch_button.text = "CREW"
+	_crew_touch_button.text = "\u2691" # crew flag icon (v0.4.2)
 	_crew_touch_button.custom_minimum_size = Vector2(54, 54)
 	_crew_touch_button.set_anchors_preset(Control.PRESET_TOP_RIGHT)
 	_crew_touch_button.position = Vector2(-442, 13)

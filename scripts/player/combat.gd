@@ -44,7 +44,7 @@ signal damaged(amount: float, blocked: bool)
 @export var sword_damage: float = 25.0
 @export var attack_stamina_cost: float = 0.0 # basic swings are free
 @export var block_stamina_cost: float = 6.0
-@export var sprint_stamina_per_second: float = 6.0
+@export var sprint_stamina_per_second: float = 0.0 # v0.4.2 sprint is FREE
 @export var stamina_regen_per_second: float = 38.0
 @export var swing_duration: float = 0.46
 @export var block_damage_multiplier: float = 0.15
@@ -453,12 +453,9 @@ func set_blocking(value: bool) -> void:
 	is_blocking = value and not is_dead and not GameState.controls_locked
 
 
-func drain_sprint_stamina(delta: float) -> bool:
-	if stamina <= 0.0:
-		return false
-	_set_stamina(stamina - sprint_stamina_per_second * delta)
-	_regen_delay = 0.35
-	return stamina > 0.0
+func drain_sprint_stamina(_delta: float) -> bool:
+	# Sprint never drains stamina/mana (only POW/skills do).
+	return true
 
 
 func take_damage(amount: float) -> void:

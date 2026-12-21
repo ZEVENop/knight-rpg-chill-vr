@@ -34,6 +34,8 @@ static func launch(parent: Node, projectile_kind: String,
 	if projectile_kind == "fireball":
 		projectile.splash_radius = 2.3
 		projectile.life = 2.4
+	elif projectile_kind in ["bolt", "wave", "meteor"]:
+		projectile.life = 2.2
 	else:
 		projectile.gravity = 3.2
 		projectile.life = 3.0
@@ -41,8 +43,28 @@ static func launch(parent: Node, projectile_kind: String,
 	projectile.global_position = from
 	if direction.length() > 0.01:
 		projectile.look_at(from + direction, Vector3.UP)
-	if projectile_kind == "fireball":
+	if projectile_kind in ["fireball", "bolt", "meteor"]:
 		ClassVisuals.build_fireball(projectile)
+		if projectile_kind == "bolt":
+			projectile.scale = Vector3.ONE * 0.62
+		elif projectile_kind == "meteor":
+			projectile.scale = Vector3.ONE * 2.6
+	elif projectile_kind == "wave":
+		var wave_mesh := MeshInstance3D.new()
+		var torus := TorusMesh.new()
+		torus.inner_radius = 1.5
+		torus.outer_radius = 2.1
+		torus.rings = 24
+		torus.ring_segments = 8
+		var wm := StandardMaterial3D.new()
+		wm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		wm.albedo_color = Color(1.0, 0.85, 0.3)
+		wm.emission_enabled = true
+		wm.emission = Color(1.0, 0.75, 0.2)
+		wm.emission_energy_multiplier = 2.4
+		torus.material = wm
+		wave_mesh.mesh = torus
+		projectile.add_child(wave_mesh)
 	else:
 		# Arrow model points +Y; rotate it onto the flight axis (-Z).
 		var arrow := ClassVisuals.build_arrow(projectile, Vector3.ZERO,
@@ -64,7 +86,7 @@ func _physics_process(delta: float) -> void:
 	if velocity.length() > 0.1:
 		look_at(global_position + velocity, Vector3.UP)
 	# Trail puffs for the fireball.
-	if kind == "fireball" and Engine.get_physics_frames() % 3 == 0:
+	if kind in ["fireball", "bolt", "arrow", "wave", "meteor"] and Engine.get_physics_frames() % 3 == 0:
 		CombatVFX.burst(get_parent(), global_position,
 			Color(1.0, 0.55, 0.2), 3, 0.7)
 	var target := _nearest_target()
@@ -97,9 +119,11 @@ func _impact(target: Node3D) -> void:
 	_done = true
 	var crit := randf() < 0.15
 	var dealt := damage * (1.8 if crit else 1.0)
+	if kind == "wave" and target.is_in_group("boss"):
+		dealt = 380.0 # massive vs boss, one-shot vs regular
 	target.take_damage(dealt, 0.25 if kind == "fireball" else 0.0, crit)
 	hit_target.emit(target, dealt)
-	if kind == "fireball":
+	if kind in ["fireball", "bolt", "meteor", "wave"]:
 		AudioManager.play_sfx_3d("fireball_hit", global_position, -4.0)
 		CombatVFX.burst(get_parent(), global_position,
 			Color(1.0, 0.6, 0.25), 30, 3.4)

@@ -304,7 +304,7 @@ func apply_quality() -> void:
 	# Directional shadow atlas: the single biggest fixed GPU cost
 	# after resolution. Low/Medium keep a small atlas, no sun shadow.
 	RenderingServer.directional_shadow_atlas_set_size(
-		[512, 512, 1024, 2048][tier], true)
+		[256, 512, 1024, 2048][tier], true)
 	# Procedural normal/roughness detail maps are Medium+; Low
 	# unbinds them (one less texture fetch per fragment).
 	PixelMaterials.set_detail_maps_enabled(tier >= 1)

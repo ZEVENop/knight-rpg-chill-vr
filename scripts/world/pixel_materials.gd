@@ -118,7 +118,9 @@ static func named(tex_name: String, uv: Vector3 = Vector3.ONE,
 		material.albedo_texture = pbr["albedo"]
 		material.albedo_color = tint * (PBR_MAP[tex_name][1] as Color)
 		material.texture_filter = \
-			BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+			BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC \
+			if bucket >= 2 else \
+			BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 		material.metallic = float(PBR_MAP[tex_name][3])
 		# Roughness map holds absolute values: scalar stays 1.
 		material.roughness = 1.0 if pbr.has("rough") else 0.92
@@ -276,19 +278,24 @@ static func _pbr_textures(tex_name: String, bucket: int) -> Dictionary:
 	if albedo == null:
 		return {}
 	var maps := {"albedo": albedo}
-	var normal := _pbr_load(set_name, "nor_gl", bucket)
-	if normal != null:
-		maps["normal"] = normal
-	var rough := _pbr_load(set_name, "rough", bucket)
-	if rough != null:
-		maps["rough"] = rough
+	# v0.4.1 strict tiers (FPS 8-9 daytime fix): Low loads the
+	# 1K albedo ONLY (normal/rough/metal were loaded + uploaded
+	# even though unbound); Medium adds the 1K normal only;
+	# High/Ultra get 2K normal+rough+AO+metal.
+	if bucket >= 1:
+		var normal := _pbr_load(set_name, "nor_gl", bucket)
+		if normal != null:
+			maps["normal"] = normal
 	if bucket >= 2:
+		var rough := _pbr_load(set_name, "rough", bucket)
+		if rough != null:
+			maps["rough"] = rough
 		var ao := _pbr_load(set_name, "ao", bucket)
 		if ao != null:
 			maps["ao"] = ao
-	var metal := _pbr_load(set_name, "metal", bucket)
-	if metal != null:
-		maps["metal"] = metal
+		var metal := _pbr_load(set_name, "metal", bucket)
+		if metal != null:
+			maps["metal"] = metal
 	return maps
 
 
@@ -302,6 +309,10 @@ static func _apply_pbr_maps(material: StandardMaterial3D,
 	if maps.is_empty():
 		return # files vanished; keep whatever is bound
 	material.albedo_texture = maps["albedo"]
+	material.texture_filter = \
+		BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC \
+		if bucket >= 2 else \
+		BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	if material.emission_enabled:
 		material.emission_texture = maps["albedo"]
 	material.set_meta("pm_normal", maps.get("normal"))
