@@ -25,8 +25,8 @@ extends Node
 ## Effective-tier tables, indexed 0 Low / 1 Medium / 2 High / 3 Ultra.
 const LIGHT_CAP: Array[int] = [2, 3, 4, 6]
 const LIGHT_RANGE: Array[float] = [20.0, 28.0, 38.0, 55.0]
-const ACTOR_SLEEP_RANGE: Array[float] = [34.0, 46.0, 60.0, 80.0]
-const BIG_MESH_RANGE: Array[float] = [42.0, 55.0, 72.0, 100.0]
+const ACTOR_SLEEP_RANGE: Array[float] = [30.0, 42.0, 56.0, 80.0]
+const BIG_MESH_RANGE: Array[float] = [36.0, 50.0, 68.0, 100.0]
 const LABEL_RANGE: Array[float] = [18.0, 24.0, 32.0, 45.0]
 ## Smallest mesh (max dimension, metres) that still casts a shadow.
 ## 5.5k casters were submitting to the shadow pass every frame.
@@ -36,7 +36,7 @@ const REGISTRY_SECONDS: float = 10.0 # was 2s: full 13k-node walk = CPU spike
 ## Auto governor: evaluate over a window, then cool down so tier
 ## changes never oscillate frame to frame.
 const AUTO_WINDOW: float = 0.8
-const AUTO_COOLDOWN: float = 2.5
+const AUTO_COOLDOWN: float = 1.5
 const AUTO_UP_COOLDOWN: float = 12.0
 
 var _world: Node3D
@@ -465,12 +465,15 @@ func _update_auto_governor(delta: float) -> void:
 	if Settings.fps_limit > 0:
 		target = float(Settings.fps_limit)
 	var auto_max := 1 if OS.has_feature("mobile") else 2
-	if fps < 20.0 and (manual or Settings.auto_tier == 0):
+	if fps < 25.0 and (manual or Settings.auto_tier == 0):
 		# Already at the floor tier (or manual): cut resolution
 		# in steps until frames recover. Smoothness is #1.
-		var next_scale := 0.8 if Settings.emergency_scale > 0.85 else 0.65
-		if fps < 12.0:
+		# v0.3.8: rescue starts at 25 FPS (user saw 12 in village).
+		var next_scale := 0.75 if Settings.emergency_scale > 0.8 else 0.62
+		if fps < 15.0:
 			next_scale = 0.55
+		if fps < 10.0:
+			next_scale = 0.48
 		if next_scale < Settings.emergency_scale:
 			Settings.emergency_scale = next_scale
 			_auto_cooldown = AUTO_COOLDOWN

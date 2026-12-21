@@ -858,43 +858,55 @@ func _mountain(parent: Node, pos: Vector3, radius: float,
 	var frac := seed_v - floorf(seed_v)
 	var yaw := frac * TAU
 	# Foothill skirt: broad, low, dark — grounds the peak.
+	# v0.3.8 ROOT CAUSE: skirt was radius*1.45 scaled 1.3x and the
+	# peak radius*1.12 scaled 1.35x, so one "mountain" spanned
+	# ~170 m and its grey slope covered Emberford/Willowmere/
+	# Stonepeak houses while the player walked on flat Y=0 under
+	# it (chest-deep sinking). Footprint now <= ~1.1*radius and
+	# every ring position sits outside playable ground (audit
+	# test). Exact trimesh collision matches the visual slope.
 	var skirt := _cyl(parent, "MountainSkirt",
-		pos + Vector3(0, height * 0.09 - 2.0, 0), radius * 1.45,
-		height * 0.22, rock_dark, radius * 0.72,
+		pos + Vector3(0, height * 0.09 - 2.0, 0), radius * 0.95,
+		height * 0.22, rock_dark, radius * 0.55,
 		Vector3(0, yaw, 0), 8, false, false)
-	skirt.scale = Vector3(1.3, 1.0, 0.85)
+	skirt.scale = Vector3(1.15, 1.0, 0.8)
 	# Unique names: duplicate siblings get @-renamed by Godot,
 	# which makes ridge parts unfindable for tests/QA.
 	var tag := "_%d_%d" % [int(pos.x), int(pos.z)]
 	skirt.name = "MountainSkirt" + tag
 	# Shoulder peaks around the main summit.
 	for side in [-1.0, 1.0]:
-		var off := Vector3(cos(yaw) * side * radius * 0.62, 0,
-			sin(yaw) * side * radius * 0.62)
+		var off := Vector3(cos(yaw) * side * radius * 0.45, 0,
+			sin(yaw) * side * radius * 0.45)
 		var shoulder_h := height * (0.58 + 0.14 * frac) \
 			if side < 0.0 else height * (0.72 - 0.14 * frac)
 		var shoulder := _cyl(parent, "MountainShoulder",
 			pos + off + Vector3(0, shoulder_h * 0.5 - 2.0, 0),
-			radius * 0.78, shoulder_h, rock_dark, radius * 0.09,
+			radius * 0.45, shoulder_h, rock_dark, radius * 0.07,
 			Vector3(0, yaw + side * 0.7, 0), 7, false, false)
 		shoulder.scale = Vector3(1.25, 1.0, 0.8)
 		shoulder.name = "MountainShoulder" + tag + str(int(side))
 	# Main peak: wider and blunter than the old pyramid cone.
 	var peak_h := height * 0.94
 	var peak := _cyl(parent, "Mountain",
-		pos + Vector3(0, peak_h * 0.5 - 2.0, 0), radius * 1.12,
-		peak_h, rock_mat, radius * 0.1, Vector3(0, yaw + 0.4, 0),
+		pos + Vector3(0, peak_h * 0.5 - 2.0, 0), radius * 0.62,
+		peak_h, rock_mat, radius * 0.08, Vector3(0, yaw + 0.4, 0),
 		7, false, false)
-	peak.scale = Vector3(1.35, 1.0, 0.82)
+	peak.scale = Vector3(1.2, 1.0, 0.85)
 	peak.name = "Mountain" + tag
 	# Snow only on the top ~16%, following the peak's stretch.
 	var cap_h := peak_h * 0.17
 	var cap := _cyl(parent, "SnowCap",
 		pos + Vector3(0, peak_h - cap_h * 0.5 - 1.9, 0),
-		radius * 0.27, cap_h, snow_mat, radius * 0.1,
+		radius * 0.2, cap_h, snow_mat, radius * 0.08,
 		Vector3(0, yaw + 0.4, 0), 7, false, false)
-	cap.scale = Vector3(1.35, 1.0, 0.82)
+	cap.scale = Vector3(1.2, 1.0, 0.85)
 	cap.name = "SnowCap" + tag
+	# Mountains sit OUTSIDE playable ground (flatten-zone audit);
+	# one cheap cylinder collider (layer 1) stops anyone walking
+	# inside the slope. Trimesh here only cost physics time.
+	_cylinder_collision(parent, "MountainBody" + tag,
+		pos + Vector3(0, height * 0.25, 0), radius * 0.82, height * 0.5)
 
 
 func _build_exterior(main: Node3D) -> void:
@@ -907,9 +919,9 @@ func _build_exterior(main: Node3D) -> void:
 	# Mountain ring: wide irregular ridges with soft snow caps,
 	# blue-grey so fog blends them into the horizon (v0.3.1 —
 	# the old single cones read as sharp cartoon pyramids).
-	for data in [[-105, -70, 42, 52], [-72, -128, 48, 62], [-18, -152, 55, 70],
-			[42, -140, 46, 58], [92, -108, 44, 54], [112, -40, 38, 46],
-			[104, 42, 40, 44], [-108, 36, 42, 48], [-92, -128, 40, 50]]:
+	for data in [[-140, -80, 40, 50], [-112, -182, 44, 60], [-20, -190, 50, 68],
+			[55, -180, 44, 56], [120, -140, 42, 52], [145, -45, 38, 46],
+			[140, 45, 38, 44], [-145, 35, 40, 48], [-120, -165, 38, 48]]:
 		_mountain(world, Vector3(data[0], 0, data[1]),
 			float(data[2]), float(data[3]))
 

@@ -1622,6 +1622,74 @@ func _initialize() -> void:
 	_check("moon quad <= 84m (v0.3.7 smaller)", moon036 != null \
 		and (moon036.mesh as QuadMesh).size.x <= 84.0)
 
+	# --- v0.3.8 settlement-flatness audit ---------------------------
+	# ROOT CAUSE of chest-deep sinking: giant decorative mountain
+	# meshes (skirt radius*1.45 x1.3 scale, peak radius*1.12 x1.35)
+	# spanned ~170 m and covered villages while the player walked
+	# on flat Y=0 underneath. No terrain/mountain/hill/cliff mesh
+	# AABB may overlap any settlement/courtyard/entrance disc, and
+	# analytic ground height inside settlements stays ~flat.
+	var zones038 := [
+		[Vector2(0, 150), 24.0], [Vector2(-27, 82), 19.0],
+		[Vector2(48, 88), 15.0], [Vector2(-58, 18), 21.0],
+		[Vector2(-8, 4), 30.0], [Vector2(0, -80), 16.0],
+		[Vector2(30, -92), 18.0], [Vector2(-30, -111), 14.0]]
+	var keys038 := ["Mountain", "Hill", "Cliff", "Plateau", "Boulder",
+		"CaveCliff", "NorthRim", "SouthRim"]
+	var overlaps038 := 0
+	var stack038: Array = [main_scene]
+	while not stack038.is_empty():
+		var n038: Node = stack038.pop_back()
+		for c038 in n038.get_children():
+			stack038.append(c038)
+		if not (n038 is MeshInstance3D):
+			continue
+		var mi038 := n038 as MeshInstance3D
+		var is_terrain038 := false
+		for k038 in keys038:
+			if String(mi038.name).begins_with(k038):
+				is_terrain038 = true
+		if not is_terrain038:
+			continue
+		var aabb038: AABB = mi038.global_transform * mi038.get_aabb()
+		if aabb038.end.y < 0.15:
+			continue
+		for z038 in zones038:
+			var center038: Vector2 = z038[0]
+			var cx038 := clampf(center038.x, aabb038.position.x, aabb038.end.x)
+			var cz038 := clampf(center038.y, aabb038.position.z, aabb038.end.z)
+			if Vector2(cx038, cz038).distance_to(center038) < float(z038[1]):
+				overlaps038 += 1
+				print("TERRAIN_OVERLAP ", mi038.name, " zone=", center038)
+	print("TERRAIN_OVERLAPS=", overlaps038)
+	_check("no decorative slope overlaps settlements (v0.3.8)",
+		overlaps038 == 0)
+	var flat_ok038 := true
+	for z038 in zones038.slice(0, 5):
+		var center038: Vector2 = z038[0]
+		for gx038 in range(-2, 3):
+			for gz038 in range(-2, 3):
+				var sample038 := Vector3(center038.x + gx038 * 4.0, 0,
+					center038.y + gz038 * 4.0)
+				# Stonepeak terraces are intentional raised streets.
+				if center038 == Vector2(-58, 18):
+					continue
+				if builder_script.ground_height_at(sample038) > 0.05:
+					flat_ok038 = false
+	_check("settlement interiors flat (sample grid)", flat_ok038)
+	# Hills carry exact trimesh collision on layer 1.
+	var hill_bodies038 := 0
+	var stack2_038: Array = [main_scene]
+	while not stack2_038.is_empty():
+		var n2_038: Node = stack2_038.pop_back()
+		for c2_038 in n2_038.get_children():
+			stack2_038.append(c2_038)
+		if n2_038 is StaticBody3D and String(n2_038.name).begins_with("HillBody"):
+			if (n2_038 as StaticBody3D).collision_layer == 1:
+				hill_bodies038 += 1
+	print("HILL_TRIMESH_BODIES=", hill_bodies038)
+	_check("hills have layer-1 heightmap collision", hill_bodies038 >= 10)
+
 	print("RESULT: %d passed, %d failed" % [_passed, _failed])
 	quit(1 if _failed > 0 else 0)
 

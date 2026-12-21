@@ -796,7 +796,7 @@ static func build_knight(parent: Node, opts: Dictionary = {}) -> Node3D:
 	for side in [-1.0, 1.0]:
 		_sphere(root, "Pauldron", Vector3(side * 0.25, 1.51, 0), 0.128, steel,
 			Vector3(1.12, 0.92, 1.12))
-		_sphere(root, "PauldronLame", Vector3(side * 0.265, 1.405, 0), 0.105,
+		_sphere(root, "PauldronShellLower", Vector3(side * 0.265, 1.405, 0), 0.105,
 			steel, Vector3(1.05, 0.78, 1.05))
 	var arm_l := _armored_arm(root, "ArmL", -1.0, steel)
 	var arm_r := _armored_arm(root, "ArmR", 1.0, steel)

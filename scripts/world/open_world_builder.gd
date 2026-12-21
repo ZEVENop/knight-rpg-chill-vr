@@ -44,6 +44,39 @@ const HILLS := [
 ## Stonepeak terrace tops, the Ember Overlook platform, and the
 ## hill ellipsoid surfaces. Spawn/patrol placement snaps to this
 ## so feet land exactly on the surface.
+## Flatten zones: [x, z, radius] — villages, castle courtyard,
+## dungeon/fortress entrances. Terrain height is exactly the flat
+## settlement level inside; hills blend out across a 6 m ring so
+## no decorative slope ever rises over playable flat ground.
+const FLAT_ZONES := [
+	[0.0, 150.0, 26.0], [-27.0, 82.0, 21.0], [48.0, 88.0, 17.0],
+	[-58.0, 18.0, 23.0], [-8.0, 4.0, 32.0], [0.0, -80.0, 18.0],
+	[30.0, -92.0, 20.0], [-30.0, -111.0, 16.0],
+]
+
+
+## SINGLE SOURCE OF TRUTH for terrain height: visual hill meshes,
+## HeightMapShape3D collision, and player/NPC/building Y all derive
+## from this one function, so they can never disagree (the
+## chest-deep sinking bug). Flatten zones force settlement level.
+static func get_terrain_height(x: float, z: float) -> float:
+	return ground_height_at(Vector3(x, 0, z))
+
+
+static func _flat_zone_blend(pos: Vector3) -> float:
+	# 0 inside a flatten zone, 1 fully outside (6 m smooth ring).
+	var blend := 1.0
+	for zone in FLAT_ZONES:
+		var dist := Vector2(pos.x - float(zone[0]),
+			pos.z - float(zone[1])).length()
+		var r := float(zone[2])
+		if dist <= r:
+			return 0.0
+		if dist < r + 6.0:
+			blend = minf(blend, (dist - r) / 6.0)
+	return blend
+
+
 static func ground_height_at(pos: Vector3) -> float:
 	var height := 0.0
 	# Stonepeak terraces (nested, highest containing top wins).
@@ -56,13 +89,16 @@ static func ground_height_at(pos: Vector3) -> float:
 	# Ember Overlook platform disc.
 	if Vector2(pos.x - 56.0, pos.z - 112.0).length() <= 7.0:
 		height = maxf(height, 2.8)
+	var hill_height := 0.0
 	for data in HILLS:
 		var dx := (pos.x - float(data[0])) / (float(data[2]) * 1.25)
 		var dz := (pos.z - float(data[1])) / float(data[2])
 		var q := 1.0 - dx * dx - dz * dz
 		if q > 0.0:
-			height = maxf(height,
+			hill_height = maxf(hill_height,
 				float(data[3]) * (sqrt(q) - 0.4))
+	# Flatten zones: hills contribute exactly 0 in settlements.
+	height = maxf(height, hill_height * _flat_zone_blend(pos))
 	return height
 
 
@@ -76,7 +112,37 @@ func _hill(parent: Node, data: Array) -> void:
 	art._sphere(parent, "Hill", center, radius,
 		art._mat("grass", Vector3(14, 8, 1), Color(0.6, 0.7, 0.58)),
 		scale_vec, false)
-	art._sphere_collision(parent, "HillBody", center, radius, scale_vec)
+	# HeightMapShape3D collision sampled from get_terrain_height —
+	# the same function that places player/NPC/buildings, and far
+	# lighter than trimesh on Android. Layer 1 (player mask incl. 1).
+	var body := StaticBody3D.new()
+	body.name = "HillBody_%d_%d" % [int(data[0]), int(data[1])]
+	body.collision_layer = 1
+	body.collision_mask = 1
+	var grid := 17
+	var extent_x := radius * 1.25
+	var extent_z := radius
+	var heights := PackedFloat32Array()
+	heights.resize(grid * grid)
+	for gz in grid:
+		for gx in grid:
+			var wx := float(data[0]) - extent_x \
+				+ 2.0 * extent_x * float(gx) / float(grid - 1)
+			var wz := float(data[1]) - extent_z \
+				+ 2.0 * extent_z * float(gz) / float(grid - 1)
+			heights[gz * grid + gx] = get_terrain_height(wx, wz)
+	var heightmap := HeightMapShape3D.new()
+	heightmap.map_width = grid
+	heightmap.map_depth = grid
+	heightmap.map_data = heights
+	var shape_node := CollisionShape3D.new()
+	shape_node.shape = heightmap
+	# HeightMap grid spacing is 1 m; scale to the hill footprint.
+	shape_node.scale = Vector3(2.0 * extent_x / float(grid - 1), 1.0,
+		2.0 * extent_z / float(grid - 1))
+	shape_node.position = Vector3(float(data[0]), 0, float(data[1]))
+	body.add_child(shape_node)
+	parent.add_child(body)
 
 
 static func build(art_builder: ArtBuilder, main_node: Node3D) -> void:
@@ -666,7 +732,7 @@ func _build_pois(world: Node3D) -> void:
 	# Cave entrance in a cliff west of the capital road.
 	var cave := Node3D.new()
 	cave.name = "CaveEntrance"
-	cave.position = Vector3(-52, 0, 38)
+	cave.position = Vector3(-52, 0, 49)
 	pois.add_child(cave)
 	art._sphere(cave, "CaveCliff", Vector3(0, 3.2, 0), 7.5,
 		art._mat("rock", Vector3(6, 4, 1), Color(0.72, 0.74, 0.82)),
@@ -819,8 +885,8 @@ func _build_forests_and_hills(world: Node3D) -> void:
 		tuft_colors)
 	# Distant mountains closing the southern horizon behind spawn:
 	# same wide irregular ridges as the northern ring (v0.3.1).
-	for data in [[-96, 206, 46, 54], [-30, 224, 54, 66], [44, 218, 50, 60],
-			[104, 196, 44, 50], [-118, 120, 42, 50], [118, 108, 42, 48]]:
+	for data in [[-120, 235, 40, 50], [-35, 255, 46, 62], [45, 250, 44, 58],
+			[125, 225, 40, 48], [-145, 120, 38, 48], [145, 105, 38, 46]]:
 		art._mountain(nature, Vector3(data[0], 0, data[1]),
 			float(data[2]), float(data[3]))
 
@@ -1773,9 +1839,17 @@ func _build_terrain_features(world: Node3D) -> void:
 	world.add_child(terrain)
 	# Raised overlook plateau east of the road at (56, 112), on the
 	# mushroom forest's north-east shoulder.
-	art._sphere(terrain, "OverlookPlateau", Vector3(56, -1.4, 112), 16.0,
+	var plateau := art._sphere(terrain, "OverlookPlateau",
+		Vector3(56, -1.4, 112), 16.0,
 		art._mat("grass", Vector3(14, 8, 1), Color(0.7, 0.82, 0.78)),
 		Vector3(1.15, 0.26, 1.0), false)
+	# Playable slope: exact trimesh collision from the visual mesh.
+	plateau.create_trimesh_collision()
+	var plateau_body := plateau.get_child(
+		plateau.get_child_count() - 1) as StaticBody3D
+	if plateau_body != null:
+		plateau_body.collision_layer = 1
+		plateau_body.collision_mask = 1
 	art._cyl(terrain, "OverlookPlatform", Vector3(56, 2.55, 112), 7.0, 0.5,
 		art._mat("cobble", Vector3(8, 8, 1), Color(0.88, 0.88, 0.92)),
 		-1.0, Vector3.ZERO, 24, true)

@@ -85,6 +85,9 @@ func _ready() -> void:
 		if _art != null:
 			_art.refresh_shards())
 	_build_objective_marker()
+	# v0.3.8: snap actors/campfires to the exact collision surface
+	# with a downward physics ray instead of trusting hardcoded Y.
+	_snap_to_surface.call_deferred()
 	_setup_positional_audio()
 	_build_village_lantern_pools()
 	_build_fortress_lock()
@@ -221,6 +224,36 @@ func _on_quest_completed(quest_id: String) -> void:
 
 ## Floating gold diamond over the tracked objective. Hidden in
 ## Chill Mode — the promise is no mission UI at all while chilling.
+## Downward-ray surface snap (intersect_ray, layer 1): player,
+## NPCs, companions, horse and campfires land on the exact
+## collision surface under them. Hits far above the analytic
+## ground height are roofs/props and are ignored.
+func _snap_to_surface() -> void:
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	var space := get_world_3d().direct_space_state
+	var targets: Array = []
+	for group_name in ["player", "npcs", "companions", "horse", "campfires"]:
+		for node in get_tree().get_nodes_in_group(group_name):
+			if node is Node3D and node not in targets:
+				targets.append(node)
+	for node in targets:
+		var body := node as Node3D
+		var from := body.global_position + Vector3(0, 3.0, 0)
+		var to := body.global_position + Vector3(0, -4.0, 0)
+		var query := PhysicsRayQueryParameters3D.create(from, to, 1)
+		if body is CollisionObject3D:
+			query.exclude = [(body as CollisionObject3D).get_rid()]
+		var hit := space.intersect_ray(query)
+		if hit.is_empty():
+			continue
+		var hit_pos: Vector3 = hit["position"]
+		var analytic := OpenWorldBuilder.ground_height_at(body.global_position)
+		if hit_pos.y > analytic + 0.65 or hit_pos.y < analytic - 1.2:
+			continue
+		body.global_position.y = hit_pos.y + 0.02
+
+
 func _build_objective_marker() -> void:
 	_marker = Node3D.new()
 	_marker.name = "ObjectiveMarker"
@@ -229,8 +262,8 @@ func _build_objective_marker() -> void:
 	diamond.name = "MarkerDiamond"
 	var mesh := CylinderMesh.new()
 	mesh.top_radius = 0.02
-	mesh.bottom_radius = 0.34
-	mesh.height = 0.62
+	mesh.bottom_radius = 0.22
+	mesh.height = 0.42
 	mesh.radial_segments = 4
 	mesh.material = PixelMaterials.flat(Color(1.0, 0.8, 0.25), 1.8)
 	diamond.mesh = mesh
@@ -240,17 +273,17 @@ func _build_objective_marker() -> void:
 	var beam := MeshInstance3D.new()
 	beam.name = "MarkerBeam"
 	var beam_mesh := CylinderMesh.new()
-	beam_mesh.top_radius = 0.09
-	beam_mesh.bottom_radius = 0.09
-	beam_mesh.height = 7.0
+	beam_mesh.top_radius = 0.045
+	beam_mesh.bottom_radius = 0.045
+	beam_mesh.height = 3.6
 	beam_mesh.radial_segments = 8
 	var beam_material := StandardMaterial3D.new()
-	beam_material.albedo_color = Color(1.0, 0.82, 0.3, 0.35)
+	beam_material.albedo_color = Color(1.0, 0.82, 0.3, 0.2)
 	beam_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	beam_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	beam_mesh.material = beam_material
 	beam.mesh = beam_mesh
-	beam.position.y = -3.8
+	beam.position.y = -2.0
 	beam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_marker.add_child(beam)
 
